@@ -12,7 +12,7 @@
  *     cameTo(windows)                     the windows now: the one you came to has its notification read
  */
 const { spawn: spawnProcess } = require('child_process');
-const { windowOfProcess } = require('../../js/core/process-window.cjs');
+const { windowOfProcess } = require('../windows/process-window.cjs');
 
 const PYTHON = '/usr/bin/python3';
 const TAKEN = 3; // another program shows notifications already: left to it

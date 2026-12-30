@@ -1,28 +1,28 @@
 /** Core renderer entry point. Extension contributions are discovered at runtime. */
 
-import { load, forgetStateNamespaces }    from './js/persist.js';
-import './js/core/context-menu.js';
-import './js/core/atmos-status.js';
-import './js/core/taskbar.js';
-import './js/core/taskbar-panels.js';
-import './js/core/taskbar-tray.js';
-import './js/core/screenshot.js';
+import { load, forgetStateNamespaces }    from './shared/persist.js';
+import './shared/context-menu.js';
+import './desktop/atmos-status.js';
+import './desktop/taskbar.js';
+import './desktop/taskbar-panels.js';
+import './desktop/taskbar-tray.js';
+import './desktop/screenshot.js';
 import { registerTerminalPanel } from './system/terminal/terminal-panel.js';
 import { registerFilesPanel } from './system/files/files-panel.js';
-import './js/core/command-bar.js';
-import './js/core/shell-link.js';
-import './js/core/frame-relay.js';
-import './js/core/appearance.js';
+import './launcher/command-bar.js';
+import './desktop/shell-link.js';
+import './plugins/frame-relay.js';
+import './theme/appearance.js';
 import { loadSystemState,
          loadSystemSettings,
-         loadSystemBoot }                  from './js/core/system-services.js';
+         loadSystemBoot }                  from './boot/system-services.js';
 import { listInstalledPlugins,
-         listInstalledServices }           from './js/core/extension-list.js';
-import { ensureDefaultPanelPlugin, setWindowedPanels } from './js/core/panel-registry.js';
-import { startCanvasPan }                   from './js/core/canvas-pan.js';
-import { startDesktopMenu }                 from './js/core/desktop-menu.js';
-import { runBootHooks }                    from './js/core/boot-registry.js';
-import { loadFramedExtensions, readyWeb }           from './js/core/extension-frame-host.js';
+         listInstalledServices }           from './plugins/extension-list.js';
+import { ensureDefaultPanelPlugin, setWindowedPanels } from './desktop/panel-registry.js';
+import { startCanvasPan }                   from './desktop/canvas-pan.js';
+import { startDesktopMenu }                 from './desktop/desktop-menu.js';
+import { runBootHooks }                    from './boot/boot-registry.js';
+import { loadFramedExtensions, readyWeb }           from './plugins/extension-frame-host.js';
 
 // Register the system services' state before loading the shared state blob.
 await loadSystemState();
@@ -74,10 +74,10 @@ void startDesktopMenu();
 
 // After an upgrade, extensions are downloaded in the background; once they
 // are, Settings → Extensions shows them waiting for a restart.
-const _showDownloaded = () => import('./js/core/settings-menu.js').then(module => module.openExtensionManager()).catch(() => {});
+const _showDownloaded = () => import('./settings/settings-menu.js').then(module => module.openExtensionManager()).catch(() => {});
 window.atmosCore?.extensionManager?.onUpgradeDownloaded?.(_showDownloaded);
 // A reminder that an Atmos update is waiting, clicked: Settings → Atmos.
-window.atmosCore?.extensionManager?.onShowManager?.(() => import('./js/core/settings-menu.js').then(module => module.openAtmosSettings()).catch(() => {}));
+window.atmosCore?.extensionManager?.onShowManager?.(() => import('./settings/settings-menu.js').then(module => module.openAtmosSettings()).catch(() => {}));
 // (The page may start after the download finished.)
 if (await window.atmosCore?.extensionManager?.upgradeDownloaded?.().catch(() => false)) _showDownloaded();
 

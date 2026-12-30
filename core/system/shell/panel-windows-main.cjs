@@ -15,10 +15,10 @@
 const path = require('path');
 const { ownWindowTitle, ownWindowName, ownWindowId, createPanelWindowHost } = require('./panel-window-host.cjs');
 const { createPanelGeometry } = require('./panel-geometry.cjs');
-const { refOf } = require('../../js/core/extension-dependencies.cjs');
-const { resolveContainedPath } = require('../../js/core/path-security.cjs');
-const { readFileAtMost } = require('../../js/core/protocol-files.cjs');
-const { SURFACE_TITLES } = require('../../js/core/surface-windows.cjs');
+const { refOf } = require('../../plugins/extension-dependencies.cjs');
+const { resolveContainedPath } = require('../chromium/path-security.cjs');
+const { readFileAtMost } = require('../chromium/protocol-files.cjs');
+const { SURFACE_TITLES } = require('./surface-windows.cjs');
 const { TERMINAL_ICON: _TERMINAL_ICON } = require('../terminal/terminal-icon.mjs'); // the one copy, its panel's and tabs' too
 
 function createPanelWindowsMain({

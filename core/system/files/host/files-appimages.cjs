@@ -16,7 +16,7 @@
 const { posix } = require('path');
 const { textOf } = require('./files-paths.cjs');
 const { programCheck } = require('./files-programs.cjs');
-const { readJson, writeJson } = require('../../../js/core/json-files.cjs');
+const { readJson, writeJson } = require('../../state/json-files.cjs');
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 

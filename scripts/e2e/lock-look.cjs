@@ -107,7 +107,7 @@ function launch() {
       && dry.stdout.includes(`$atmos_font = ${lookValue(first, 'font')}`), dry.stdout + dry.stderr);
 
     step('Atmos Light');
-    await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setAppTheme('atmos-light'));
+    await page.evaluate(async () => (await import('atmos-core/theme/appearance.js')).setAppTheme('atmos-light'));
     const light = await until(() => lookValue(readLook(), 'ink') === '15,15,18' && readLook(), 10000);
     check('the theme changed reaches it, the still kept', !!light && lookValue(light, 'workspace') === '228,229,233' && /^wallpaper wallpaper\.jpg$/m.test(light) && fs.existsSync(still), readLook());
 

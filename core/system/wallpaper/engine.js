@@ -1,6 +1,6 @@
-import { createEventScope } from 'atmos-core/core/events.js';
-import { deleteAsset, loadAsset, saveAsset } from 'atmos-core/persist.js';
-import { averageOf } from 'atmos-core/core/wallpaper-tone.js';
+import { createEventScope } from 'atmos-core/shared/events.js';
+import { deleteAsset, loadAsset, saveAsset } from 'atmos-core/shared/persist.js';
+import { averageOf } from 'atmos-core/theme/wallpaper-tone.js';
 import { wallpaperState, updateWallpaperState } from './persist.js';
 import { applyWallpaperPresentation } from './interaction.js';
 import { ADJUSTMENTS } from './adjustments.js';
@@ -136,7 +136,7 @@ function playIfSeen() {
 
 /** Whether a video wallpaper is playing now (false with none). */
 function videoPlaying() { return !!videoEl && !videoEl.paused; }
-/** Your wallpaper as it's drawn, for the other screens (js/shell/wallpaper.js): the image is read there from where it's saved. */
+/** Your wallpaper as it's drawn, for the other screens (pages/wallpaper.js): the image is read there from where it's saved. */
 export function screenLook() {
   const value = effective({ forAWhile: false });
   return { image: persistentImage || null, video: persistentVideo?.url ?? null, filter: filterOf(value), blur: value.glassBlur > 0 ? `blur(${value.glassBlur}px)` : 'none',

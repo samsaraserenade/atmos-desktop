@@ -56,7 +56,7 @@ const status = page => page.evaluate(async () => {
   const p = (await window.atmosCore.listPlugins()).find(e => e.id === 'stop-probe');
   return p ? `${p.status}/${p.active ? 'active' : 'off'}${p.stoppedNow ? '/stopped' : ''}${p.approvalChanged ? '/changed' : ''}` : null;
 });
-const frames = page => page.evaluate(async () => (await import('atmos-core/core/extension-frame-host.js')).listExtensionFrames()
+const frames = page => page.evaluate(async () => (await import('atmos-core/plugins/extension-frame-host.js')).listExtensionFrames()
   .find(item => item.extension === 'plugin:stop-probe')?.frames ?? 0);
 // What its background frame last saved (written to disk shortly after each change).
 const ticks = page => page.evaluate(async () => {
@@ -78,20 +78,20 @@ const r = { home };
     return result.loaded.map(item => item.id);
   });
   await s.page.waitForTimeout(1500);
-  await s.page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('stop-probe'));
+  await s.page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin('stop-probe'));
   await s.page.waitForTimeout(1500);
   r['1-running'] = { status: await status(s.page), frames: await frames(s.page), ticks: await ticks(s.page), playing: await playing(s.app) };
   await s.page.screenshot({ path: path.join(out, '10-running.png') });
 
   // 2. Remove approval from its card in Settings.
-  await s.page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', 'stop-probe'));
+  await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', 'stop-probe'));
   await s.page.waitForSelector('.sm-extension-card[data-key="plugin:stop-probe"] [data-trust-action="revoke"]', { state: 'attached', timeout: 10000 });
   await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:stop-probe"] [data-trust-action="revoke"]').click());
   await s.page.waitForFunction(() => /It has stopped/.test(document.querySelector('.sm-extension-card[data-key="plugin:stop-probe"]')?.textContent || ''), null, { timeout: 10000 });
   r['2-card'] = await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:stop-probe"] .sm-extension-trust')?.innerText.replace(/\s+/g, ' ').trim());
   r['2-restartButton'] = await s.page.evaluate(() => !!document.querySelector('[data-manager-action="restart"]'));
   await s.page.screenshot({ path: path.join(out, '20-card.png') });
-  await s.page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
+  await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).closeSettingsMenu());
   await s.page.waitForTimeout(2000); // the last save lands
   const t1 = await ticks(s.page);
   await s.page.waitForTimeout(2500);
@@ -110,7 +110,7 @@ const r = { home };
   await s.page.screenshot({ path: path.join(out, '21-stopped.png') });
 
   // 3. Approve again: at the next start.
-  await s.page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', 'stop-probe'));
+  await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', 'stop-probe'));
   await s.page.waitForSelector('.sm-extension-card[data-key="plugin:stop-probe"] [data-trust-action="approve"]', { state: 'attached', timeout: 10000 }).catch(() => {});
   r['3-approveVisible'] = await s.page.evaluate(() => !!document.querySelector('.sm-extension-card[data-key="plugin:stop-probe"] [data-trust-action="approve"]'));
   await s.page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:stop-probe"] [data-trust-action="approve"]').click());

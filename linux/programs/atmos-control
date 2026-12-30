@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tells the running Atmos one thing, through its control channel
-# ($XDG_RUNTIME_DIR/atmos/control, core/js/core/session-control.cjs):
+# ($XDG_RUNTIME_DIR/atmos/control, core/system/command/session-control.cjs):
 #
 #   atmos-control play-pause | next | previous
 #        the media keys (hyprland.lua), for whatever is playing

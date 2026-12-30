@@ -48,7 +48,7 @@ async function launch() {
   await page.setViewportSize({ width: 1600, height: 1000 }).catch(() => {});
 }
 const lookNow = () => page.evaluate(async () => {
-  const look = await import('atmos-core/core/appearance.js');
+  const look = await import('atmos-core/theme/appearance.js');
   const css = name => document.documentElement.style.getPropertyValue(name);
   return { theme: look.getAppTheme(), blur: css('--shell-blur'), menus: css('--shell-opacity'), windows: css('--default-panel-opacity'),
     files: look.surfaceOpacity('panel:files'), tint: look.surfaceTint('settings'), shadow: look.getShadowTargets() };
@@ -75,7 +75,7 @@ const slide = (id, value) => page.evaluate(([id, value]) => {
     check('a save from before: its opacities, tint, shadow and blur as they were', JSON.stringify(kept) === JSON.stringify({ theme: 'atmos-dark', blur: '29px', menus: '0.55', windows: '0.90', files: 75, tint: 50, shadow: ['windows'] }), kept);
 
     step = 'Appearance';
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('appearance'));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('appearance'));
     await until(() => page.evaluate(() => !!document.querySelector('#sm-pages #app-windows-opacity')));
     await slide('app-windows-opacity', 60);
     await slide('app-glass-blur', 40);
@@ -84,7 +84,7 @@ const slide = (id, value) => page.evaluate(([id, value]) => {
     await page.screenshot({ path: path.join(out, 'appearance.png') });
 
     step = 'after a restart';
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).closeSettingsMenu());
     await app.close();
     app = null;
     const saved = JSON.parse(fs.readFileSync(state, 'utf8')).coreState;

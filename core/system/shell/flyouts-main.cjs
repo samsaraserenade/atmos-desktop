@@ -4,7 +4,7 @@
  * as it was): one opened, closed and given the keyboard, the snap layouts
  * below a maximise button, and each shell window the size of what it draws
  * (the launcher's and Alt+Tab's too). Where each stands is shell-host.cjs,
- * beside this; the page that draws them is core/js/shell/flyout.js.
+ * beside this; the page that draws them is core/pages/flyout.js.
  *
  *   createFlyoutsMain({ page, ROLE, shell, windows, panelWindows, settingsWindow, toShell, hyprEval, ... })
  *     page, ROLE          the gate every channel is registered through
@@ -14,7 +14,7 @@
  *     clipboardHidden()   another flyout, or none: clipboard history isn't showing
  *   → { snapLayoutsOfApp }   an app's window's, from the title bar the compositor draws
  */
-const { lua: hyprLua } = require('../../js/core/hypr.cjs');
+const { lua: hyprLua } = require('../windows/hypr.cjs');
 const { checkFlyout, SNAP_LAYOUTS } = require('./shell-windows.cjs');
 
 function createFlyoutsMain({

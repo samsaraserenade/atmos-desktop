@@ -12,7 +12,7 @@
  *
  * Places and sizes include a window's title bar. hyprland.lua (atmosOrder) reads them and glides them there.
  */
-const { lua: hyprLua } = require('../../js/core/hypr.cjs');
+const { lua: hyprLua } = require('../windows/hypr.cjs');
 
 const MOST = 5;           // in view at once: every split of 5 is 26,880 layouts, of 6 nearly a million
 // While another can wait beside, no window under this much of its width or height, unless it's still roomy: this much

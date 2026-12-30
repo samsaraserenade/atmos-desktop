@@ -58,7 +58,7 @@ window.__where = await atmos.invoke('plugin:process-probe', 'where');
   check('its main.cjs runs in a process of its own, not Atmos\'s main process', where.value?.utility === true && where.value.pid !== mainPid, { where, mainPid });
   check('…with Atmos\'s folder for its data', where.value?.userData === await app.evaluate(({ app: a }) => a.getPath('userData')), where);
 
-  await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('process-probe'));
+  await page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin('process-probe'));
   let fromFrame = null;
   for (let i = 0; i < 100 && !fromFrame; i++) {
     const frame = page.frames().find(f => f.url().includes('ext=plugin%3Aprocess-probe') && f.url().includes('surface=panel'));

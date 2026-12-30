@@ -1,4 +1,4 @@
-/* Atmos's toasts (js/core/toast.js), in its page and, a screenshot's, in the snip's window (js/shell/shot.js). */
+/* Atmos's toasts (shared/toast.js), in its page and, a screenshot's, in the snip's window (pages/shot.js). */
 .atmos-toast {
   position:fixed; bottom:18px; z-index:9500; width:340px; overflow:hidden;
   border:1px solid rgba(var(--ink-rgb),.12); border-radius:14px;

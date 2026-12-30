@@ -2,7 +2,7 @@
 /**
  * The Ctrl+Alt+Delete screen in the main process (moved out of main.js 29 Dec
  * 2026, as it was): opened, put away, and what's chosen in it. The page that
- * draws it is core/js/shell/leave.js.
+ * draws it is core/pages/leave.js.
  *
  *   createLeaveMain({ electron, page, ROLE, shell, switcher, power, held })
  *     page, ROLE       the gate every channel is registered through
@@ -13,12 +13,12 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { POWER_ACTIONS } = require('../../js/core/power.cjs');
+const { POWER_ACTIONS } = require('../computer/power.cjs');
 
 function createLeaveMain({ electron, page: _page, ROLE, shell: _shell, switcher: _switcher, power: _power, held: _held }) {
   const { app } = electron;
 
-  // The Ctrl+Alt+Delete screen (js/shell/leave.js; hyprland.lua atmosLeave), a window of the shell's over everything.
+  // The Ctrl+Alt+Delete screen (pages/leave.js; hyprland.lua atmosLeave), a window of the shell's over everything.
   // Made the first time it's asked for. Pressed again while it's open, or when nothing came of the first, the
   // compositor logs out by itself: nothing here has to work for that.
   const LEAVE_CLEAR_MS = 50; // leave.js: told, and cleared, two frames

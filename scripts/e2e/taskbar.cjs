@@ -1,4 +1,4 @@
-// The Atmos session's desktop (js/boot/session.js, taskbar.js), on a Wayland
+// The Atmos session's desktop (boot/session.js, taskbar.js), on a Wayland
 // display, with the bundled extensions (Atmos Browser opens): in the
 // session no window header (no #titlebar, nothing with
 // -webkit-app-region: drag, the top strip a panel's own) and Atmos

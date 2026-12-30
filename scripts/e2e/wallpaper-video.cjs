@@ -138,7 +138,7 @@ const waitPaused = (page, paused) => waitFor(() => drawn(page), value => value.p
     fs.writeFileSync(path.join(folder, 'loop.webm'), Buffer.from(webm));
 
     current = 'an MP4 chosen in Settings';
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('appearance'));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('appearance'));
     const settings = await settingsPage(app, page);
     const choose = async file => {
       await settings.locator('.wallpaper-choose').scrollIntoViewIfNeeded().catch(() => {});
@@ -148,7 +148,7 @@ const waitPaused = (page, paused) => waitFor(() => drawn(page), value => value.p
     await choose('clip.mp4');
     const shown = await waitFor(() => drawn(page), value => value.src && value.width > 0, 80, 150);
     const plays = await playing(page);
-    const stored = await page.evaluate(async () => !!(await (await import('atmos-core/persist.js')).loadAsset('wallpaper:image')));
+    const stored = await page.evaluate(async () => !!(await (await import('atmos-core/shared/persist.js')).loadAsset('wallpaper:image')));
     const status = await waitFor(() => settings.evaluate(() => document.querySelector('.wallpaper-image-status')?.textContent || ''), text => /video/.test(text));
     const accepts = await settings.evaluate(() => document.querySelector('.wallpaper-file')?.accept);
     check('an MP4 chosen in Settings plays as the wallpaper, muted and looping, from its own place (atmos-wallpaper:), nothing of it in Atmos\'s storage; Settings says it\'s your video and takes videos',
@@ -159,7 +159,7 @@ const waitPaused = (page, paused) => waitFor(() => drawn(page), value => value.p
 
     current = 'its thumbnail';
     const thumb = await page.evaluate(async () => {
-      const { getCapability } = await import('atmos-core/core/renderer-capabilities.js');
+      const { getCapability } = await import('atmos-core/plugins/renderer-capabilities.js');
       const url = await getCapability('visual.wallpaper').getThumbnail(160);
       if (typeof url !== 'string') return { url };
       const img = new Image(); img.src = url; await img.decode();
@@ -225,7 +225,7 @@ const waitPaused = (page, paused) => waitFor(() => drawn(page), value => value.p
     await page.screenshot({ path: path.join(out, 'video-wallpaper.png') });
 
     current = 'an image and a GIF after it';
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('appearance'));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('appearance'));
     const settings2 = await settingsPage(app, page);
     const choose2 = async file => {
       const [chooser] = await Promise.all([settings2.waitForEvent('filechooser', { timeout: 10000 }), settings2.click('.wallpaper-choose')]);
@@ -233,9 +233,9 @@ const waitPaused = (page, paused) => waitFor(() => drawn(page), value => value.p
     };
     await choose2('a.png');
     const image = await waitFor(() => drawn(page), value => value.src === null && /url\("blob:/.test(value.image || ''), 60, 150);
-    const imageStored = await page.evaluate(async () => (await (await import('atmos-core/persist.js')).loadAsset('wallpaper:image'))?.type || null);
+    const imageStored = await page.evaluate(async () => (await (await import('atmos-core/shared/persist.js')).loadAsset('wallpaper:image'))?.type || null);
     const gifSaid = await page.evaluate(async () => { const detail = { action: 'next' }; window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail })); return await detail.said; });
-    const gif = await waitFor(() => page.evaluate(async () => (await (await import('atmos-core/persist.js')).loadAsset('wallpaper:image'))?.type || null), type => type === 'image/gif', 40, 150);
+    const gif = await waitFor(() => page.evaluate(async () => (await (await import('atmos-core/shared/persist.js')).loadAsset('wallpaper:image'))?.type || null), type => type === 'image/gif', 40, 150);
     const gifDrawn = await drawn(page);
     check('an image (PNG) chosen after it shows as before, kept in Atmos\'s storage, the video gone; rev/wallpaper next then shows the GIF',
       image.src === null && imageStored === 'image/png' && gifSaid === null && gif === 'image/gif' && gifDrawn.src === null && /url\("blob:/.test(gifDrawn.image || ''), { image, imageStored, gifSaid, gif, gifDrawn });

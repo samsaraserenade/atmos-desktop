@@ -2,15 +2,15 @@
 /**
  * The installed apps in the main process (moved out of main.js 29 Dec 2026,
  * as it was): the list of them, and starting one. How they're read is
- * core/js/core/desktop-entries.cjs.
+ * core/system/apps/desktop-entries.cjs.
  *
  *   createAppsMain({ page, ROLE, hyprEval })
  *     page, ROLE   the gate every channel is registered through
  *     hyprEval     a line of Lua run by Hyprland (main.js's own)
  *   → { catalog, launch }   catalog() is the list, made when it's first asked for
  */
-const { createAppCatalog } = require('../../js/core/desktop-entries.cjs');
-const { lua: hyprLua } = require('../../js/core/hypr.cjs');
+const { createAppCatalog } = require('./desktop-entries.cjs');
+const { lua: hyprLua } = require('../windows/hypr.cjs');
 
 function createAppsMain({ page: _page, ROLE, hyprEval: _hyprEval }) {
   // The installed apps, for the command bar: typed by name, started by Core

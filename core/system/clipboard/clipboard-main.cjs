@@ -3,8 +3,8 @@
  * Clipboard history (Super+V) in the main process (moved out of main.js 29 Dec
  * 2026, as it was): its flyout opened and closed, one chosen pasted, and what
  * its page and Settings ask. What it keeps, and for how long, is
- * core/js/core/clipboard-history.cjs; the page that draws it is
- * core/js/shell/flyout.js.
+ * core/system/clipboard/clipboard-history.cjs; the page that draws it is
+ * core/pages/flyout.js.
  *
  *   createClipboardMain({ electron, page, ROLE, shell, windows, toShell, hyprEval })
  *     page, ROLE          the gate every channel is registered through
@@ -15,9 +15,9 @@
  *     toggle()            Super+V
  */
 const path = require('path');
-const { lua: hyprLua } = require('../../js/core/hypr.cjs');
+const { lua: hyprLua } = require('../windows/hypr.cjs');
 const { SHELL_TITLES } = require('../shell/shell-windows.cjs');
-const { createClipboardHistory, createPictureDecoder, pasteKeys, FORGET_CHOICES } = require('../../js/core/clipboard-history.cjs');
+const { createClipboardHistory, createPictureDecoder, pasteKeys, FORGET_CHOICES } = require('./clipboard-history.cjs');
 
 function createClipboardMain({ electron, page: _page, ROLE, shell: _shell, windows: _windows, toShell: _toShell, hyprEval: _hyprEval }) {
   const { app, session, WebContentsView, nativeImage, safeStorage, clipboard } = electron;
@@ -27,7 +27,7 @@ function createClipboardMain({ electron, page: _page, ROLE, shell: _shell, windo
   // pinned ones in clipboard.json, yours alone, sealed with safeStorage (with
   // no keyring, until Atmos quits); a password manager's secrets never. Drawn
   // in the flyout's window above the taskbar's right end, with the keyboard
-  // (js/shell/flyout.js, kind 'clipboard'), sent again as it changes. One
+  // (pages/flyout.js, kind 'clipboard'), sent again as it changes. One
   // chosen goes on the clipboard, the keyboard back to the window that had
   // it, and Hyprland pastes it there (Ctrl+V; Ctrl+Shift+V in a terminal).
   let _clipboard = null;

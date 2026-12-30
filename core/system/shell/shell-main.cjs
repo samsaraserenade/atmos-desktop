@@ -15,8 +15,8 @@
 const fs = require('fs');
 const path = require('path');
 const { createShellHost } = require('./shell-host.cjs');
-const { lua: hyprLua } = require('../../js/core/hypr.cjs');
-const { readDisplayConf, readMonitor } = require('../../js/core/display-scale.cjs');
+const { lua: hyprLua } = require('../windows/hypr.cjs');
+const { readDisplayConf, readMonitor } = require('../devices/display-scale.cjs');
 
 function createShellMain({
   electron, roles: _roles, ROLE, coreDir, shellMode: _shellMode, windows: _windows, shellGuard: _shellGuard, shellCache: _shellCache, toShell: _toShell,

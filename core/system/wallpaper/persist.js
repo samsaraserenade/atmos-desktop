@@ -1,6 +1,6 @@
 import {
   registerPersist, registerStateNamespace, onStateLoaded, save, scheduleSave,
-} from 'atmos-core/persist.js';
+} from 'atmos-core/shared/persist.js';
 
 export const wallpaperState = registerStateNamespace('wallpaper', {
   version: 4,

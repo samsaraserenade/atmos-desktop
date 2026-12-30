@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// The shutdown animation (js/shell/intro.js), in the Atmos session against a
+// The shutdown animation (pages/intro.js), in the Atmos session against a
 // stand-in Hyprland. Never a real shutdown: what's around it is
 // power.test.cjs's, with stand-ins for the commands.
 //   - nothing of it at a start;
@@ -12,7 +12,7 @@
 // How it looks is for a real screen; here, with no GPU, it's the plain fade.
 const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 const { _electron: electron } = require('playwright-core');
 
 const repo = path.resolve(__dirname, '../..');
@@ -113,7 +113,7 @@ const told = text => hypr.evals.some(line => line.includes(text));
     // The page's part alone, in the page: nothing here asks for a real one.
     await waitFor(() => shell.evaluate(() => !document.documentElement.hasAttribute('data-intro')), 3000);
     const out = await shell.evaluate(async () => {
-      const { createIntro } = await import('./js/shell/intro.js');
+      const { createIntro } = await import('./pages/intro.js');
       window.__said = [];
       window.__intro = createIntro({ bar: document.querySelector('#sidebar-footer'), atSplash: stats => window.__said.push({ atSplash: stats }), done: () => window.__said.push('done') });
       window.__intro.play({ run: 'out' });

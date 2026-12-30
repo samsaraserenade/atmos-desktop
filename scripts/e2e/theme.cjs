@@ -41,7 +41,7 @@ async function launch() {
   await launch();
   await wait(1500);
   try {
-    const theme = id => page.evaluate(async value => (await import('atmos-core/core/appearance.js')).setAppTheme(value), id);
+    const theme = id => page.evaluate(async value => (await import('atmos-core/theme/appearance.js')).setAppTheme(value), id);
     const colours = () => page.evaluate(() => ({
       body: getComputedStyle(document.body).backgroundColor,
       behindImage: getComputedStyle(document.querySelector('.wallpaper-image')).backgroundColor,
@@ -86,7 +86,7 @@ async function launch() {
     await theme('atmos-dark');
 
     // No see-through window: nothing in Settings → Appearance or on the page's bridge for it.
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsMenu());
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsMenu());
     await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item[title="Appearance"]')?.click());
     let settings = null;
     for (let tries = 0; tries < 50 && !settings; tries++) {
@@ -120,7 +120,7 @@ async function launch() {
     // Positive yours. The Tint on the menus at half: half of it there.
     const themeColours = () => page.evaluate(async () => {
       const row = id => document.querySelector(`#sm-pages #app-colour-${id}`);
-      const appearance = await import('atmos-core/core/appearance.js');
+      const appearance = await import('atmos-core/theme/appearance.js');
       const root = document.documentElement.style;
       return {
         rows: [...document.querySelectorAll('#sm-pages input[type="color"][id^="app-colour-"]')].map(input => input.id.replace('app-colour-', '')),
@@ -146,7 +146,7 @@ async function launch() {
       ownPicked.theme === 'atmos-dark' && ownPicked.surface === '22,22,24' && ownPicked.positive === '#00ff88'
       && ownPicked.hex === '#00FF88' && ownPicked.panelTint === '0,0,0', ownPicked);
     const ownSavedColours = await page.evaluate(async () => {
-      (await import('atmos-core/persist.js')).save();
+      (await import('atmos-core/shared/persist.js')).save();
       const appearance = JSON.parse(window.atmosCore.shellState.load().raw).coreState.appearance.data;
       return { theme: appearance.theme, colours: appearance.colours, copies: 'customThemes' in appearance };
     });
@@ -162,15 +162,15 @@ async function launch() {
     await theme('atmos-dark');
     await wait(200);
     const ownAtmosDark = await themeColours();
-    await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setSurfaceTint('menus', 50));
+    await page.evaluate(async () => (await import('atmos-core/theme/appearance.js')).setSurfaceTint('menus', 50));
     await wait(200);
     const ownTinted = await themeColours();
-    await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setSurfaceTint('menus', 0));
+    await page.evaluate(async () => (await import('atmos-core/theme/appearance.js')).setSurfaceTint('menus', 0));
     check('Atmos Dark again: its own colours; its Tint on the menus at half: half of it there',
       ownAtmosDark.surface === '22,22,24' && ownAtmosDark.positive === '#34d399'
       && ownTinted.surface === '15,15,16', { ownAtmosDark, ownTinted });
     await theme('atmos-dark');
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).closeSettingsMenu());
     check('Settings → Appearance → Wallpaper: no See-through, no Transparent Window, no Opacity', settings && settings.image === 'None'
       && !settings.seeThrough && settings.modeButtons === 0 && !settings.windowToggle
       && !settings.sliders.includes('opacity') && settings.sliders.includes('hue'), settings);
@@ -191,7 +191,7 @@ async function launch() {
     // real restart: quit, put 0.23's wallpaper into the file, start again.
     const after023 = async data => {
       const raw = await page.evaluate(async () => {
-        (await import('atmos-core/persist.js')).save();
+        (await import('atmos-core/shared/persist.js')).save();
         return window.atmosCore.shellState.load().raw;
       });
       await app.close();
@@ -216,7 +216,7 @@ async function launch() {
     const beforeFlag = await after023({ mode: 'transparent', opacity: 0, hue: 12 });
     check('See-through at 0% saved before the removed flag existed is removed', beforeFlag.removed === true && beforeFlag.kind === 'none' && beforeFlag.hue === 12, beforeFlag);
     const stored = await page.evaluate(async () => {
-      (await import('atmos-core/persist.js')).save();
+      (await import('atmos-core/shared/persist.js')).save();
       return JSON.parse(window.atmosCore.shellState.load().raw).extensionState.wallpaper;
     });
     check('saved again as version 4, with no mode or opacity', stored.version === 4 && !('mode' in stored.data) && !('opacity' in stored.data) && stored.data.wallpaperRemoved === true, stored);

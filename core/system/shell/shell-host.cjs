@@ -23,8 +23,8 @@
  * the apps open there and nothing else (one Atmos button, one clock). The
  * launcher opens on the screen you're on, a flyout above its own button.
  */
-const { createKeyboardOwner } = require('../../js/core/keyboard-owner.cjs');
-const { lua, GAMES_WORKSPACE } = require('../../js/core/hypr.cjs');
+const { createKeyboardOwner } = require('./keyboard-owner.cjs');
+const { lua, GAMES_WORKSPACE } = require('../windows/hypr.cjs');
 const { SHELL_TITLES, PER_SCREEN, SCREEN_NAME, kindOf, screenOf, titleOf, surfaceOfTitle, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapLayoutsPlace, snipPlace, shotPlace, taskbarClick } = require('./shell-windows.cjs');
 
 const SAME_COMMAND_MS = 600; // what was just asked of a window isn't asked again before Hyprland can show it
@@ -216,7 +216,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   }
 
   // The launcher standing on the taskbar (auto-hide off): how wide, or null. The taskbar draws no edge under it, so
-  // the two read as one piece of the shell (js/shell/taskbar.js, css/shell.css).
+  // the two read as one piece of the shell (pages/taskbar.js, css/shell.css).
   let joinSaid;
   function tellJoin() {
     // The taskbar there at all, open launcher or not: closed, its field must keep drawing no glass, or its last frame
@@ -649,7 +649,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     },
     /**
      * How tall the command bar's window is to be: all of it while it's open, the taskbar's row for a flash. Only when
-     * that changes is Hyprland told: never as you type (js/shell/rail-motion.js moves what's in it).
+     * that changes is Hyprland told: never as you type (launcher/rail-motion.js moves what's in it).
      * `standing`: how wide what stands on the taskbar is (its rail, its list): the taskbar's top line opens under it.
      */
     barSize(height, standing = 0, tall = 0) {
@@ -751,7 +751,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     hideSnip: () => cover('snip').hide(),
     snipReady: () => cover('snip').ready(),
     /**
-     * The picture just taken (js/shell/shot.js), `width`×`height`, above every window but a fullscreen one; not given the
+     * The picture just taken (pages/shot.js), `width`×`height`, above every window but a fullscreen one; not given the
      * keyboard.
      */
     showShot({ width, height }) {
@@ -773,9 +773,9 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       return true;
     },
     snipContents: () => cover('snip').contents(),
-    /** The Ctrl+Alt+Delete screen (js/shell/leave.js): Hyprland told while it's open, so the key again logs out. */
+    /** The Ctrl+Alt+Delete screen (pages/leave.js): Hyprland told while it's open, so the key again logs out. */
     leave: cover('leave', on => lua.leaveOpen(on)),
-    /** Alt+Tab's page (main.js toSwitcher): only it takes 'switcher' messages (js/shell/switcher.js). */
+    /** Alt+Tab's page (main.js toSwitcher): only it takes 'switcher' messages (pages/switcher.js). */
     switcherContents: () => { const win = windows.get('switcher'); return win && !win.isDestroyed() ? win.webContents : null; },
     /** A surface's BrowserWindow (the flyout's, for a slot's page over it), or null. */
     windowOf(surface) { const win = windows.get(surface); return win && !win.isDestroyed() ? win : null; },

@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { hasTouchpad, createMouseSettings } = require('./mouse-settings.cjs');
-const { lua } = require('../../js/core/hypr.cjs');
+const { lua } = require('../windows/hypr.cjs');
 
 function harness({ scale = 1.25, devices = { mice: [{ name: 'logitech-g-pro' }] }, answer = 'ok' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-mouse-'));

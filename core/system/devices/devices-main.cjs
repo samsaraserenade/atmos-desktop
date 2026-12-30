@@ -5,7 +5,7 @@
  * the mouse, the sound, and Settings → System's Wi-Fi, Bluetooth, power,
  * brightness, microphones and speakers. Each is read and set through the
  * system's own service (the files beside this); what's kept for the next
- * login is in display.conf (core/js/core/display-scale.cjs).
+ * login is in display.conf (core/system/devices/display-scale.cjs).
  *
  *   createDevicesMain({ electron, page, ROLE, runProgram, hyprMonitors, runInTerminal, onScale })
  *     page, ROLE   the gate every channel is registered through
@@ -15,8 +15,8 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { HYPRCTL } = require('../../js/core/hypr.cjs');
-const { createDisplayScale } = require('../../js/core/display-scale.cjs');
+const { HYPRCTL } = require('../windows/hypr.cjs');
+const { createDisplayScale } = require('./display-scale.cjs');
 const { createCursorTheme } = require('./cursor-theme.cjs');
 const { createKeyboardLayout } = require('./keyboard-layout.cjs');
 const { createMouseSettings } = require('./mouse-settings.cjs');

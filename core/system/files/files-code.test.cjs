@@ -88,7 +88,7 @@ test('HTML: tags, attributes, values, comments; the code in a script and a style
 
 test("Atmos's own files: read to the end with nothing left open, pieces in order, quickly", async () => {
   const core = path.join(__dirname, '..', '..');
-  for (const name of ['main.js', 'preload.js', 'system/files/files-app.js', 'system/files/code.js', 'js/core/settings-menu.js', 'system/files/files.css', 'js/sdk/atmos-sdk.js', 'index.html', 'background.html', 'panel.html']) {
+  for (const name of ['main.js', 'preload.js', 'system/files/files-app.js', 'system/files/code.js', 'settings/settings-menu.js', 'system/files/files.css', 'sdk/atmos-sdk.js', 'index.html', 'background.html', 'panel.html']) {
     const text = fs.readFileSync(path.join(core, name), 'utf8');
     const { languageOf, lexLine } = await page();
     const language = languageOf(name, text);

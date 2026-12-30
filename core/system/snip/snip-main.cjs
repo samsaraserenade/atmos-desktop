@@ -2,8 +2,8 @@
 /**
  * The snipping tool in the main process (moved out of main.js 29 Dec 2026,
  * as it was): a screenshot taken, the overlay it's chosen on, and the picture
- * just taken above your windows. The steps of one are core/js/core/snip.cjs;
- * the overlay's page is core/js/shell/snip.js, the picture's shot.js.
+ * just taken above your windows. The steps of one are core/system/snip/snip.cjs;
+ * the overlay's page is core/pages/snip.js, the picture's shot.js.
  *
  *   createSnipMain({ electron, page, ROLE, shell, runProgram, hyprEval })
  *     page, ROLE             the gate every channel is registered through
@@ -12,9 +12,9 @@
  *   → { takeScreenshot }     for the compositor's keys (atmos-control snip…)
  */
 const fs = require('fs');
-const { createSnip, parsePpm } = require('../../js/core/snip.cjs');
-const { cropRgb, encodePngOnWorkers } = require('../../js/core/png-encode.cjs');
-const { HYPRCTL, lua: hyprLua } = require('../../js/core/hypr.cjs');
+const { createSnip, parsePpm } = require('./snip.cjs');
+const { cropRgb, encodePngOnWorkers } = require('./png-encode.cjs');
+const { HYPRCTL, lua: hyprLua } = require('../windows/hypr.cjs');
 
 function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram: _runProgram, hyprEval: _hyprEval }) {
   const { app, BrowserWindow, nativeImage } = electron;
@@ -28,7 +28,7 @@ function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram
   const _screenshots = new Map(); // id -> file, the last 20
   let _screenshotId = 0;
 
-  // The snipping tool's overlay (the shell's "Atmos Snip" window, js/shell/snip.js): the frozen frame sent to it,
+  // The snipping tool's overlay (the shell's "Atmos Snip" window, pages/snip.js): the frozen frame sent to it,
   // shown once it says it's drawn, and the choice it sends back (in the screen's points), or none.
   let _snipPick = null; // { token, resolve, timer }
   let _snipToken = 0;
@@ -51,7 +51,7 @@ function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram
   };
   let _snipPage = null; // the snip's page, once it listens
   _page.handle('snip:ready', [ROLE.shell], event => { _snipPage = event.sender; return true; });
-  // The picture just taken, above your windows (js/shell/shot.js), or null: { id }. Its page says once it's drawn, looked at, or gone.
+  // The picture just taken, above your windows (pages/shot.js), or null: { id }. Its page says once it's drawn, looked at, or gone.
   let _shot = null;
   async function _showShot(shot) {
     if (!_shell()?.openSnip) return false;

@@ -99,8 +99,8 @@ const check = (name, ok, detail) => {
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 45000 });
   await wait(2000);
 
-  const show = id => page.evaluate(async panel => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin(panel), id);
-  const active = () => page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).getActivePanelPluginId());
+  const show = id => page.evaluate(async panel => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin(panel), id);
+  const active = () => page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).getActivePanelPluginId());
   const probeFrame = () => page.frames().find(frame => frame.url().includes('ext=plugin%3Akey-probe') && frame.url().includes('surface=panel'));
   const ui = () => page.evaluate(() => ({
     settings: document.getElementById('settings-menu')?.classList.contains('open') === true,
@@ -121,7 +121,7 @@ const check = (name, ok, detail) => {
 
   try {
     // Panels shown: Atmos Browser (at start), then the probe, then Finance.
-    const panels = await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().map(plugin => plugin.id));
+    const panels = await page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).listPanelPlugins().map(plugin => plugin.id));
     await show('key-probe');
     await until(async () => probeFrame());
     await wait(800);
@@ -138,18 +138,18 @@ const check = (name, ok, detail) => {
     check('the extension gets ordinary typing', JSON.stringify(await probeKeys()) === JSON.stringify(['a', 'b']));
 
     // Escape: a menu over Settings closes first, then Settings.
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsMenu());
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsMenu());
     await wait(500);
     // The keyboard in Settings (it was in the extension's field, where Esc is the field's).
     await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item.active')?.focus());
-    await page.evaluate(async () => (await import('atmos-core/core/context-menu.js')).openMenu(300, 300, [{ label: 'One', run() {} }]));
+    await page.evaluate(async () => (await import('atmos-core/shared/context-menu.js')).openMenu(300, 300, [{ label: 'One', run() {} }]));
     await wait(200);
     await x.key('Escape');
     await wait(300);
     const afterOne = await ui();
     check('Esc closes the menu over Settings, not Settings', !afterOne.menu && afterOne.settings, afterOne);
     // Every shortcut: Settings → Keyboard (Hotkeys until 28 Oct; still found by that name).
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('hotkeys'));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('hotkeys'));
     await wait(300);
     await page.screenshot({ path: path.join(out, '02-settings-hotkeys.png') });
     const listed = await page.evaluate(() => ({

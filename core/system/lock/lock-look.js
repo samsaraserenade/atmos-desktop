@@ -6,7 +6,7 @@
  * still drawn again only when the wallpaper or its adjustments changed. Outside the Atmos session the main process
  * answers false at once, and nothing more is sent.
  */
-import { onAppearanceChange, getThemeColours, getWindowCorners } from 'atmos-core/core/appearance.js';
+import { onAppearanceChange, getThemeColours, getWindowCorners } from 'atmos-core/theme/appearance.js';
 import { subscribe, stillKey, renderStill, imageKind } from '../wallpaper/engine.js';
 
 const QUIET_MS = 2000;

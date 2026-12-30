@@ -12,11 +12,11 @@ It's Atmos's background layer: what runs behind every panel for the whole
 session.
 
 Part of Core (`core/system/wallpaper`): Core loads it itself
-(`core/js/core/system-services.js`). It is always on, and is never
+(`core/boot/system-services.js`). It is always on, and is never
 installed, packaged or switched off.
 
 - In Core's own code, use the `visual.wallpaper` renderer capability from
-  `atmos-core/core/renderer-capabilities.js` (`getState`,
+  `atmos-core/plugins/renderer-capabilities.js` (`getState`,
   `getPersistentState`, `setState`, `setWallpaper`, `setWallpaperFor`,
   `restorePrevious`, `removeWallpaper`,
   `imageKind`, `setTemporaryEffects`,

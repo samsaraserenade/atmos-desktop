@@ -49,7 +49,7 @@ window.__id = await atmos.invoke('plugin:caller-probe', 'hello');
   const app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${bundled}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env });
   const page = await atmosWindow(app);
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
-  await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('caller-probe'));
+  await page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin('caller-probe'));
   const panel = async () => {
     for (let i = 0; i < 100; i++) {
       const frame = page.frames().find(f => f.url().includes('ext=plugin%3Acaller-probe') && f.url().includes('surface=panel'));

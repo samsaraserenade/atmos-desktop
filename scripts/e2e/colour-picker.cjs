@@ -21,7 +21,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 45000 });
     await page.setViewportSize({ width: 1500, height: 1200 }).catch(() => {});
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('appearance'));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('appearance'));
     await pause(700);
     const now = () => page.evaluate(() => {
       const pop = document.querySelector('.sa-colour-pop:popover-open');
@@ -62,7 +62,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.locator('#app-colour-positive-reset').click(); await pause(400);
     seen = await now();
     check('Reset is the mode\'s own again', seen.hex === '#34D399' && seen.knob === 'rgb(255, 255, 255)', seen);
-    await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setMode('light')); await pause(300);
+    await page.evaluate(async () => (await import('atmos-core/theme/appearance.js')).setMode('light')); await pause(300);
     await page.locator('.sa-colour:has(#app-colour-tint)').click(); await pause(200);
     seen = await now();
     check('light: white knobs', seen.knob === 'rgb(255, 255, 255)', seen);

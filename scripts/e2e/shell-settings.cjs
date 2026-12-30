@@ -24,7 +24,7 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow, pageTaskbar } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');
@@ -107,7 +107,7 @@ async function settingsPage(app, page, { timeout = 15000 } = {}) {
 }
 /** A computed colour's alpha: rgba(…, a), color(srgb … / a), or 1 (rgb(…)). */
 const alphaOf = colour => { const match = /^rgba\(.*,\s*([\d.]+)\)$|^color\(.*\/\s*([\d.]+)\)$/.exec(String(colour || '')); return match ? Number(match[1] ?? match[2]) : 1; };
-const settingsCall = (page, name, ...args) => page.evaluate(async ([name, args]) => (await import('atmos-core/core/settings-menu.js'))[name](...args), [name, args]);
+const settingsCall = (page, name, ...args) => page.evaluate(async ([name, args]) => (await import('atmos-core/settings/settings-menu.js'))[name](...args), [name, args]);
 /** Settings' window as Hyprland would list it once mapped. */
 const mapSettings = hypr => {
   hypr.clients = [...hypr.clients.filter(item => item.address !== '0xc5').map(item => ({ ...item, focusHistoryID: 1 })), hypr.client('0xc5', 'Settings', { at: [100, 100], size: [1100, 720], focusHistoryID: 0 })];
@@ -249,11 +249,11 @@ const mapSettings = hypr => {
       // Made on the taskbar (its inspector's switch: the same call): Hyprland told by role (hyprland.lua
       // atmosShadow); off again the same way.
       let shadowMark = hypr.evals.length;
-      await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets([...look.getShadowTargets(), 'taskbar']); });
+      await page.evaluate(async () => { const look = await import('atmos-core/theme/appearance.js'); look.setShadowTargets([...look.getShadowTargets(), 'taskbar']); });
       const shadowOn = await told(hypr, 'atmosShadow.set({ taskbar = true }, {})', shadowMark);
       check('Backdrop Shadow on the taskbar: Hyprland told by role', shadowOn, hypr.evals.slice(shadowMark));
       shadowMark = hypr.evals.length;
-      await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets(look.getShadowTargets().filter(id => id !== 'taskbar')); });
+      await page.evaluate(async () => { const look = await import('atmos-core/theme/appearance.js'); look.setShadowTargets(look.getShadowTargets().filter(id => id !== 'taskbar')); });
       const shadowOff = await told(hypr, 'atmosShadow.set({ taskbar = false }, {})', shadowMark);
       check('…off again: Hyprland told', shadowOff, hypr.evals.slice(shadowMark));
 
@@ -272,19 +272,19 @@ const mapSettings = hypr => {
       hypr.clients = [...hypr.clients, hypr.client('0xd1', 'Notes', { class: 'org.example.Notes', pid: 4242, size: [800, 600] })];
       hypr.send('openwindow>>d1,1,org.example.Notes,Notes');
       shadowMark = hypr.evals.length;
-      await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets([...look.getShadowTargets(), 'app:org.example.Notes']); });
+      await page.evaluate(async () => { const look = await import('atmos-core/theme/appearance.js'); look.setShadowTargets([...look.getShadowTargets(), 'app:org.example.Notes']); });
       const toApp = await told(hypr, "['org.example.Notes'] = true", shadowMark);
       check('an app open: Backdrop Shadow on it, Hyprland told its class', toApp, hypr.evals.slice(shadowMark));
       shadowMark = hypr.evals.length;
-      await page.evaluate(async () => { const look = await import('atmos-core/core/appearance.js'); look.setShadowTargets(look.getShadowTargets().filter(id => id !== 'app:org.example.Notes')); });
+      await page.evaluate(async () => { const look = await import('atmos-core/theme/appearance.js'); look.setShadowTargets(look.getShadowTargets().filter(id => id !== 'app:org.example.Notes')); });
       const undone = await told(hypr, 'atmosShadow.set({ taskbar = false }, {})', shadowMark);
       check('…off it again, Hyprland told', undone, hypr.evals.slice(shadowMark));
 
       current = 'Esc and the command bar';
       await page.keyboard.press('Escape');
-      await page.evaluate(async () => (await import('atmos-core/core/command-bar.js')).openCommandBar?.());
+      await page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).openCommandBar?.());
       await sleep(500);
-      await page.evaluate(async () => (await import('atmos-core/core/command-bar.js')).closeBar());
+      await page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).closeBar());
       check('Esc in Atmos\'s window and the command bar leave it open', (await settingsWindows(app)).length === 1 && await settingsCall(page, 'isSettingsMenuOpen'), null);
 
       current = 'closed';

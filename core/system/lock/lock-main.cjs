@@ -11,7 +11,7 @@
  *   → { locked, set, tellPaused }
  */
 const path = require('path');
-const { lua: hyprLua } = require('../../js/core/hypr.cjs');
+const { lua: hyprLua } = require('../windows/hypr.cjs');
 const { createLockLook } = require('./lock-look.cjs');
 
 function createLockMain({ electron, page: _page, ROLE, hyprEval: _hyprEvalOften, runProgram: _runProgram, onChange: _onChange }) {

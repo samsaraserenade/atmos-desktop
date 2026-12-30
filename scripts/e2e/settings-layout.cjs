@@ -87,7 +87,7 @@ const server = net.createServer(socket => socket.once('data', data => {
         sections: sections.length,
       };
     });
-    const open = async name => { await page.evaluate(async to => (await import('atmos-core/core/settings-menu.js')).openSettingsPage(to), name); await pause(1800); };
+    const open = async name => { await page.evaluate(async to => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage(to), name); await pause(1800); };
     // System is drawn once it's shown or searched, not whenever Settings opens (23 Dec: it ran some 40 programs).
     await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('system:wifi:get'); ipcMain.handle('system:wifi:get', () => { globalThis.__stand.wifi = (globalThis.__stand.wifi || 0) + 1; return { ok: true, available: true, on: true, networks: [{ ssid: 'Example', signal: 80, secure: true, saved: true, inUse: true }] }; }); });
     await open('appearance');

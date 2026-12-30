@@ -29,7 +29,7 @@ using namespace Render;
 
 namespace {
     // Its reach, line and how far out it shines are the style's (SLook light*: Settings → Desktop → Glass → Edge light →
-    // Style, core/js/core/edge-light-presets.cjs); the defaults (a line) are the first edge light's.
+    // Style); the defaults (a line) are the first edge light's.
     constexpr double NEAR = 4; // × its reach: beyond this an edge isn't lit (exp(-4): 2 %)
 
     // The desktop and the shell's own windows (Atmos's, by the titles it gives them) never: their edges are the

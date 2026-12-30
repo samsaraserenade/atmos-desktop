@@ -3,7 +3,7 @@
  * The desktop page's own child windows in the main process (moved out of
  * main.js 29 Dec 2026, as it was): Settings' window and the like, which the
  * desktop page opens and draws itself. Which there are, their sizes and their
- * options are core/js/core/surface-windows.cjs.
+ * options are core/system/shell/surface-windows.cjs.
  *
  *   createSurfaceMain({ electron, page, roles, ROLE, isAppUrl, shell, panelWindows, panels, web, settingsWindow, fontDefaults })
  *     page, roles, ROLE   the gate every channel is registered through
@@ -14,7 +14,7 @@
  *     openChild, adopt    a window the page asks for (its options, or null), and one made
  *     windows, press()    those open now (kind -> BrowserWindow), and the last mouse press in one
  */
-const { SURFACE_TITLES, SURFACE_SIZES, surfaceWindowOptions } = require('../../js/core/surface-windows.cjs');
+const { SURFACE_TITLES, SURFACE_SIZES, surfaceWindowOptions } = require('./surface-windows.cjs');
 
 function createSurfaceMain({
   electron, page: _page, roles: _roles, ROLE, isAppUrl: _isAppUrl, shell: _shell, panelWindows: _panelWindows, panels: _panels, web: _web,

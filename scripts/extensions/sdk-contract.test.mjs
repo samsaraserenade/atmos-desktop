@@ -1,4 +1,4 @@
-// The fake Atmos (core/js/sdk/testing/fake-atmos.mjs) against the SDK
+// The fake Atmos (core/sdk/testing/fake-atmos.mjs) against the SDK
 // contract: the same calls scripts/e2e/contract.cjs makes in a real Atmos,
 // with the same expected report (scripts/extensions/sdk-contract/expected.json).
 // When Atmos changes what a call gives, change expected.json from the e2e
@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createFakeAtmos } from '../../core/js/sdk/testing/fake-atmos.mjs';
+import { createFakeAtmos } from '../../core/sdk/testing/fake-atmos.mjs';
 import { runContract } from './sdk-contract/contract.js';
 
 const expected = JSON.parse(fs.readFileSync(new URL('./sdk-contract/expected.json', import.meta.url), 'utf8'));

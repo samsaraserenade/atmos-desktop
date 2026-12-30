@@ -9,7 +9,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 // ── Context bridge ────────────────────────────────────────────────────────────
 
 // Atmos's own saved state is the main process's (shell-state.cjs). It is read
-// once as the page starts, synchronously: js/boot/theme.js peeks at it
+// once as the page starts, synchronously: boot/theme.js peeks at it
 // before the first paint and persist.js takes the same copy, so the
 // (possibly large) blob crosses only once.
 let _bootShellState = null;
@@ -96,7 +96,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     launch: id => ipcRenderer.invoke('apps:launch', String(id)),
   },
   // Between Atmos's page windows for extension frames (frame-relay.cjs,
-  // js/core/frame-relay.js): a request to the window holding its target,
+  // plugins/frame-relay.js): a request to the window holding its target,
   // and this window's replies to requests for what it holds.
   frameRelay: {
     request: (kind, caller, target, payload = null) => ipcRenderer.invoke('frames:relay', { kind: String(kind), caller: String(caller), target: String(target), payload }),
@@ -124,7 +124,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   restackWindows: () => ipcRenderer.invoke('shell:restack'),
   // The launcher's `order` (main.js shell:order-windows): { ok, text }.
   orderWindows: undo => ipcRenderer.invoke('shell:order-windows', undo === true),
-  // rev/intro: a preview of the shutdown animation (js/shell/intro.js), which comes back.
+  // rev/intro: a preview of the shutdown animation (pages/intro.js), which comes back.
   playIntro: () => ipcRenderer.invoke('shell:intro'),
   // Its own child windows (surface-window.js; the sidebar's, Settings'): the
   // name the main process allows each by this run (the desktop window only).
@@ -184,7 +184,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   openAgain: () => ipcRenderer.invoke('session:open-again'),
   // An update waiting for a log-out: the rules Hyprland runs aren't this Atmos's (hyprland-lua-check.cjs). Why, or null.
   updatePending: () => ipcRenderer.invoke('session:update-pending'),
-  // The command bar's window (js/shell/bar.js): away once a flash has been shown.
+  // The command bar's window (launcher/bar.js): away once a flash has been shown.
   commandBarWindow: {
     hide: () => ipcRenderer.invoke('bar:hide'),
     // It lost the keyboard in its first moments (Hyprland settling): taken back, once.
@@ -192,7 +192,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // How tall its page draws: the window follows (each shell window is the size of what it draws).
     size: (height, standing, tall) => ipcRenderer.invoke('bar:size', Number(height), Number(standing), Number(tall) || 0),
   },
-  // The snipping tool's overlay (js/shell/snip.js): the frozen frame to draw, then "drawn", then the choice (or none).
+  // The snipping tool's overlay (pages/snip.js): the frozen frame to draw, then "drawn", then the choice (or none).
   snipOverlay: {
     onFrame: callback => {
       const listener = (_event, payload) => callback(payload);
@@ -200,7 +200,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('snip:frame', listener);
     },
     ready: () => ipcRenderer.invoke('snip:ready'),
-    // Between snips, the picture just taken (js/shell/shot.js), or null: away. What its page says of it: 'card' (drawn, its size), 'view' or 'gone'.
+    // Between snips, the picture just taken (pages/shot.js), or null: away. What its page says of it: 'card' (drawn, its size), 'view' or 'gone'.
     onShot: callback => {
       const listener = (_event, shot) => callback(shot);
       ipcRenderer.on('snip:shot', listener);
@@ -212,7 +212,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     pick: (token, rect) => ipcRenderer.invoke('snip:pick', Number(token), rect && typeof rect === 'object'
       ? { x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height) } : null),
   },
-  // The Ctrl+Alt+Delete screen (js/shell/leave.js): its page listening, what was chosen ({ ok, error }), or none of it.
+  // The Ctrl+Alt+Delete screen (pages/leave.js): its page listening, what was chosen ({ ok, error }), or none of it.
   leave: {
     ready: () => ipcRenderer.invoke('leave:ready'),
     choose: action => ipcRenderer.invoke('leave:choose', String(action)),
@@ -220,7 +220,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     closing: () => ipcRenderer.invoke('leave:closing'),
     close: () => ipcRenderer.invoke('leave:close'),
   },
-  // A taskbar flyout (js/shell/flyout.js): the taskbar asks for one; its page says its size, or closes it.
+  // A taskbar flyout (pages/flyout.js): the taskbar asks for one; its page says its size, or closes it.
   flyout: {
     open: request => ipcRenderer.invoke('flyout:open', request),
     size: (width, height) => ipcRenderer.invoke('flyout:size', { width: Number(width), height: Number(height) }),
@@ -244,7 +244,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   },
   // Text an extension copies just after you ran one of its commands (extension-bridge.js commandCopyAllowed).
   commandCopy: text => ipcRenderer.invoke('clipboard:command-copy', String(text)),
-  // Clipboard history (Super+V; clipboard-history.cjs): the flyout's (js/shell/flyout.js) choices, Settings → Desktop's switch.
+  // Clipboard history (Super+V; clipboard-history.cjs): the flyout's (pages/flyout.js) choices, Settings → Desktop's switch.
   clipboardHistory: {
     paste: id => ipcRenderer.invoke('clipboard:paste', String(id)),
     pin: (id, on) => ipcRenderer.invoke('clipboard:pin', String(id), on === true),
@@ -263,17 +263,17 @@ contextBridge.exposeInMainWorld('atmosCore', {
     keepers: () => ipcRenderer.invoke('app-window:keepers'),
     setCloses: (id, value) => ipcRenderer.invoke('app-window:closes', String(id), value === 'hide' ? 'hide' : 'quit'),
   },
-  // The desktop as a canvas (js/core/canvas-pan.js): a press on the bare desktop, still held, moves the apps' windows
+  // The desktop as a canvas (desktop/canvas-pan.js): a press on the bare desktop, still held, moves the apps' windows
   // with the pointer until it's let go (hyprland.lua atmosCanvas; the compositor's src/atmos/canvas.cpp).
   canvas: {
     grab: () => ipcRenderer.invoke('canvas:grab'),
     // The wheel on the bare desktop: down zooms out, up back in.
     zoom: steps => ipcRenderer.invoke('canvas:zoom', Number(steps) < 0 ? -1 : 1),
   },
-  // The desktop's right-click menu (js/core/desktop-menu.js) and the taskbar's Show desktop strip: 'available', 'fit'
+  // The desktop's right-click menu (desktop/desktop-menu.js) and the taskbar's Show desktop strip: 'available', 'fit'
   // (every window in view), 'show-desktop'. False where it isn't the session, or the word isn't one of them.
   desktopDo: word => ipcRenderer.invoke('desktop:do', String(word)),
-  // Alt+Tab's window (js/shell/switcher.js): the entry clicked.
+  // Alt+Tab's window (pages/switcher.js): the entry clicked.
   switcher: {
     pick: index => ipcRenderer.invoke('switcher:pick', Number(index)),
     cancel: () => ipcRenderer.invoke('switcher:cancel'),
@@ -316,7 +316,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     turnSlot: (key, on) => ipcRenderer.invoke('taskbar:slot-turn', String(key), on === true),
     saySlot: (kind, id, value) => ipcRenderer.invoke('taskbar:slot-say', String(kind), String(id),
       value && typeof value === 'object' ? { text: value.text, sub: value.sub, title: value.title, image: typeof value.image === 'string' ? value.image : null, dim: value.dim === true } : null),
-    // The shutdown animation (js/shell/intro.js): its preview over, or its shutdown reached the splash; how it ran.
+    // The shutdown animation (pages/intro.js): its preview over, or its shutdown reached the splash; how it ran.
     introDone: stats => ipcRenderer.invoke('taskbar:intro-done', stats && typeof stats === 'object' ? { frames: Number(stats.frames), slowest: Number(stats.slowest), slow: Number(stats.slow) } : null),
     introAtSplash: stats => ipcRenderer.invoke('taskbar:intro-at-splash', stats && typeof stats === 'object' ? { frames: Number(stats.frames), slowest: Number(stats.slowest), slow: Number(stats.slow) } : null),
   },

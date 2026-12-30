@@ -81,7 +81,7 @@ const r = { home };
   await s.page.evaluate(() => window.atmosCore.web.setOptions({ openLinks: false }));
   const state = () => s.app.evaluate(() => ({ asked: globalThis.__asked.map(q => q.message), opened: [...globalThis.__opened] }));
   const answer = value => s.app.evaluate((_, v) => { globalThis.__answers.push(v); }, value);
-  await s.page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('link-probe'));
+  await s.page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin('link-probe'));
   let frame;
   for (let i = 0; i < 50 && !(frame = frameFor(s.page)); i++) await s.page.waitForTimeout(100);
   await frame.waitForFunction(() => window.__ready === true, null, { timeout: 10000 });

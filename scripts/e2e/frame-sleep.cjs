@@ -43,17 +43,17 @@ async function launch() {
   const { page } = s;
   const frame = (id, surface = 'panel') => page.frames().find(f => f.url().includes(`ext=${encodeURIComponent(`plugin:${id}`)}`) && f.url().includes(`surface=${surface}`));
   const until = async (test, ms = 6000) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(50)) if (await test()) return true; return false; };
-  const show = id => page.evaluate(async name => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin(name), id);
+  const show = id => page.evaluate(async name => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin(name), id);
   // Hidden, not closed, as in a window put away: the page's own switching would take the panel out of it.
   const hide = async id => { await (await frame(id).frameElement()).evaluate(el => { window.__held = el.parentElement; document.activeElement?.blur(); window.__held.hidden = true; dispatchEvent(new Event('resize')); }); };
   const back = () => page.evaluate(() => { window.__held.hidden = false; dispatchEvent(new Event('resize')); });
   const starts = id => frame(id)?.evaluate(() => window.__starts).catch(() => null);
-  const sleeping = () => page.evaluate(async () => (await import('atmos-core/core/extension-frame-host.js')).listExtensionFrameSleep().map(f => ({ of: `${f.extension}/${f.surface}`, asleep: f.sleeping, busy: f.busy, visible: f.visible })));
+  const sleeping = () => page.evaluate(async () => (await import('atmos-core/plugins/extension-frame-host.js')).listExtensionFrameSleep().map(f => ({ of: `${f.extension}/${f.surface}`, asleep: f.sleeping, busy: f.busy, visible: f.visible })));
 
   await until(() => frame('sleep-boot-stays', 'boot') && frame('sleep-boot-sleeps', 'boot'));
   await show('sleep-quiet');
   await until(async () => await starts('sleep-quiet') === 1);
-  await page.evaluate(async ms => (await import('atmos-core/core/extension-frame-host.js')).setExtensionFrameSleepThreshold(ms), IDLE);
+  await page.evaluate(async ms => (await import('atmos-core/plugins/extension-frame-host.js')).setExtensionFrameSleepThreshold(ms), IDLE);
   await page.waitForTimeout(IDLE * 2);
   check('a panel you look at stays', !!frame('sleep-quiet'), await sleeping());
   check('a boot frame that says it may sleeps', !frame('sleep-boot-sleeps', 'boot'), await sleeping());

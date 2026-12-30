@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createShellHost } = require('./shell-host.cjs');
-const { lua } = require('../../js/core/hypr.cjs');
+const { lua } = require('../windows/hypr.cjs');
 const { SHELL_TITLES, DESKTOP_TITLE, TASKBAR_HEIGHT } = require('./shell-windows.cjs');
 
 /** A BrowserWindow that remembers being destroyed and tells its 'closed' listeners. */

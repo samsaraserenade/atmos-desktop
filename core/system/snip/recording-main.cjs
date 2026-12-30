@@ -2,14 +2,14 @@
 /**
  * The screen recorder in the main process (moved out of main.js 29 Dec 2026,
  * as it was): its settings, starting and stopping it, and one running told to
- * the pages. What it reads and runs is core/js/core/recording.cjs.
+ * the pages. What it reads and runs is core/system/snip/recording.cjs.
  *
  *   createRecordingMain({ electron, page, roles, ROLE, runProgram })
  *     page, roles, ROLE   the gate every channel is registered through
  *     runProgram          main.js's own
  */
 const path = require('path');
-const { createRecording, watchRecording } = require('../../js/core/recording.cjs');
+const { createRecording, watchRecording } = require('./recording.cjs');
 
 function createRecordingMain({ electron, page: _page, roles: _roles, ROLE, runProgram: _runProgram }) {
   const { app } = electron;

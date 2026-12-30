@@ -264,7 +264,7 @@ test('V40: a community window\'s title can\'t pass for Atmos\'s, however it\'s s
 });
 
 // ── Community panels' windows (V15, V42) ──
-const { createWindowRoles, ROLE } = require('../../js/core/window-roles.cjs');
+const { createWindowRoles, ROLE } = require('../windows/window-roles.cjs');
 const { ownWindowId } = require('./panel-window-host.cjs');
 
 /** A host with the real window roles, making fake windows; what each was, and Settings' window to adopt. */

@@ -23,7 +23,7 @@ process.env.XDG_CONFIG_HOME = path.join(TEST_HOME, '.config');
 const lua = spawnSync('lua', ['-v']).status === 0;
 // Atmos saying a window is its own, by address and role, as main does once it knows it by its pid
 // (own-windows.cjs): the Lua hypr.cjs makes for it, run where the window is listed.
-const { lua: hyprLua } = require('../../core/js/core/hypr.cjs');
+const { lua: hyprLua } = require('../../core/system/windows/hypr.cjs');
 const ownLua = (address, role) => `assert(load(${JSON.stringify(hyprLua.registerAtmos(address, role))}))()`;
 
 // The stand-in: hl.* records what the config asks for; then `steps`
@@ -242,13 +242,13 @@ test('the keyboard layout atmos-session chose (XKB_DEFAULT_*), checked again; us
 });
 
 test('it says what it is for Atmos to check (atmosLua): the contract Atmos keeps, its path, and the checksum Atmos gets for the same file', options, () => {
-  const { HYPRLAND_LUA_CONTRACT, fnv1a, checkLuaReport, readLuaReport } = require('../../core/js/core/hyprland-lua-check.cjs');
+  const { HYPRLAND_LUA_CONTRACT, fnv1a, checkLuaReport, readLuaReport } = require('../../core/system/windows/hyprland-lua-check.cjs');
   const { contract, sum, path: said } = readLuaReport(`atmos-lua ${run('').report}`);
   assert.equal(Number(contract), HYPRLAND_LUA_CONTRACT, 'bumped together with hyprland-lua-check.cjs');
   assert.equal(said, path.resolve(CONFIG));
   assert.equal(Number(sum), fnv1a(fs.readFileSync(CONFIG)));
   assert.deepEqual(checkLuaReport({ contract: Number(contract), sum: Number(sum), path: said }), { ok: true }, 'the file as installed: a match');
-  const { lua: hyprLua } = require('../../core/js/core/hypr.cjs');
+  const { lua: hyprLua } = require('../../core/system/windows/hypr.cjs');
   assert.match(hyprLua.luaReport(), /^local a = atmosLua; error\(/, 'Atmos asks with a fixed line');
 });
 
@@ -814,7 +814,7 @@ print('esc closed:' .. tostring(esc.enabled))
 // again (hypr.cjs raiseWindow), run on stand-in windows that follow what's
 // dispatched.
 test('maximised Atmos\'s way: an app\'s request becomes the work area, floating, and the next puts it back; Atmos\'s own, a tiled window and games left be; a raise or a click back onto it sets a covering window again only when another was let over it, never a game', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
@@ -939,7 +939,7 @@ step('nothing over', function() desktop.allowed_over_fullscreen = false; activat
 });
 
 test('rev/restack in Hyprland: a window Hyprland maximised becomes Atmos\'s maximise; a covering window with another let over it set again (not a game\'s); edges on; Alt+Tab\'s keys off', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
 local said = {}
@@ -1090,7 +1090,7 @@ test('the taskbar\'s corners are square, the overlays\' and panels\' round: no l
 // button's pass-through binds and the 20 ms tick, the layouts flyout's
 // zones (hypr.cjs snapWindow), Super+D.
 test('snapping: Super and the arrows, a drag to the screen\'s edges with the preview said as it changes, back to its size when dragged off; Super+D', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
@@ -1283,7 +1283,7 @@ a.size = { x = 400, y = 1000 } line('alone')
 });
 
 test('the snap zones: the same names and parts as shell-windows.cjs draws the preview at, and hypr.cjs takes', options, () => {
-  const { SNAP_ZONES } = require('../../core/js/core/hypr.cjs');
+  const { SNAP_ZONES } = require('../../core/system/windows/hypr.cjs');
   const { snapRect } = require('../../core/system/shell/shell-windows.cjs');
   const area = { x: 290, y: 0, width: 2783, height: 1675 };
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
@@ -1340,7 +1340,7 @@ io.write(table.concat(logged, '\\0'))
 
 // The snipping tool's keys (atmosSnip): the pointer hidden in the bind, applied as a key comes up, Atmos told then.
 test('the snip keys hide the pointer in the bind; a key coming up (or Hyprland\'s tick) and a frame later, Atmos is told the screen can be taken; once; the pointer back', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 local timers = {}
@@ -1414,7 +1414,7 @@ print('press:' .. said() .. ' timers ' .. #timers)
 });
 
 test('Backdrop Shadow: every window shadowless by rule, the shell\'s windows Atmos says by role set otherwise; taken as a window becomes one of Atmos\'s; an app\'s never touched', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
 local ruled, shadowOn = 'none', false
@@ -1480,7 +1480,7 @@ step('and after', function() atmosShadow.apply(launcher) end)
 });
 
 test('every window\'s corners: Atmos\'s (10 until it says); square maximised, snapped, tiled or fullscreen (Windows 11\'s way); Atmos\'s menus round, its other windows square; said once each, by value', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const { rules } = run('');
   const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
@@ -1549,7 +1549,7 @@ step('square', function() assert(load(${luaString(built.corners(0))}))() end)
 // Atmos's own windows only by the addresses Atmos says (atmosWindows); the same title from another app gets
 // nothing of theirs.
 test('an app posing as the taskbar (class atmos, its title), never said by Atmos: not kept or sent away, closed by Super+Shift+Q, maximised, snapped and minimised like any app, its edges its own; Atmos\'s own, said by address, as before', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
 local timers = {}
@@ -1639,7 +1639,7 @@ step('its address, another window', function() active = next; key('SUPER + SHIFT
 // Atmos's title bar on apps' windows (drawn by the compositor: compositor/hyprland/src/atmos), with a stand-in for
 // its Lua side: hl.atmos says which windows have a bar (38 points above them), and hears their state.
 test('Atmos\'s bars: maximised and snapped with the bar inside the work area; round as Atmos\'s own, square maximised or snapped, the compositor told; the buttons minimise, maximise, close; never Atmos\'s own; kept on the screen; none on Steam or games', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 local heights, told = { ['0xf1'] = 38, ['0xf2'] = 38, ['0xb3'] = 38 }, {}
@@ -1828,7 +1828,7 @@ print('desktop closed:' .. tostring(esc()))
 });
 
 test('Atmos\'s pages put on whole pixels once still with the button up, place and size, on their own monitor; apps, the shell, maximised windows and one held by a drag left be; a place put back off them isn\'t fought', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
 local said = {}
@@ -2115,7 +2115,7 @@ step('desktop minimised', 2)
 // Super and the arrows did nothing until Alt+Tab twice; and a terminal that sized itself to whole cells after a snap
 // was no longer seen as snapped.
 test('Super+Down to minimised: the keyboard to the app used last on that workspace (not Atmos\'s own, a minimised one or another workspace\'s); a window a little off its zone still snapped', options, () => {
-  const { lua: built } = require('../../core/js/core/hypr.cjs');
+  const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])

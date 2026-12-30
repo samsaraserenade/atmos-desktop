@@ -16,12 +16,18 @@
  *   → { web, openExternally(url), isWebExtension(ref), topFrameOf(frame, mainFrame), reloadAtmos(win), isWebExtensionFrame(frame) }
  */
 const path = require('path');
-const links = require('../../js/core/extension-links.cjs');
-const { fileReplaced } = require('../../js/core/session-control.cjs');
+const links = require('../../plugins/extension-links.cjs');
+const { fileReplaced } = require('../command/session-control.cjs');
 const { terminalEnv } = require('../terminal/terminal-host.cjs');
 const { appEnv: filesAppEnv, createOpener: createFileOpener } = require('../files/host/files-open.cjs');
-const { createWebSeat } = require('../../js/core/web-seat.cjs');
-const { isAppUrl: _isAppUrl, mayOpenExternally, guardContents } = require('../../js/core/app-navigation.cjs');
+const { createWebSeat } = require('./web-seat.cjs');
+// Where the engine of an Atmos Browser from before 2.0.30 finds these; its page's side is in the pages' import maps.
+const MOVED = Object.freeze({ __proto__: null,
+  'js/core/json-files.cjs': 'system/state/json-files.cjs',
+  'js/core/user-input.cjs': 'system/chromium/user-input.cjs',
+  'js/core/wallpaper-source.cjs': 'system/appearance/wallpaper-source.cjs',
+});
+const { isAppUrl: _isAppUrl, mayOpenExternally, guardContents } = require('../chromium/app-navigation.cjs');
 
 function createWebMain({
   electron, engineElectron, page: _page, roles: _roles, ROLE, coreDir, frames,
@@ -131,7 +137,7 @@ function createWebMain({
   // Web pages: none of Atmos's own. The engine is an extension's (Atmos Browser's), plugged in as Atmos starts
   // (web-seat.cjs), with what it needs of Atmos here. Once in, every shell.openExternal in the main process (Core's and
   // main.cjs) gives it the link first, when the user asked for that.
-  const _web = createWebSeat({ requireCore: name => require(path.join(coreDir, name)), options: {
+  const _web = createWebSeat({ requireCore: name => require(path.join(coreDir, MOVED[name] ?? name)), options: {
     ...engineElectron,
     isAppUrl: _isAppUrl,
     userData: app.getPath('userData'),

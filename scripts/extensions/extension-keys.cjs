@@ -17,7 +17,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { loadSigningKey, askHidden, isInsideRepo, repo } = require('./signing-key.cjs');
-const { trustedKeyEntry, keyIdFor, loadTrustedKeys } = require('../../core/js/core/extension-signing.cjs');
+const { trustedKeyEntry, keyIdFor, loadTrustedKeys } = require('../../core/plugins/extension-signing.cjs');
 
 const TRUSTED = path.join(repo, 'core', 'trusted-keys.json');
 const fail = message => { console.error(`keys: ${message}`); process.exit(1); };

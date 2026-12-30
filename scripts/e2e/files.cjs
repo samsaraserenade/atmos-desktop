@@ -1304,7 +1304,7 @@ function removeTree(root) {
     current = 'who may call';
     // (Through the context bridge an Error keeps its message: the main process's code.)
     const refusedDesktop = await page.evaluate(() => window.atmosCore.files.places().then(() => 'answered', error => error.message));
-    await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('terminal'));
+    await page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin('terminal'));
     const terminal = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=terminal')) || null, Boolean, 100, 100);
     const refusedTerminal = terminal ? await terminal.evaluate(() => window.atmosCore.files.list(1, '/').then(() => 'answered', error => error.message)) : null;
     check('only Files\' window reaches its channels: the desktop window and the Terminal\'s are refused', refusedDesktop === 'EACCES' && refusedTerminal === 'EACCES', { refusedDesktop, refusedTerminal });

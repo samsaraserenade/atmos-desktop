@@ -17,10 +17,10 @@ const path = require('node:path');
 
 const repo = path.resolve(__dirname, '../..');
 const TEMPLATE = path.join(repo, 'templates', 'extension');
-const SDK = path.join(repo, 'core', 'js', 'sdk');
+const SDK = path.join(repo, 'core', 'sdk');
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 
-/** What an extension's .atmos-sdk/ holds, from Atmos's core/js/sdk. */
+/** What an extension's .atmos-sdk/ holds, from Atmos's core/sdk. */
 const SDK_FILES = [
   'atmos-sdk.d.ts',
   'extension.schema.json',

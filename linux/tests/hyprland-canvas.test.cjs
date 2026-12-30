@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { lua: hyprLua } = require('../../core/js/core/hypr.cjs');
+const { lua: hyprLua } = require('../../core/system/windows/hypr.cjs');
 
 const MODEL = path.join(__dirname, '..', '..', 'scripts', 'e2e', 'hypr-model.lua');
 const CONFIG = path.join(__dirname, '..', 'hyprland.lua');

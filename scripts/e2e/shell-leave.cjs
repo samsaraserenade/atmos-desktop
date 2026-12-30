@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 'use strict';
-// The Ctrl+Alt+Delete screen (js/shell/leave.js), in the Atmos session against a stand-in Hyprland. Never a real
+// The Ctrl+Alt+Delete screen (pages/leave.js), in the Atmos session against a stand-in Hyprland. Never a real
 // lock, sleep, restart, shutdown or log-out: child_process.spawn is a stand-in in the main process, checked to be in
 // place before anything is chosen, and only Lock is ever chosen.
 const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 const { _electron: electron } = require('playwright-core');
 
 const repo = path.resolve(__dirname, '../..');
@@ -187,7 +187,7 @@ fs.mkdirSync(out, { recursive: true });
     hypr.clients.push(client('0xa3', { title: 'Atmos Command Bar', class: 'atmos', pid, at: [0, 9999], size: [560, 480], pinned: true, focusHistoryID: 8 }));
     for (const socket of hypr.eventSockets) socket.write('openwindow>>a3,1,atmos,Atmos Command Bar\nactivewindowv2>>b1\n');
     await sleep(400);
-    await inBar(async () => (await import('atmos-core/core/command-bar.js')).toggleCommandBar());
+    await inBar(async () => (await import('atmos-core/launcher/command-bar.js')).toggleCommandBar());
     const launcher = await waitFor(() => app.windows().find(w => !w.isClosed() && w.url().includes('surface=bar')));
     const power = launcher.locator('.command-bar-item', { hasText: 'Power' });
     await power.waitFor({ timeout: 5000 });
@@ -195,7 +195,7 @@ fs.mkdirSync(out, { recursive: true });
     await sleep(300);
     const ranBefore = await ranNow();
     await power.click();
-    check('the launcher\u2019s Power: this screen, nothing run', await waitFor(isOpen) && await ranNow() === ranBefore && !(await inBar(async () => (await import('atmos-core/core/command-bar.js')).isCommandBarOpen())));
+    check('the launcher\u2019s Power: this screen, nothing run', await waitFor(isOpen) && await ranNow() === ranBefore && !(await inBar(async () => (await import('atmos-core/launcher/command-bar.js')).isCommandBarOpen())));
     await sleep(500);
     mark = hypr.evals.length;
     await leave.keyboard.press('Escape');

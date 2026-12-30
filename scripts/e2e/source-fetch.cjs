@@ -1,4 +1,4 @@
-// Downloads from sources (core/js/core/source-fetch.cjs) in a real Electron,
+// Downloads from sources (core/plugins/source-fetch.cjs) in a real Electron,
 // against local servers: an https file and one redirected over https; a
 // redirect to http, to file: and too many of them refused; Atmos's own
 // schemes never reached (bypassCustomProtocolHandlers); a declared or real
@@ -10,7 +10,7 @@
 const { app, net, protocol, session } = require('electron');
 const crypto = require('crypto'), fs = require('fs'), http = require('http'), https = require('https'), os = require('os'), path = require('path');
 const { cert, key } = require('../tests/test-tls.cjs');
-const { createSourceFetch } = require('../../core/js/core/source-fetch.cjs');
+const { createSourceFetch } = require('../../core/plugins/source-fetch.cjs');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'atmos-test', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 

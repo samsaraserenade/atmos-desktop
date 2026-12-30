@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Each window's picture for Alt+Tab (js/shell/switcher.js), as
+ * Each window's picture for Alt+Tab (pages/switcher.js), as
  * Windows shows them.
  * grim takes one window by Hyprland's id for it (stableId, which
  * ext-foreign-toplevel-list gives it: grim -T), whole and alone, whatever is

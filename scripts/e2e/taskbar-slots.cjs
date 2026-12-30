@@ -132,7 +132,7 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     current = 'Settings';
     // An extension's own page on Settings → Extensions, wherever Settings is drawn.
     const card = async id => {
-      await page.evaluate(async name => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', name), id);
+      await page.evaluate(async name => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', name), id);
       return until(async () => { for (const candidate of app.windows()) if (await candidate.evaluate(name => !!document.querySelector(`.sm-extension-card[data-key="plugin:${name}"] input`), id).catch(() => false)) return candidate; return null; });
     };
     const flip = (settings, id, which) => settings?.evaluate(([name, row]) => document.querySelector(`.sm-extension-card[data-key="plugin:${name}"] .sm-card-main${row} input`).click(), [id, which]);

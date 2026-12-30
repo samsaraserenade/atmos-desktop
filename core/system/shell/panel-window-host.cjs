@@ -44,9 +44,9 @@
  * is its panel's id, which its page shows, and by which its place and what
  * closing it does are kept, as before.
  */
-const { lua } = require('../../js/core/hypr.cjs');
-const { PANEL_ID } = require('../../js/core/window-roles.cjs');
-const { withoutInvisibles } = require('../../js/core/extension-frames.cjs');
+const { lua } = require('../windows/hypr.cjs');
+const { PANEL_ID } = require('../windows/window-roles.cjs');
+const { withoutInvisibles } = require('../../plugins/extension-frames.cjs');
 
 const fs = require('fs');
 const path = require('path');

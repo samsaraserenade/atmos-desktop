@@ -36,7 +36,7 @@ async function launch() {
   page = await atmosWindow(app);
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 45000 });
 }
-const theme = id => page.evaluate(async value => (await import('atmos-core/core/appearance.js')).setAppTheme(value), id);
+const theme = id => page.evaluate(async value => (await import('atmos-core/theme/appearance.js')).setAppTheme(value), id);
 const shownTheme = () => page.evaluate(() => document.documentElement.dataset.appTheme || null);
 const onDisk = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).coreState?.appearance?.data?.theme ?? null; } catch { return null; } };
 const localCopy = () => page.evaluate(() => localStorage.getItem('samsara_v4'));

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Locks the Atmos session: hyprlock under Hyprland (with Atmos's
 # /usr/share/atmos/hyprlock.conf, in your theme and wallpaper). Super+L runs it, and so does Atmos's rev/lock
-# (core/js/core/power.cjs).
+# (core/system/computer/power.cjs).
 #
 #   atmos-lock           lock
 #   atmos-lock suspend   lock, then sleep (rev/sleep): waking asks your
@@ -19,7 +19,7 @@ set -u
 # The programs this runs, each found once in the system's own folders, never
 # through PATH: a folder of yours put in front could stand in for one (a
 # hyprlock that doesn't lock, a grep that says it did). The first of these
-# folders that has it as an executable file (core/js/core/system-bin.cjs
+# folders that has it as an executable file (core/system/computer/system-bin.cjs
 # does the same).
 SYSTEM_BIN=(/usr/bin /bin /usr/local/bin /run/current-system/sw/bin /usr/sbin)
 find_bin() {

@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The shutdown animation in the main process (moved out of main.js 25 Dec
- * 2026, as it was). The page that draws it is core/js/shell/intro.js.
+ * 2026, as it was). The page that draws it is core/pages/intro.js.
  *
  *   createIntroMain({ page, ROLE, shell, shellCache, toShell })
  *     page, ROLE          the gate every channel is registered through
@@ -10,7 +10,7 @@
  */
 
 function createIntroMain({ page: _page, ROLE, shell: _shell, shellCache: _shellCache, toShell: _toShell }) {
-  // The shutdown animation (js/shell/intro.js): each screen's taskbar window over all of it while it plays. A shutdown
+  // The shutdown animation (pages/intro.js): each screen's taskbar window over all of it while it plays. A shutdown
   // waits for it, not for long, and it stays on the mark while the session ends under it. rev/intro: a preview, which
   // comes back. Whatever happens in its page, the screen is given back: never a dark screen.
   const INTRO_PREVIEW_MS = 14000, INTRO_OUT_MS = 8000, INTRO_OUT_GOING_MS = 45000;

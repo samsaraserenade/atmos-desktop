@@ -152,7 +152,7 @@ const waitShell = async app => { for (let i = 0; i < 100; i++) { const found = s
     });
     check('…and quitting as it should leaves no mark', !fs.existsSync(STARTING) && !fs.existsSync(FAILED));
 
-    const { HYPRLAND_LUA_CONTRACT, fnv1a } = require('../../core/js/core/hyprland-lua-check.cjs');
+    const { HYPRLAND_LUA_CONTRACT, fnv1a } = require('../../core/system/windows/hyprland-lua-check.cjs');
     const pendingLook = async (app, page) => {
       await sleep(2500);
       return {

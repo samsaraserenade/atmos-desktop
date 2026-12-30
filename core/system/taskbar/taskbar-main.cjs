@@ -3,8 +3,8 @@
  * The taskbar in the main process (moved out of main.js 25 Dec 2026, as it
  * was): its order, its slots and a slot's small panel; what's playing is
  * now-playing-main.cjs, beside this. What each keeps and checks is in
- * core/js/core (taskbar-apps.cjs, taskbar-slots.cjs); the page that draws it
- * is core/js/shell/taskbar.js.
+ * beside this (taskbar-apps.cjs, taskbar-slots.cjs); the page that draws it
+ * is core/pages/taskbar.js.
  *
  *   createTaskbarMain({ electron, page, roles, ROLE, shell, windows, ... })
  *     page, roles, ROLE   the gate every channel is registered through
@@ -14,9 +14,9 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { createTaskbarApps } = require('../../js/core/taskbar-apps.cjs');
-const { createTaskbarSlots, NOTICE } = require('../../js/core/taskbar-slots.cjs');
-const { refOf } = require('../../js/core/extension-dependencies.cjs');
+const { createTaskbarApps } = require('./taskbar-apps.cjs');
+const { createTaskbarSlots, NOTICE } = require('./taskbar-slots.cjs');
+const { refOf } = require('../../plugins/extension-dependencies.cjs');
 const { createNowPlayingMain } = require('./now-playing-main.cjs');
 
 function createTaskbarMain({

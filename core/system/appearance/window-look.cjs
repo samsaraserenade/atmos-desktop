@@ -11,7 +11,7 @@
  * `readAutohide()`, `edgeLight()` ({ on, style }), `tones()` (the wallpaper's
  * colours, or null) and `tellDesktopSquare(panel, square, maximised)`.
  */
-const { lua: hyprLua, TASKBAR_HEIGHT } = require('../../js/core/hypr.cjs');
+const { lua: hyprLua, TASKBAR_HEIGHT } = require('../windows/hypr.cjs');
 const { SNAP_ZONES, snapRect } = require('../shell/shell-windows.cjs');
 const { edgeLightLook } = require('./edge-light-presets.cjs');
 

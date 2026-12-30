@@ -85,7 +85,7 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     await sleep(800);
     // Type a command into Atmos's bar and press Enter on what it offers first.
     const command = async (text, { wait = 500 } = {}) => {
-      await page.evaluate(async () => (await import('atmos-core/core/command-bar.js')).openCommandBar());
+      await page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).openCommandBar());
       await sleep(300);
       await page.keyboard.type(text);
       await sleep(wait);
@@ -94,7 +94,7 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
       await sleep(400);
       return offered;
     };
-    const closeBar = () => page.evaluate(async () => (await import('atmos-core/core/command-bar.js')).closeBar());
+    const closeBar = () => page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).closeBar());
 
     current = 'rev/theme';
     let offered = await command('theme light');
@@ -127,7 +127,7 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, path.join(wallpapers, 'sky 1.png'));
     await command('wallpaper');
     check('rev/wallpaper: the picker; the file chosen remembered', await until(() => source() === path.join(wallpapers, 'sky 1.png')), source());
-    const stored = () => page.evaluate(async () => (await (await import('atmos-core/persist.js')).loadAsset('wallpaper:image'))?.size ?? null);
+    const stored = () => page.evaluate(async () => (await (await import('atmos-core/shared/persist.js')).loadAsset('wallpaper:image'))?.size ?? null);
     check('…and sky 1 saved as the wallpaper', await until(async () => (await stored()) === FILES['sky 1.png'].length), await stored());
     await command('wallpaper next');
     check('rev/wallpaper next: the next image of the folder (natural order: sky 2) remembered', await until(() => source() === path.join(wallpapers, 'sky 2.png')), source());
@@ -137,7 +137,7 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
 
     current = 'from an extension';
     const before = saved().theme;
-    await page.evaluate(async () => (await import('atmos-core/core/command-bar.js')).openCommandBar('rev/theme light', { source: 'plugin:dice' }));
+    await page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).openCommandBar('rev/theme light', { source: 'plugin:dice' }));
     await sleep(500);
     const chosen = await page.evaluate(() => document.querySelector('.command-bar-item.active, .command-bar-item[aria-selected="true"]')?.textContent || null);
     await page.keyboard.press('Enter');
@@ -150,7 +150,7 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     const LABELS = { theme: 'Theme', font: 'Font', scale: 'Display scale', wallpaper: 'Wallpaper', reload: 'Reload Atmos', restack: 'Put Atmos\u2019s windows right' };
     const described = {};
     for (const name of ['theme', 'font', 'scale', 'wallpaper', 'reload', 'restack']) {
-      await page.evaluate(async text => (await import('atmos-core/core/command-bar.js')).openCommandBar(text), `rev/${name.slice(0, 4)}`);
+      await page.evaluate(async text => (await import('atmos-core/launcher/command-bar.js')).openCommandBar(text), `rev/${name.slice(0, 4)}`);
       await sleep(400);
       described[name] = await page.evaluate(wanted => {
         const item = [...document.querySelectorAll('#command-bar-list .command-bar-item')]
@@ -160,13 +160,13 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
       await closeBar();
     }
     // rev/restack is offered only with the shell's windows (Atmos's own to put right); this run has none.
-    const inShell = await page.evaluate(async () => (await import('atmos-core/core/taskbar.js')).inShell === true);
+    const inShell = await page.evaluate(async () => (await import('atmos-core/desktop/taskbar.js')).inShell === true);
     const listedHere = Object.entries(described).filter(([name]) => name !== 'restack' || inShell);
     check('every command Settings listed is in the command bar (restacking with the shell\'s windows)',
       listedHere.every(([, sub]) => typeof sub === 'string' && sub.length > 3) && (inShell || described.restack === null), { described, inShell });
 
     current = 'Settings';
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('hotkeys'));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('hotkeys'));
     await sleep(800);
     const settingsText = await page.evaluate(() => ({ codes: document.querySelectorAll('#settings-menu code').length, hotkeys: !!document.querySelector('.sm-hotkeys') }));
     check('Settings lists no commands (Keyboard has the keys only)', settingsText.hotkeys && settingsText.codes === 0, settingsText);

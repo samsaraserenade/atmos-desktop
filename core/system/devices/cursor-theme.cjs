@@ -15,8 +15,8 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { CURSOR_THEME_NAME, CURSOR_SIZES, CURSOR_MIN, CURSOR_MAX, cursorSizeOk, readDisplayConf, updateDisplayConf } = require('../../js/core/display-scale.cjs');
-const { HYPRCTL } = require('../../js/core/hypr.cjs');
+const { CURSOR_THEME_NAME, CURSOR_SIZES, CURSOR_MIN, CURSOR_MAX, cursorSizeOk, readDisplayConf, updateDisplayConf } = require('./display-scale.cjs');
+const { HYPRCTL } = require('../windows/hypr.cjs');
 
 /** Where cursor themes are, as XCursor looks: yours first, then the system's. */
 function cursorThemeDirs(env = process.env) {

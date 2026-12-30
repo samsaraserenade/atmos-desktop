@@ -34,10 +34,10 @@ import * as M from './model.js';
 import { UI, placeIcon, kindIcon } from './icons.js';
 import { createView, ROW_SIZES } from './view.js';
 import { createPreview } from './preview.js';
-import { openMenuAt, openMenu, closeOpenMenu } from '../../js/core/context-menu.js';
+import { openMenuAt, openMenu, closeOpenMenu } from '../../shared/context-menu.js';
 import { createSong } from './song.js';
 import { convertKind } from './convert.js';
-import { tabDrag } from '../../js/sdk/tab-drag.js';
+import { tabDrag } from '../../sdk/tab-drag.js';
 
 const TYPE_AHEAD_MS = 900;
 const MAX_OPEN_AT_ONCE = 20;

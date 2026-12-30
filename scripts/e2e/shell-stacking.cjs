@@ -25,7 +25,7 @@ const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
 const { spawn } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');
@@ -96,8 +96,8 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     const desktop = fn => page.evaluate(fn);
 
     current = 'Finance\'s window';
-    const financeId = await desktop(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Sable')?.id ?? null);
-    await page.evaluate(id => import('atmos-core/core/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
+    const financeId = await desktop(async () => (await import('atmos-core/desktop/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Sable')?.id ?? null);
+    await page.evaluate(id => import('atmos-core/desktop/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
     let finance = null;
     for (let i = 0; i < 100 && !finance; i++) {
       finance = app.windows().find(w => !w.isClosed() && w.url().startsWith(`atmos-app://local/panel.html?panel=${financeId}`));
@@ -176,11 +176,11 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
 
     current = 'the corners at 16';
     // Settings → Appearance → Style → Corners on Atmos Dark: every window told (27 Oct).
-    await desktop(async () => (await import('atmos-core/core/appearance.js')).setWindowCorners(16));
+    await desktop(async () => (await import('atmos-core/theme/appearance.js')).setWindowCorners(16));
     const roundingSixteen = await waitFor(async () => { await ask('tick'); return JSON.parse(await ask('window 0xb1')).rounding; }, value => value === '16', 40, 150);
     const radiusSixteen = await waitFor(() => finance.evaluate(() => getComputedStyle(document.body).borderTopLeftRadius), value => value === '16px', 40, 150);
-    const themeSixteen = await desktop(async () => (await import('atmos-core/core/appearance.js')).getAppTheme());
-    await desktop(async () => (await import('atmos-core/core/appearance.js')).setWindowCorners(6));
+    const themeSixteen = await desktop(async () => (await import('atmos-core/theme/appearance.js')).getAppTheme());
+    await desktop(async () => (await import('atmos-core/theme/appearance.js')).setWindowCorners(6));
     const roundingOwn = await waitFor(async () => { await ask('tick'); return JSON.parse(await ask('window 0xb1')).rounding; }, value => value === '6', 40, 150);
     check('the corners set to 16 (Settings → Appearance → Style): Atmos Dark still, Hyprland told (Finance\'s window 16) and its page drawn at 16 px; back at 6',
       roundingSixteen === '16' && radiusSixteen === '16px' && themeSixteen === 'atmos-dark' && roundingOwn === '6', { roundingSixteen, radiusSixteen, themeSixteen, roundingOwn });
@@ -226,7 +226,7 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     const over = ({ '0xb1': a, '0xc1': b }) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
     // Typed into the launcher, and Enter; the glide's timers run by the model's ticks.
     const typed = async text => {
-      await page.evaluate(async line => (await import('atmos-core/core/command-bar.js')).openCommandBar(line), text);
+      await page.evaluate(async line => (await import('atmos-core/launcher/command-bar.js')).openCommandBar(line), text);
       await sleep(500);
       await app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=bar')).keyboard.press('Enter');
       for (let i = 0; i < 70; i++) { await ask('tick'); await sleep(8); }

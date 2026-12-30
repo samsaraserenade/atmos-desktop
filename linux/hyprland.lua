@@ -2494,7 +2494,7 @@ hl.window_rule({ name = "atmos-bars-none-steam", match = { class = STEAM_CLASS }
 -- Hyprland keeps only these. Everything else (Alt+`, Alt+\, Ctrl+`,
 -- Ctrl+Shift+`, Ctrl+R, Esc…) reaches Atmos.
 -- Ctrl+Alt+Delete: a screen to lock, sleep, restart, shut down or log out
--- (Atmos's: js/shell/leave.js). Until 22 Dec it logged out at once, and
+-- (Atmos's: pages/leave.js). Until 22 Dec it logged out at once, and
 -- anyone with Windows' habit lost what they hadn't saved. Still the way out of
 -- a stuck Atmos: pressed again, with the screen open or within 15 seconds of
 -- asking for it (Atmos frozen, or gone: nothing opened), it logs out here in

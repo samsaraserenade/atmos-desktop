@@ -1,5 +1,5 @@
 /**
- * The audio Atmos Files plays (Atmos's player, core/js/core/player.cjs), by
+ * The audio Atmos Files plays (song.js), by
  * a file name's extension, with its type. One list: Files' Open (model.js)
  * and Open in main (files-open.cjs); files-audio-types.test.cjs keeps them
  * the same.

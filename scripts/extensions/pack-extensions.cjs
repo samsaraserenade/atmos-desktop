@@ -59,16 +59,16 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { loadSigningKey, repo } = require('./signing-key.cjs');
-const { createHasher, listFiles, IGNORED_NAMES } = require('../../core/js/core/extension-integrity.cjs');
+const { createHasher, listFiles, IGNORED_NAMES } = require('../../core/plugins/extension-integrity.cjs');
 const crypto = require('crypto');
-const { signExtension, verifyExtension, loadTrustedKeys, signIndex, SIGNATURE_FILE, keyIdFor } = require('../../core/js/core/extension-signing.cjs');
-const { packFolder, readPackage, PACKAGE_EXTENSION } = require('../../core/js/core/extension-package.cjs');
+const { signExtension, verifyExtension, loadTrustedKeys, signIndex, SIGNATURE_FILE, keyIdFor } = require('../../core/plugins/extension-signing.cjs');
+const { packFolder, readPackage, PACKAGE_EXTENSION } = require('../../core/plugins/extension-package.cjs');
 
 const fail = message => { console.error(`pack: ${message}`); process.exit(1); };
 const { spawnSync } = require('child_process');
-const { compareVersions } = require('../../core/js/core/extension-version.cjs');
+const { compareVersions } = require('../../core/plugins/extension-version.cjs');
 const { notReady } = require('../release/ci-green.cjs');
-const { storeForIndex } = require('../../core/js/sdk/store.cjs');
+const { storeForIndex } = require('../../core/sdk/store.cjs');
 // The pictures buildIndex puts beside each package (store.cjs): "quill-0.8.0.banner.webp".
 const STORE_MEDIA = /^[a-z0-9-]+-\d[^/]*\.(banner|icon|screenshot-\d)\.(png|jpe?g|webp|gif|svg)$/;
 const FLAGS = { '--all': 'all', '--keep': 'keep', '--untrusted': 'untrusted', '--same-version': 'sameVersion', '--allow-dirty': 'allowDirty', '--no-package': 'noPackage', '--any-package': 'anyPackage', '--any-tests': 'anyTests', '--offline': 'offline' };

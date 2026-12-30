@@ -8,8 +8,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { trustedKeyEntry, loadTrustedKeys, checkIndexSignature } = require('../../core/js/core/extension-signing.cjs');
-const { createExtensionManager } = require('../../core/js/core/extension-manager.cjs');
+const { trustedKeyEntry, loadTrustedKeys, checkIndexSignature } = require('../../core/plugins/extension-signing.cjs');
+const { createExtensionManager } = require('../../core/plugins/extension-manager.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const script = path.join(__dirname, 'pack-extensions.cjs');

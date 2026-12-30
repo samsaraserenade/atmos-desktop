@@ -35,9 +35,9 @@ const REVEAL_STRIP = 2;
 const OFF_SCREEN = 4000;
 const MAX_GROW = 600;
 const MINIMISED = 'special:atmos-minimised';
-const { SNAP_ZONES } = require('../../js/core/hypr.cjs');
-const { isEntryKey } = require('../../js/core/taskbar-apps.cjs');
-const { isSlotKey } = require('../../js/core/taskbar-slots.cjs');
+const { SNAP_ZONES } = require('../windows/hypr.cjs');
+const { isEntryKey } = require('../taskbar/taskbar-apps.cjs');
+const { isSlotKey } = require('../taskbar/taskbar-slots.cjs');
 const { isToneGrid } = require('../appearance/edge-light-presets.cjs');
 
 /**
@@ -45,7 +45,7 @@ const { isToneGrid } = require('../appearance/edge-light-presets.cjs');
  * points): along the bottom, 54 tall; grown upwards to `grow` while a tray
  * popover is open; only its bottom edge showing while auto-hidden and not
  * revealed; off the screen while a fullscreen window has the keyboard. `fill`:
- * the whole screen, for the shutdown animation (js/shell/intro.js).
+ * the whole screen, for the shutdown animation (pages/intro.js).
  */
 function taskbarPlace(screen, { autohide = false, revealed = false, fullscreen = false, grow = 0, fill = false } = {}) {
   const width = Math.max(1, Math.round(screen.width));
@@ -113,7 +113,7 @@ function flyoutPlace(screen, { shown = false, anchor = 0, align = 'right', width
   return { x, y: bottom - (taskbarShown ? TASKBAR_HEIGHT : 0) - BAR_MARGIN - height, width, height };
 }
 
-/** The picture just taken (js/shell/shot.js), in the snip's window between snips: at the bottom right, over the taskbar; the gap at its right is the window's, to be swiped into. */
+/** The picture just taken (pages/shot.js), in the snip's window between snips: at the bottom right, over the taskbar; the gap at its right is the window's, to be swiped into. */
 const SHOT_MAX = Object.freeze({ width: 400, height: 300 });
 const SHOT_GAP = 18;
 function shotPlace(screen, { width, height, taskbarShown = true }) {
@@ -122,8 +122,8 @@ function shotPlace(screen, { width, height, taskbarShown = true }) {
 }
 
 /**
- * The snipping tool's overlay (snip.cjs; js/shell/snip.js), and the
- * Ctrl+Alt+Delete screen (js/shell/leave.js): the whole
+ * The snipping tool's overlay (snip.cjs; pages/snip.js), and the
+ * Ctrl+Alt+Delete screen (pages/leave.js): the whole
  * screen while you choose (the frozen frame it draws), well below it
  * otherwise, at the same size (never drawn again at another).
  */
@@ -205,7 +205,7 @@ const caret = (value, of) => Number.isInteger(value) && value >= 0 && value <= (
 const rev = value => Number.isInteger(value) && value >= 0;
 const bool = value => value === undefined || typeof value === 'boolean';
 const BAR_KEYS = ['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'];
-// What's typed and done in the command bar's window (js/shell/bar.js), for
+// What's typed and done in the command bar's window (launcher/bar.js), for
 // the bar's logic in the desktop window (command-bar.js, mode 'window').
 const BAR_INPUT = Object.freeze({
   input: p => text(p.value, 2000) && caret(p.caret, p.value) && rev(p.rev) && (p.handed === undefined || text(p.handed, 2000)),
@@ -263,7 +263,7 @@ const TO_SHELL = Object.freeze({
   // …and (`grid`, optional) its colours across the screen as lights, for the ambient edge light (edge-light-presets.cjs isToneGrid).
   'wallpaper-tone': payload => (payload?.rgb === null || (Array.isArray(payload?.rgb) && payload.rgb.length === 3 && payload.rgb.every(value => Number.isInteger(value) && value >= 0 && value <= 255)))
     && (payload.grid === undefined || payload.grid === null || isToneGrid(payload.grid)),
-  // The wallpaper as the desktop window draws it, for the other screens (js/shell/wallpaper.js); `image`: a new one each time it changes.
+  // The wallpaper as the desktop window draws it, for the other screens (pages/wallpaper.js); `image`: a new one each time it changes.
   'wallpaper-look': payload => !!payload && (payload.image === null || text(payload.image, 200)) && (payload.video === null || (text(payload.video, 100) && payload.video.startsWith('atmos-wallpaper://current/')))
     && text(payload.filter, 200) && text(payload.blur, 40) && text(payload.position, 60) && typeof payload.paused === 'boolean',
   'settings-dot': payload => [null, 'attention', 'update'].includes(payload?.state ?? null) && (payload?.said === undefined || text(payload.said, 600)),

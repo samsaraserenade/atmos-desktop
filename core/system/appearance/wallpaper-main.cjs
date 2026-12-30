@@ -15,8 +15,8 @@
 const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
-const { createWallpaperSource } = require('../../js/core/wallpaper-source.cjs');
-const { wallpaperHidden } = require('../../js/core/wallpaper-visibility.cjs');
+const { createWallpaperSource } = require('./wallpaper-source.cjs');
+const { wallpaperHidden } = require('./wallpaper-visibility.cjs');
 
 function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files, showOpen, dialogOwner, windows, workArea, screenLocked }) {
   const { app, BrowserWindow, protocol } = electron;

@@ -18,8 +18,8 @@
  * (/usr/share/X11/xkb/rules/evdev.lst), and only a name on it is taken.
  */
 const fs = require('fs');
-const { KEYBOARD_LAYOUT_NAME, KEYBOARD_VARIANT_NAME, readDisplayConf, updateDisplayConf } = require('../../js/core/display-scale.cjs');
-const { lua: hyprLua, HYPRCTL } = require('../../js/core/hypr.cjs');
+const { KEYBOARD_LAYOUT_NAME, KEYBOARD_VARIANT_NAME, readDisplayConf, updateDisplayConf } = require('./display-scale.cjs');
+const { lua: hyprLua, HYPRCTL } = require('../windows/hypr.cjs');
 
 const XKB_RULES = '/usr/share/X11/xkb/rules/evdev.lst';
 

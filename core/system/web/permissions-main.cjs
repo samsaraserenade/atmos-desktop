@@ -9,11 +9,11 @@
  *     page, roles, ROLE   the gate every channel is registered through
  *   → { installBrowserPermissions(activeEntries) }   once Electron is ready, and again when the running extensions change
  */
-const { refOf } = require('../../js/core/extension-dependencies.cjs');
-const { BASELINE_BROWSER } = require('../../js/core/extension-permissions.cjs');
-const { createLocationGate } = require('../../js/core/location-gate.cjs');
-const { asksAsSurface } = require('../../js/core/surface-windows.cjs');
-const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl, originOf: _originOf } = require('../../js/core/app-navigation.cjs');
+const { refOf } = require('../../plugins/extension-dependencies.cjs');
+const { BASELINE_BROWSER } = require('../../plugins/extension-permissions.cjs');
+const { createLocationGate } = require('./location-gate.cjs');
+const { asksAsSurface } = require('../shell/surface-windows.cjs');
+const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl, originOf: _originOf } = require('../chromium/app-navigation.cjs');
 
 function createPermissionsMain({ electron, page: _page, roles: _roles, ROLE, frames, trust: _trust, surfaceWindows: _surfaceWindows }) {
   const { session } = electron;

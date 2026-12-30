@@ -1,7 +1,7 @@
 'use strict';
 /**
  * What's playing, in the main process (moved out of main.js 25 Dec 2026, as
- * it was): the players on the session bus (core/js/core/now-playing.cjs),
+ * it was): the players on the session bus (core/system/taskbar/now-playing.cjs),
  * their covers and windows, for extensions that declare "nowPlaying".
  *
  *   createNowPlayingMain({ electron, page, roles, ROLE, shell, windows, ... })
@@ -10,11 +10,11 @@
  *   → { may(entry), stop() }
  */
 const fs = require('fs');
-const { windowOfProcess } = require('../../js/core/process-window.cjs');
-const { createNowPlaying } = require('../../js/core/now-playing.cjs');
-const { createExtensionFetch } = require('../../js/core/extension-fetch.cjs');
-const { refOf } = require('../../js/core/extension-dependencies.cjs');
-const { normalizePermissions } = require('../../js/core/extension-permissions.cjs');
+const { windowOfProcess } = require('../windows/process-window.cjs');
+const { createNowPlaying } = require('./now-playing.cjs');
+const { createExtensionFetch } = require('../../plugins/extension-fetch.cjs');
+const { refOf } = require('../../plugins/extension-dependencies.cjs');
+const { normalizePermissions } = require('../../plugins/extension-permissions.cjs');
 
 function createNowPlayingMain({
   electron, page: _page, roles: _roles, ROLE, isAppUrl: _isAppUrl, shell: _shell, windows: _windows, panelWindows: _panelWindows,

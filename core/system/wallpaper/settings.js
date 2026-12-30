@@ -1,4 +1,4 @@
-import { registerSettingsPanel } from 'atmos-core/core/settings-registry.js';
+import { registerSettingsPanel } from 'atmos-core/settings/settings-registry.js';
 import { mountControls } from './controls.js';
 
 registerSettingsPanel('wallpaper', {

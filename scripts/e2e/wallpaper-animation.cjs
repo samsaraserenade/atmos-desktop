@@ -26,7 +26,7 @@ const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), http = require('http');
 const { execFileSync } = require('child_process');
 const { isolatedEnv, atmosWindow, pageTaskbar } = require('./isolate.cjs');
-const { isWebm, readVint } = require('../../core/js/core/webm.cjs');
+const { isWebm, readVint } = require('../../');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');

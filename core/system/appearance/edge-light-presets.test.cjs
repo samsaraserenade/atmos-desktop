@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EDGE_LIGHT_PRESETS, DEFAULT_EDGE_LIGHT_PRESET, edgeLightPreset, edgeLightLook, isPresetId } = require('./edge-light-presets.cjs');
-const { lua } = require('../../js/core/hypr.cjs');
+const { lua } = require('../windows/hypr.cjs');
 
 test('each style has its own id and name, a mode the plugin draws, and numbers within its bounds', () => {
   assert.equal(new Set(EDGE_LIGHT_PRESETS.map(preset => preset.id)).size, EDGE_LIGHT_PRESETS.length);

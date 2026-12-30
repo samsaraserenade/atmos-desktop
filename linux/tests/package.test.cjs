@@ -27,7 +27,7 @@ test('the session\'s files point at the package\'s places, never /usr/local', ()
   const files = ['hyprland.lua', 'system/hyprlock.conf', 'system/atmos-lock.pam', 'plymouth/atmos.plymouth', 'system/atmos.desktop', 'portal/org.freedesktop.impl.portal.desktop.atmos.service',
     'programs/atmos-session', 'programs/atmos-run', 'programs/atmos-lock', 'programs/atmos-control', 'programs/atmos-setup', 'programs/atmos-remove', 'programs/atmos-record', 'programs/atmos-record-label', 'programs/atmos-notifications', 'atmos-desktop.install']
     .map(name => path.join(HERE, name))
-    .concat(['hypr.cjs', 'power.cjs'].map(name => path.join(ROOT, 'core', 'js', 'core', name)));
+    .concat(['windows/hypr.cjs', 'computer/power.cjs'].map(name => path.join(ROOT, 'core', 'system', name)));
   for (const file of files) {
     // The system's folders, searched in order (find_bin), may name /usr/local/bin; nothing else.
     const text = fs.readFileSync(file, 'utf8').replace(/^SYSTEM_BIN=\(.*\)$/m, '');
@@ -37,7 +37,7 @@ test('the session\'s files point at the package\'s places, never /usr/local', ()
   assert.ok(!fs.existsSync(path.join(HERE, 'atmos-sway.desktop')), 'no "Atmos (sway)" session');
   // The compositor where the package puts it, by the session and by Atmos (its hyprctl).
   assert.match(fs.readFileSync(path.join(HERE, 'programs', 'atmos-session'), 'utf8'), /^OWN=\$\{ATMOS_OWN_COMPOSITOR:-\/usr\/lib\/atmos\/compositor\}$/m);
-  assert.equal(require('../../core/js/core/hypr.cjs').OWN_HYPRCTL, '/usr/lib/atmos/compositor/bin/hyprctl');
+  assert.equal(require('../../core/system/windows/hypr.cjs').OWN_HYPRCTL, '/usr/lib/atmos/compositor/bin/hyprctl');
   assert.match(fs.readFileSync(path.join(HERE, 'programs', 'atmos-run'), 'utf8'), /^hyprctl=\/usr\/lib\/atmos\/compositor\/bin\/hyprctl$/m);
 });
 

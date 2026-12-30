@@ -14,8 +14,8 @@
  * input (relative pointer) aren't moved by any of it.
  */
 const fs = require('fs');
-const { MOUSE_SPEED_MIN, MOUSE_SPEED_MAX, MOUSE_SCROLL_MIN, MOUSE_SCROLL_MAX, readDisplayConf, updateDisplayConf, readMonitor } = require('../../js/core/display-scale.cjs');
-const { lua: hyprLua, HYPRCTL } = require('../../js/core/hypr.cjs');
+const { MOUSE_SPEED_MIN, MOUSE_SPEED_MAX, MOUSE_SCROLL_MIN, MOUSE_SCROLL_MAX, readDisplayConf, updateDisplayConf, readMonitor } = require('./display-scale.cjs');
+const { lua: hyprLua, HYPRCTL } = require('../windows/hypr.cjs');
 
 // display.conf's names for what Settings sends, each checked as it comes.
 const FIELDS = Object.freeze({

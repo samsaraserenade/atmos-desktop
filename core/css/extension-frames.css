@@ -1,4 +1,4 @@
-/* Extensions in frames (js/core/extension-frame-host.js), the glass under them, and their notes in Settings.
+/* Extensions in frames (plugins/extension-frame-host.js), the glass under them, and their notes in Settings.
    Out of index.html as it was (25 Dec 2026); index.html links these in order, and the order counts. */
 /* Framed extensions (extension-frame-host.js). The frame inherits the page's
    color-scheme, so its transparent background shows the shell through. */

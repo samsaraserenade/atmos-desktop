@@ -47,9 +47,9 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
 
     current = 'AMOLED, untinted';
     await page.evaluate(async () => {
-      const appearance = await import('atmos-core/core/appearance.js');
+      const appearance = await import('atmos-core/theme/appearance.js');
       appearance.setMode('amoled');
-      (await import('atmos-core/core/settings-menu.js')).openSettingsPage('appearance');
+      (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('appearance');
     });
     await sleep(800);
     const black = await look();
@@ -102,7 +102,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
     });
     await sleep(400);
     const picked = await page.evaluate(async () => {
-      const appearance = await import('atmos-core/core/appearance.js');
+      const appearance = await import('atmos-core/theme/appearance.js');
       return { theme: appearance.getAppTheme(), drawn: document.documentElement.dataset.appTheme, accent: document.documentElement.style.getPropertyValue('--accent'), mode: appearance.getMode() };
     });
     check('an accent picked on AMOLED: AMOLED still, drawn black, with it', picked.theme === 'amoled' && picked.drawn === 'amoled' && picked.accent === '#ff4d6d' && picked.mode === 'amoled', picked);

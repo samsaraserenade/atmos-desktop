@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { readCommands, openFolderOf } = require('../../../js/core/session-control.cjs');
+const { readCommands, openFolderOf } = require('../../command/session-control.cjs');
 const { createFilesHost } = require('./files-host.cjs');
 
 // Every temporary folder made here, removed once the tests are done.

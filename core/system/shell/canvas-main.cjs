@@ -2,7 +2,7 @@
 /**
  * The desktop as a canvas in the main process (moved out of main.js 29 Dec
  * 2026, as it was): moving it and zooming it from the desktop page
- * (core/js/core/canvas-pan.js), its right-click menu and Show desktop. The
+ * (core/desktop/canvas-pan.js), its right-click menu and Show desktop. The
  * compositor does each; this asks it.
  *
  *   createCanvasMain({ page, ROLE, shellMode, hyprEval, display })
@@ -10,7 +10,7 @@
  *     shellMode(), display()  main.js's own, as they are now
  *     hyprEval(lua)           asked of Hyprland once, never again by hyprctl
  */
-const { lua: hyprLua } = require('../../js/core/hypr.cjs');
+const { lua: hyprLua } = require('../windows/hypr.cjs');
 
 function createCanvasMain({ page: _page, ROLE, shellMode: _shellMode, hyprEval: _hyprEval, display: _display }) {
   // The desktop as a canvas: the desktop page's press on
@@ -26,7 +26,7 @@ function createCanvasMain({ page: _page, ROLE, shellMode: _shellMode, hyprEval: 
     if (!_shellMode()) return false;
     try { await _hyprEval(hyprLua.canvasGrab()); return true; } catch { return false; }
   });
-  // The desktop's right-click menu (js/core/desktop-menu.js): what its keys do, asked by a word of a few. "available": whether this is the session
+  // The desktop's right-click menu (desktop/desktop-menu.js): what its keys do, asked by a word of a few. "available": whether this is the session
   // (elsewhere the menu has none of them). Fixed text to Hyprland; nothing of the page's goes in.
   // The taskbar's Show desktop strip (taskbar.js) asks the same, as Super+D does.
   _page.handle('desktop:do', [ROLE.desktop, ROLE.shell], async (_event, word) => {

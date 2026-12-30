@@ -30,10 +30,10 @@
  * (panel.html): mountTerminal() there, and
  * the shells are that window's (the main process gives them to it alone).
  */
-import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../../js/core/panel-registry.js';
-import { getAppTheme, onAppearanceChange } from '../../js/core/appearance.js';
-import { escapeHtml } from '../../js/core/escape-html.js';
-import { tabDrag } from '../../js/sdk/tab-drag.js';
+import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../../desktop/panel-registry.js';
+import { getAppTheme, onAppearanceChange } from '../../theme/appearance.js';
+import { escapeHtml } from '../../shared/escape-html.js';
+import { tabDrag } from '../../sdk/tab-drag.js';
 import { TERMINAL_ICON } from './terminal-icon.mjs';
 import { terminalTheme, tabKeyAction, tabLabel, zoomedSize, pasteText, linksIn, linkTarget, linkPress, asksForYou, droppedText, uriListPaths } from './terminal-model.js';
 
@@ -74,14 +74,14 @@ async function loadXterm() {
   return xterm;
 }
 
-/** In a panel's own window, its glass drawn under it (panel.css; js/shell/look.js sets data-glass). */
+/** In a panel's own window, its glass drawn under it (panel.css; pages/look.js sets data-glass). */
 const inOwnWindow = location.pathname === '/panel.html';
 const seeThrough = () => inOwnWindow && document.documentElement.dataset.glass !== 'off' && document.documentElement.dataset.appTheme !== 'amoled';
 
 /** Atmos's colours, as the theme is now (its CSS variables). */
 function currentTheme() {
   const style = getComputedStyle(document.documentElement);
-  // A panel's window draws with the theme the desktop window sends (js/shell/look.js): light or dark by its colour
+  // A panel's window draws with the theme the desktop window sends (pages/look.js): light or dark by its colour
   // scheme (a theme of your own too).
   const theme = document.documentElement.dataset.appTheme || getAppTheme();
   const colours = terminalTheme({

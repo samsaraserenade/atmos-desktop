@@ -7,59 +7,59 @@ const { app, BrowserWindow, ipcMain, dialog, Menu, shell, screen, protocol, sess
 const fs   = require('fs');
 const path = require('path');
 
-const { createExtensionHost, checkCompatibility } = require('./js/core/extension-host.cjs');
-const { createExtensionPreferences } = require('./js/core/extension-preferences.cjs');
-const { createExtensionCatalog } = require('./js/core/extension-catalog.cjs');
-const { createExtensionTrust } = require('./js/core/extension-trust.cjs');
-const { resolveDependencies, dependentsOf, refOf } = require('./js/core/extension-dependencies.cjs');
-const { controlPath, listenForControl, stampFile, openFolderOf, installFileOf, snapLayoutsOf, atmosCommandOf, writeReply } = require('./js/core/session-control.cjs');
+const { createExtensionHost, checkCompatibility } = require('./plugins/extension-host.cjs');
+const { createExtensionPreferences } = require('./plugins/extension-preferences.cjs');
+const { createExtensionCatalog } = require('./plugins/extension-catalog.cjs');
+const { createExtensionTrust } = require('./plugins/extension-trust.cjs');
+const { resolveDependencies, dependentsOf, refOf } = require('./plugins/extension-dependencies.cjs');
+const { controlPath, listenForControl, stampFile, openFolderOf, installFileOf, snapLayoutsOf, atmosCommandOf, writeReply } = require('./system/command/session-control.cjs');
 const { terminalEnv } = require('./system/terminal/terminal-host.cjs');
 const { createTerminalMain } = require('./system/terminal/terminal-main.cjs');
 const { createSnipMain } = require('./system/snip/snip-main.cjs');
-const { createExtensionAsks } = require('./system/extensions/extension-asks.cjs');
-const { createExtensionData } = require('./system/extensions/extension-data.cjs');
-const { createExtensionSources } = require('./system/extensions/extension-sources.cjs');
-const { createExtensionDescribe } = require('./system/extensions/extension-describe.cjs');
-const { createExtensionRunning } = require('./system/extensions/extension-running.cjs');
-const { createExtensionServing } = require('./system/extensions/extension-serving.cjs');
-const { createBackgroundMain } = require('./system/extensions/background-main.cjs');
-const { createExtensionStandIns } = require('./system/extensions/extension-stand-ins.cjs');
-const { createExtensionInstalls } = require('./system/extensions/extension-installs.cjs');
-const { createDeveloperFolders } = require('./system/extensions/extension-developer.cjs');
-const { createDeveloperFolderStore } = require('./js/core/extension-developer-folders.cjs');
+const { createExtensionAsks } = require('./plugins/extension-asks.cjs');
+const { createExtensionData } = require('./plugins/extension-data.cjs');
+const { createExtensionSources } = require('./plugins/extension-sources.cjs');
+const { createExtensionDescribe } = require('./plugins/extension-describe.cjs');
+const { createExtensionRunning } = require('./plugins/extension-running.cjs');
+const { createExtensionServing } = require('./plugins/extension-serving.cjs');
+const { createBackgroundMain } = require('./plugins/background-main.cjs');
+const { createExtensionStandIns } = require('./plugins/extension-stand-ins.cjs');
+const { createExtensionInstalls } = require('./plugins/extension-installs.cjs');
+const { createDeveloperFolders } = require('./plugins/extension-developer.cjs');
+const { createDeveloperFolderStore } = require('./plugins/extension-developer-folders.cjs');
 const { createWallpaperMain } = require('./system/appearance/wallpaper-main.cjs');
 const { createFilesMain } = require('./system/files/host/files-main.cjs');
 const { createTaskbarMain } = require('./system/taskbar/taskbar-main.cjs');
 const { createWebMain } = require('./system/web/web-main.cjs');
 const { createPermissionsMain } = require('./system/web/permissions-main.cjs');
-const _mediaKeys = require('./js/core/media-keys.cjs').createMediaKeys();
+const _mediaKeys = require('./system/taskbar/media-keys.cjs').createMediaKeys();
 const { appEnv: filesAppEnv } = require('./system/files/host/files-open.cjs');
-const { createDisplayScale, readDisplayConf } = require('./js/core/display-scale.cjs');
+const { createDisplayScale, readDisplayConf } = require('./system/devices/display-scale.cjs');
 const { createRecordingMain } = require('./system/snip/recording-main.cjs');
 const { createDevicesMain } = require('./system/devices/devices-main.cjs');
 const { createComputerMain } = require('./system/computer/computer-main.cjs');
 const { createPowerMain } = require('./system/computer/power-main.cjs');
 const { createLeaving } = require('./system/computer/leaving.cjs');
-const { readLuaReport, checkLuaReport } = require('./js/core/hyprland-lua-check.cjs');
-const { requestSocketPath, createHyprRequest } = require('./js/core/hypr-request.cjs');
-const { createShellState } = require('./js/core/shell-state.cjs');
+const { readLuaReport, checkLuaReport } = require('./system/windows/hyprland-lua-check.cjs');
+const { requestSocketPath, createHyprRequest } = require('./system/windows/hypr-request.cjs');
+const { createShellState } = require('./system/state/shell-state.cjs');
 const { createLockMain } = require('./system/lock/lock-main.cjs');
 const { createCommandMain } = require('./system/command/command-main.cjs');
 const { pagesByProcess } = require('./system/command/processes.cjs');
-const frames = require('./js/core/extension-frames.cjs');
-const { resolveContainedPath } = require('./js/core/path-security.cjs');
-const { WEB_SCHEME } = require('./js/core/web-seat.cjs');
-const { sandboxState, webRefusal, communityRefusal } = require('./js/core/chromium-sandbox.cjs');
-const { enableBlinkFeatures, disableFeatures } = require('./js/core/blink-features.cjs');
-const { fromAtmosPage, gated } = require('./js/core/ipc-gate.cjs');
-const { ROLE, createWindowRoles } = require('./js/core/window-roles.cjs');
-const { lua: hyprLua, HYPRCTL } = require('./js/core/hypr.cjs');
-const { eventSocketPath, listenForEvents } = require('./js/core/hypr-events.cjs');
-const { createWindowModel } = require('./js/core/windows.cjs');
-const { createOwnWindows } = require('./js/core/own-windows.cjs');
+const frames = require('./plugins/extension-frames.cjs');
+const { resolveContainedPath } = require('./system/chromium/path-security.cjs');
+const { WEB_SCHEME } = require('./system/web/web-seat.cjs');
+const { sandboxState, webRefusal, communityRefusal } = require('./system/chromium/chromium-sandbox.cjs');
+const { enableBlinkFeatures, disableFeatures } = require('./system/chromium/blink-features.cjs');
+const { fromAtmosPage, gated } = require('./system/chromium/ipc-gate.cjs');
+const { ROLE, createWindowRoles } = require('./system/windows/window-roles.cjs');
+const { lua: hyprLua, HYPRCTL } = require('./system/windows/hypr.cjs');
+const { eventSocketPath, listenForEvents } = require('./system/windows/hypr-events.cjs');
+const { createWindowModel } = require('./system/windows/windows.cjs');
+const { createOwnWindows } = require('./system/windows/own-windows.cjs');
 const { createAppsMain } = require('./system/apps/apps-main.cjs');
 const { createNotificationsMain } = require('./system/shell/notifications-main.cjs');
-const { watchVideoDecode } = require('./js/core/video-decode.cjs');
+const { watchVideoDecode } = require('./system/chromium/video-decode.cjs');
 const { fitOnScreen } = require('./system/shell/panel-geometry.cjs');
 const { createAppearanceMain } = require('./system/appearance/appearance-main.cjs');
 const { createShellMain } = require('./system/shell/shell-main.cjs');
@@ -72,12 +72,12 @@ const { createClipboardMain } = require('./system/clipboard/clipboard-main.cjs')
 const { createIntroMain } = require('./system/shell/intro-main.cjs');
 const { createLeaveMain } = require('./system/shell/leave-main.cjs');
 const { createOrder } = require('./system/shell/order-windows.cjs');
-const { createWindowIcons } = require('./js/core/window-icons.cjs');
+const { createWindowIcons } = require('./system/windows/window-icons.cjs');
 const { createShellGuard } = require('./system/shell/shell-guard.cjs');
-const { createOpenApps } = require('./js/core/open-apps.cjs');
+const { createOpenApps } = require('./system/apps/open-apps.cjs');
 const { TO_DESKTOP, TO_SHELL, checkMessage } = require('./system/shell/shell-windows.cjs');
-const { mimeFor: _mimeFor } = require('./js/core/protocol-files.cjs');
-const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl } = require('./js/core/app-navigation.cjs');
+const { mimeFor: _mimeFor } = require('./system/chromium/protocol-files.cjs');
+const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl } = require('./system/chromium/app-navigation.cjs');
 
 let _extensionPreferences = null;
 let _startupDisabled = { plugin: new Set(), service: new Set() };
@@ -146,7 +146,7 @@ protocol.registerSchemesAsPrivileged([
   },
   {
     // atmos-ext://<host>/ serves framed extensions (see
-    // js/core/extension-frames.cjs). Each host is its own origin, so its own
+    // plugins/extension-frames.cjs). Each host is its own origin, so its own
     // storage partition, and nothing on it can reach the Atmos page.
     // None of the atmos-* schemes bypass CSP, so a frame's policy also
     // decides which Atmos resources it may load.
@@ -424,7 +424,7 @@ function createWindow() {
     console.log('[renderer]', message);
   });
 
-  // The page's address says who draws the taskbar (js/boot/session.js).
+  // The page's address says who draws the taskbar (boot/session.js).
   const query = new URLSearchParams();
   if (_shellMode) query.set('shell', '1');
   win.loadURL(`atmos-app://local/index.html${query.size ? `?${query}` : ''}`);
@@ -451,7 +451,7 @@ app.on('select-client-certificate', (event, _contents, _url, _list, callback) =>
   callback();
 });
 
-// ── Extensions (system/extensions) ───────────────────────────────────────────
+// ── Extensions (plugins) ─────────────────────────────────────────────────────
 // Which there are, and which may run: kept here, since most of Atmos reads it. What's done with them is in that folder,
 // each file of it given what it needs below.
 const {
@@ -721,7 +721,7 @@ function _shownName(entry) { return String(entry.manifest?.displayName || entry.
 // persist.js's blob: appearance, panels, the taskbar. Kept here,
 // not in the page's localStorage, so more than one window of Atmos's page
 // can share one copy. Read synchronously: the page
-// needs it before its first paint (js/boot/theme.js) and as it starts.
+// needs it before its first paint (boot/theme.js) and as it starts.
 const _shellState = createShellState({ file: path.join(app.getPath('userData'), 'shell-state.json') });
 _page.on('shell-state:load', [ROLE.desktop], event => {
   event.returnValue = _shellState.load();
@@ -1113,7 +1113,7 @@ _page.handle('taskbar:place', [ROLE.shell], (_event, patch) => _shell?.taskbar({
   ...(Number.isFinite(patch?.grow) ? { grow: patch.grow } : {}),
 }, _event.sender) ?? null);
 
-// ── The background window and the relay (system/extensions/background-main.cjs) ──
+// ── The background window and the relay (plugins/background-main.cjs) ──
 // The hidden window that runs extensions' boot frames, and what one window's frames ask of another.
 const { backgroundExtensions: _backgroundExtensions, startBackgroundHost: _startBackgroundHost, relay: _relay } = createBackgroundMain({
   electron: { app, BrowserWindow }, page: _page, roles: _roles, ROLE, coreDir: __dirname, frames,
@@ -1386,7 +1386,7 @@ if (_starts) app.whenReady().then(async () => {
   // Installs, updates and removals chosen last session, before anything is listed.
   const removedNow = [];
   for (const change of _manager.applyPending()) {
-    console.log(`[extensions] ${change.action === 'install' ? 'installed' : 'removed'} ${change.kind} '${change.id}'${change.version ? ` ${change.version}` : ''}${change.dataReset ? ' (from someone else: the data kept under its id is deleted)' : ''}`);
+    console.log(`[extensions] ${change.action === 'install' ? 'installed' : 'removed'} ${change.kind} '${change.id}'${change.version ? ` ${change.version}` : ''}${change.dataReset ? ' (from someone else: its folder under this id is in _archive, what its pages saved is deleted)' : ''}`);
     if (change.action === 'remove' || change.dataReset) removedNow.push({ kind: change.kind, id: change.id });
   }
   _catalog.refresh(); // what was listed above (to plan installs) may have changed
@@ -1424,7 +1424,7 @@ if (_starts) app.whenReady().then(async () => {
     app, BrowserWindow, ipcMain, dialog, shell, protocol, safeStorage, webContents, authorizeInvoke: _described.authorizeInvoke, appVersion: app.getVersion(),
     // A main.cjs in a process of its own ("backend": "process"; extension-process.cjs).
     forkBackend: ({ kind, id }) => {
-      const child = utilityProcess.fork(path.join(__dirname, 'js', 'core', 'extension-process-child.cjs'), [], { serviceName: `Atmos ${kind} ${id}`, stdio: 'inherit' });
+      const child = utilityProcess.fork(path.join(__dirname, 'plugins', 'extension-process-child.cjs'), [], { serviceName: `Atmos ${kind} ${id}`, stdio: 'inherit' });
       return {
         post: message => child.postMessage(message),
         onMessage: fn => child.on('message', fn),

@@ -10,9 +10,9 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { createExtension, SDK_FILES } = require('./new-extension.cjs');
 const { auditExtension } = require('./extension-audit.cjs');
-const { normalizePermissions } = require('../../core/js/core/extension-permissions.cjs');
-const { checkCompatibility } = require('../../core/js/core/extension-host.cjs');
-const { describeContributions } = require('../../core/js/core/extension-frames.cjs');
+const { normalizePermissions } = require('../../core/plugins/extension-permissions.cjs');
+const { checkCompatibility } = require('../../core/plugins/extension-host.cjs');
+const { describeContributions } = require('../../core/plugins/extension-frames.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const atmosVersion = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version;
@@ -89,8 +89,8 @@ test('fails, with a timer running', () => {
 });
 
 test('the typings name exactly what the SDK exports', () => {
-  const source = fs.readFileSync(path.join(repo, 'core', 'js', 'sdk', 'atmos-sdk.js'), 'utf8');
-  const typings = fs.readFileSync(path.join(repo, 'core', 'js', 'sdk', 'atmos-sdk.d.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(repo, 'core', 'sdk', 'atmos-sdk.js'), 'utf8');
+  const typings = fs.readFileSync(path.join(repo, 'core', 'sdk', 'atmos-sdk.d.ts'), 'utf8');
   const runtime = source.match(/const atmos = Object\.freeze\(\{([\s\S]*?)\}\);/)[1]
     .split(',').map(part => part.trim().split(':')[0].trim()).filter(Boolean).sort();
   const typed = typings.match(/export interface Atmos \{([\s\S]*?)\n\}/)[1]
@@ -99,9 +99,9 @@ test('the typings name exactly what the SDK exports', () => {
   // By name too: import { folders } from 'atmos-sdk', in a frame, for the editor and in a test.
   const named = text => new Set([...text.matchAll(/^export (?:declare )?(?:async )?(?:const|function|class) (\w+)/gm)].map(match => match[1])
     .concat([...text.matchAll(/^export \{([^}]*)\}/gm)].flatMap(match => match[1].split(',').map(part => part.trim().split(/ as /).pop()))));
-  for (const [where, text] of [['the SDK', source], ['the typings', typings], ['the test SDK', fs.readFileSync(path.join(repo, 'core', 'js', 'sdk', 'testing', 'sdk.mjs'), 'utf8')]]) {
+  for (const [where, text] of [['the SDK', source], ['the typings', typings], ['the test SDK', fs.readFileSync(path.join(repo, 'core', 'sdk', 'testing', 'sdk.mjs'), 'utf8')]]) {
     assert.deepEqual(runtime.filter(name => !named(text).has(name)), [], `${where} exports each by name`);
   }
-  const fake = fs.readFileSync(path.join(repo, 'core', 'js', 'sdk', 'testing', 'fake-atmos.mjs'), 'utf8');
+  const fake = fs.readFileSync(path.join(repo, 'core', 'sdk', 'testing', 'fake-atmos.mjs'), 'utf8');
   for (const name of runtime) assert.match(fake, new RegExp(`\\n    ${name}[:,( ]`), `the fake has ${name}`);
 });

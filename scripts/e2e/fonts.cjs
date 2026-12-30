@@ -6,7 +6,7 @@
 // isn't installed), each in its own face; search narrows it, the keyboard
 // picks one, Esc closes; a monospace family chosen is drawn and saved as
 // "system:<family>", and after a reload it's in place before Appearance
-// loads (js/boot/theme.js). Imported fonts: one past 10 MB refused, six of
+// loads (boot/theme.js). Imported fonts: one past 10 MB refused, six of
 // 5.2 MB imported and a seventh refused (30 MB together), all six still there
 // after a reload (the page's saved state is one localStorage entry).
 // Usage: node scripts/e2e/fonts.cjs [outDir]   (on a Wayland display; see scripts/e2e/README.md)
@@ -72,7 +72,7 @@ async function drawnWith(page, selector) {
   };
   const appFont = page => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-font-family').trim());
   const openAppearance = async page => {
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu());
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).toggleSettingsMenu());
     await page.locator('#settings-menu .sm-nav-item[title="Appearance"]').click();
     await page.waitForSelector('#app-font-button', { timeout: 10000 });
     await new Promise(resolve => setTimeout(resolve, 700));

@@ -1,5 +1,5 @@
 // The snipping tool in the Atmos session (snip.cjs's overlay path;
-// js/shell/snip.js; hyprland.lua atmosSnip), on a Wayland display (headless
+// pages/snip.js; hyprland.lua atmosSnip), on a Wayland display (headless
 // sway will do: grim takes it for real), against a stand-in for Hyprland in
 // this run's own runtime folder (it answers clients, monitors and eval,
 // recorded).
@@ -21,7 +21,7 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');
@@ -103,7 +103,7 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     const shows = from => hypr.evals.filter(item => item.at >= from && item.text.includes('invisible = false') && item.text.includes('atmosSnip.shown')).length;
 
     // Atmos Light: Atmos comes with no wallpaper, and its dark is too near black to tell a drawn frame from an empty one.
-    await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setAppTheme('atmos-light'));
+    await page.evaluate(async () => (await import('atmos-core/theme/appearance.js')).setAppTheme('atmos-light'));
     await sleep(800);
     current = 'snip-ready: the overlay';
     check('no overlay window until a snip is taken', await snipWindow() === null);
@@ -217,7 +217,7 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     await page.evaluate(async () => {
       const entry = (await window.atmosCore.listPlugins()).find(item => item.id === 'noter');
       await window.atmosCore.approveExtension('plugin', 'noter', entry.fingerprint);
-      const registry = await import('atmos-core/core/panel-registry.js');
+      const registry = await import('atmos-core/desktop/panel-registry.js');
       for (let i = 0; i < 50 && !registry.isWindowedPanel('noter'); i++) await new Promise(resolve => setTimeout(resolve, 100));
       registry.activatePanelPlugin('noter');
     });

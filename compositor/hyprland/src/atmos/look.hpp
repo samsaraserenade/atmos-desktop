@@ -117,7 +117,7 @@ namespace AtmosBars {
         bool        solid   = false;           // Glass Windows off: the surface, solid
         bool        black   = false;           // the AMOLED theme: black
         bool        light   = false;           // Edge light (Settings → Desktop → Glass): windows' edges lit by the pointer (rim.cpp)
-        // Edge light's style (Settings → Desktop → Glass → Edge light → Style; core/js/core/edge-light-presets.cjs).
+        // Edge light's style (Settings → Desktop → Glass → Edge light → Style).
         int         lightMode     = 0;        // 0 a line, 1 prism, 2 halo, 3 brackets, 4 stitch, 5 ambient
         uint32_t    lightColour   = 0xffffff; // its colour (the text's, or the accent: Atmos says which)
         double      lightStrength = 1;        // × how bright

@@ -3,7 +3,7 @@
  * Notifications in the main process (moved out of main.js 29 Dec 2026, as it
  * was): one shown on the taskbar, or taken away, and other apps' (heard by
  * app-notifications.cjs, beside this). Which is shown, and for how long, is
- * the queue's (core/system/extensions/extension-asks.cjs).
+ * the queue's (core/plugins/extension-asks.cjs).
  *
  *   createNotificationsMain({ electron, roles, ROLE, coreDir, ... })
  *     extensionPreferences(), panelWindows(), shell(), windows()   main.js's own, as they are now

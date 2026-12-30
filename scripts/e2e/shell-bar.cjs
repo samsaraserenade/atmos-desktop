@@ -1,4 +1,4 @@
-// The command bar as a window of its own (js/shell/bar.js; command-bar.js
+// The command bar as a window of its own (launcher/bar.js; command-bar.js
 // mode 'window'; shell-host.cjs showBar/hideBar), in the Atmos session, on a
 // Wayland display (headless sway will do), against a stand-in Hyprland in
 // this run's own runtime folder (clients, monitors at 3840×2160 ×1.25, eval
@@ -23,7 +23,7 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 
 
 const repo = path.resolve(__dirname, '../..');
@@ -99,7 +99,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
     send('activewindowv2>>b2');
-    check('a start: the taskbar never over the screen (js/shell/intro.js is rev/intro\'s)', !placesOf('0xa2', hypr.evals).some(place => place.height > 54));
+    check('a start: the taskbar never over the screen (pages/intro.js is rev/intro\'s)', !placesOf('0xa2', hypr.evals).some(place => place.height > 54));
 
     current = 'the bar\'s window';
     let bar = null;
@@ -115,8 +115,8 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
       focused: document.activeElement === document.querySelector('.bar-window input'),
       rows: [...document.querySelectorAll('.command-bar-item')].map(item => item.querySelector('.command-bar-item-title')?.textContent.trim()),
     }));
-    const toggle = () => page.evaluate(async () => (await import('atmos-core/core/command-bar.js')).toggleCommandBar());
-    const isOpen = () => page.evaluate(async () => (await import('atmos-core/core/command-bar.js')).isCommandBarOpen());
+    const toggle = () => page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).toggleCommandBar());
+    const isOpen = () => page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).isCommandBarOpen());
 
     current = 'Super over Steam';
     let mark = hypr.evals.length;
@@ -194,7 +194,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     const desktopRaised = hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xa1')));
     // Settings is a window of its own (step 7b): Atmos's window, which covers the screen, stays behind the apps (12 Oct: it hid them all).
     check('rev/settings: the bar goes, and Atmos\'s desktop window isn\'t brought over the apps (Settings\' own window comes forward)', settingsHidden && !desktopRaised, hypr.evals.slice(mark));
-    await page.evaluate(async () => { const menu = await import('atmos-core/core/settings-menu.js'); if (menu.isSettingsMenuOpen()) menu.closeSettingsMenu(); });
+    await page.evaluate(async () => { const menu = await import('atmos-core/settings/settings-menu.js'); if (menu.isSettingsMenuOpen()) menu.closeSettingsMenu(); });
     await sleep(300);
 
     current = 'the keyboard gone elsewhere';
@@ -314,7 +314,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(200);
     check('…↑ goes up it, ↓ back down', inRow.rows.length < 2 || (upTitle === inRow.rows[1].title && await activeTitle() === inRow.rows[0].title), { upTitle, rows: inRow.rows.map(row => row.title) });
     const windowed = await bar.evaluate(async () => {
-      const { listMarkup, RAIL_ROWS } = await import('./js/core/command-bar-view.js');
+      const { listMarkup, RAIL_ROWS } = await import('./launcher/command-bar-view.js');
       const rows = Array.from({ length: 12 }, (_, index) => ({ title: `Row ${index}`, glyph: 'command' }));
       const shown = activeIndex => { const holder = document.createElement('div'); holder.innerHTML = listMarkup({ rows, activeIndex, rail: true }); return [...holder.querySelectorAll('[data-index]')].map(item => Number(item.dataset.index)); };
       return { RAIL_ROWS, first: shown(0), far: shown(10) };

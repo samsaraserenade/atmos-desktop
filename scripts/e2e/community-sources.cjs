@@ -37,7 +37,7 @@ function release(version, keyFile, newKey = false) {
     contributes: { panel: { label: 'Weather', icon: 'icon.svg' } },
     permissions: { network: ['api.open-meteo.com'] },
   }, null, 1));
-  const run = spawnSync(process.execPath, [path.join(repo, 'core/js/sdk/pack.cjs'), newKey ? '--new-key' : '--key', keyFile], { cwd: author, encoding: 'utf8', env: { ...process.env, ATMOS_SIGNING_PASSPHRASE: '' } });
+  const run = spawnSync(process.execPath, [path.join(repo, 'core/sdk/pack.cjs'), newKey ? '--new-key' : '--key', keyFile], { cwd: author, encoding: 'utf8', env: { ...process.env, ATMOS_SIGNING_PASSPHRASE: '' } });
   if (run.status !== 0) throw new Error(run.stderr);
   const target = path.join(releases, 'someone', 'weather');
   fs.mkdirSync(target, { recursive: true });
@@ -73,12 +73,12 @@ async function launch() {
   return { app, page, logs, errors };
 }
 async function openManager(page) {
-  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionManager());
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionManager());
   await page.waitForSelector('[data-store-sources]', { timeout: 10000 });
   await page.waitForTimeout(300);
 }
 /** Its own page in the store. */
-const openWeather = page => page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', 'weather'));
+const openWeather = page => page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', 'weather'));
 const text = page => page.evaluate(() => document.getElementById('settings-menu-list').innerText.replace(/\s+/g, ' ').trim());
 const card = (page, selector) => page.evaluate(sel => document.querySelector(sel)?.innerText.replace(/\s+/g, ' ').trim() ?? null, selector);
 const weather = page => page.evaluate(async () => {

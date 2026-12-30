@@ -1,4 +1,4 @@
-// Clipboard history, Super+V (clipboard-history.cjs; js/shell/flyout.js kind
+// Clipboard history, Super+V (clipboard-history.cjs; pages/flyout.js kind
 // 'clipboard'; system/clipboard/clipboard-main.cjs), in the Atmos session on a Wayland display (headless
 // sway: its clipboard, through wl-copy and wl-paste, is the one watched),
 // against a stand-in Hyprland in this run's own runtime folder (clients,
@@ -20,7 +20,7 @@ const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { spawn, execFileSync } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-clipboard'));

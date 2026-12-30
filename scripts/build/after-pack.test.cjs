@@ -6,8 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { packOptionalExtensions } = require('./after-pack.cjs');
-const { trustedKeyEntry, loadTrustedKeys, checkIndexSignature } = require('../../core/js/core/extension-signing.cjs');
-const { readPackage } = require('../../core/js/core/extension-package.cjs');
+const { trustedKeyEntry, loadTrustedKeys, checkIndexSignature } = require('../../core/plugins/extension-signing.cjs');
+const { readPackage } = require('../../core/plugins/extension-package.cjs');
 
 test('packages that come with a build: every bundled extension but the built-in ones, signed', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-afterpack-'));

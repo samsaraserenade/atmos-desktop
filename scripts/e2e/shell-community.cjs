@@ -39,8 +39,8 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { spawn } = require('child_process');
-const { packFolder } = require('../../core/js/core/extension-package.cjs');
-const { listFiles } = require('../../core/js/core/extension-integrity.cjs');
+const { packFolder } = require('../../core/plugins/extension-package.cjs');
+const { listFiles } = require('../../core/plugins/extension-integrity.cjs');
 const { isolatedEnv, atmosWindow, installCommunityPanel, extensionsRoot } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
@@ -183,7 +183,7 @@ const panelPage = async (app, id, tries = 100) => {
 };
 const shellPage = (app, surface) => app.windows().find(w => !w.isClosed() && w.url().startsWith(`atmos-app://local/shell.html?surface=${surface}`));
 const frameIn = (page, ref) => page.frames().find(frame => frame.url().includes(`ext=${encodeURIComponent(ref)}`) && frame.url().includes('surface=panel'));
-const show = (page, id) => page.evaluate(async panel => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin(panel), id);
+const show = (page, id) => page.evaluate(async panel => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin(panel), id);
 
 (async () => {
   try {
@@ -200,7 +200,7 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
         }
         return out;
       });
-      const registered = await waitFor(() => page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().map(panel => panel.id)),
+      const registered = await waitFor(() => page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).listPanelPlugins().map(panel => panel.id)),
         ids => Array.isArray(ids) && ids.includes('hello-frame'), 80, 100);
       const windowed = await page.evaluate(() => window.atmosCore.panelWindow.list());
       await show(page, 'hello-frame');

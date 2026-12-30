@@ -2,7 +2,7 @@
 /**
  * Restarting Atmos, and the power commands, in the main process (moved out
  * of main.js 29 Dec 2026, as it was): lock, sleep, log out, restart and shut
- * down. What each one runs is core/js/core/power.cjs.
+ * down. What each one runs is core/system/computer/power.cjs.
  *
  *   createPowerMain({ electron, page, ROLE, relaunchAtmos, noRestart, intro, leaving, say })
  *     page, ROLE        the gate every channel is registered through
@@ -16,7 +16,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { runPower } = require('../../js/core/power.cjs');
+const { runPower } = require('./power.cjs');
 
 function createPowerMain({ electron, page: _page, ROLE, relaunchAtmos: _relaunchAtmos, noRestart: _noRestart, intro: _intro, leaving, say }) {
   const { app } = electron;

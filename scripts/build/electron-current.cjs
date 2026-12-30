@@ -7,7 +7,7 @@
  * release on an older patch ships known holes to everyone.
  * publish:prepare stops on one (--allow-old-electron to go ahead).
  */
-const { compareVersions } = require('../../core/js/core/extension-version.cjs');
+const { compareVersions } = require('../../core/plugins/extension-version.cjs');
 
 /**
  * `version` (package.json's, pinned) against npm's dist-tags for electron:

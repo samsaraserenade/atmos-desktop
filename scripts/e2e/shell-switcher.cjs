@@ -1,5 +1,5 @@
 // Alt+Tab as a window of the shell's (switcher.cjs,
-// js/shell/switcher.js), in the Atmos session,
+// pages/switcher.js), in the Atmos session,
 // on a Wayland display (headless sway will do), against a stand-in Hyprland
 // in this run's own runtime folder, driven as hyprland.lua drives them: lines
 // on Atmos's control channel (atmos-control). No compositor is started and no
@@ -19,7 +19,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), net = requ
 const readline = require('readline');
 const { spawn } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');

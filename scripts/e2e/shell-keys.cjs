@@ -61,8 +61,8 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
     const desktop = fn => page.evaluate(fn);
-    const barOpen = () => desktop(async () => (await import('atmos-core/core/command-bar.js')).isCommandBarOpen());
-    const settingsOpen = () => desktop(async () => (await import('atmos-core/core/settings-menu.js')).isSettingsMenuOpen());
+    const barOpen = () => desktop(async () => (await import('atmos-core/launcher/command-bar.js')).isCommandBarOpen());
+    const settingsOpen = () => desktop(async () => (await import('atmos-core/settings/settings-menu.js')).isSettingsMenuOpen());
 
     const panelPage = async id => {
       for (let i = 0; i < 100; i++) {
@@ -74,8 +74,8 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     };
 
     current = 'Finance\'s window';
-    const financeId = await desktop(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.id === 'portfolio-tracker')?.id ?? null);
-    await page.evaluate(id => import('atmos-core/core/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
+    const financeId = await desktop(async () => (await import('atmos-core/desktop/panel-registry.js')).listPanelPlugins().find(panel => panel.id === 'portfolio-tracker')?.id ?? null);
+    await page.evaluate(id => import('atmos-core/desktop/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
     const finance = await panelPage(financeId);
     let frame = null;
     for (let i = 0; i < 100 && finance && !frame; i++) { frame = finance.frames().find(item => item.url().includes('plugin%3Afinance&surface=panel')); if (!frame) await sleep(100); }
@@ -92,7 +92,7 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     await intoFrame();
     await finance.keyboard.press('Alt+Backslash');
     const barShown = await waitFor(barOpen, Boolean);
-    await desktop(async () => (await import('atmos-core/core/command-bar.js')).closeBar({ focus: 'none' }));
+    await desktop(async () => (await import('atmos-core/launcher/command-bar.js')).closeBar({ focus: 'none' }));
     await waitFor(barOpen, value => value === false);
     await intoFrame();
     await finance.keyboard.press('Alt+Backslash');
@@ -144,7 +144,7 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     check('Ctrl+R in Finance\'s window reloads its panel\'s frame, and only that', titlebarBefore && reloaded === true && pageKept === true, { reloaded, pageKept });
 
     current = 'the Terminal';
-    await desktop(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('terminal'));
+    await desktop(async () => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin('terminal'));
     const terminal = await panelPage('terminal');
     await waitFor(() => terminal.evaluate(() => !!document.querySelector('.terminal-view .xterm-helper-textarea')), Boolean);
     const intoShell = async () => {
@@ -156,9 +156,9 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     await intoShell();
     await terminal.keyboard.press('Alt+Backslash');
     const tBar = await waitFor(barOpen, Boolean);
-    await desktop(async () => (await import('atmos-core/core/command-bar.js')).closeBar({ focus: 'none' }));
+    await desktop(async () => (await import('atmos-core/launcher/command-bar.js')).closeBar({ focus: 'none' }));
     await intoShell();
-    await desktop(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
+    await desktop(async () => (await import('atmos-core/settings/settings-menu.js')).closeSettingsMenu());
     await intoShell();
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find(item => item.getTitle() === 'Terminal');

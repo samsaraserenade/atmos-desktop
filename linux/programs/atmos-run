@@ -91,7 +91,7 @@ fi
 # The compositor's own programs, never through PATH (a folder of yours put
 # in front could stand in for one). Others each found once in the system's
 # folders: the first of these that has it as an executable file
-# (core/js/core/system-bin.cjs does the same). Not found: not run.
+# (core/system/computer/system-bin.cjs does the same). Not found: not run.
 SYSTEM_BIN=(/usr/bin /bin /usr/local/bin /run/current-system/sw/bin /usr/sbin)
 find_bin() {
   local dir

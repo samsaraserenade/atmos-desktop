@@ -1,4 +1,4 @@
-// The shell's taskbar as a window of its own (shell-host.cjs, js/shell/
+// The shell's taskbar as a window of its own (shell-host.cjs, pages/
 // taskbar.js), in the Atmos session, on a
 // Wayland display (headless sway will do), against a stand-in for Hyprland in
 // this run's own runtime folder: it answers `clients`, `monitors` (one screen,
@@ -36,7 +36,7 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalExtensionsRoot } = require('./isolate.cjs');
@@ -373,7 +373,7 @@ const told = async (text, from = 0, timeout = 4000) => {
     current = 'the theme';
     const ink = () => shell.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ink-rgb').replace(/\s+/g, ''));
     const before = await ink();
-    await page.evaluate(async () => (await import('atmos-core/core/appearance.js')).setAppTheme?.('atmos-light'));
+    await page.evaluate(async () => (await import('atmos-core/theme/appearance.js')).setAppTheme?.('atmos-light'));
     let after = before;
     for (let i = 0; i < 30 && after === before; i++) { await sleep(100); after = await ink(); }
     const desktopInk = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ink-rgb').replace(/\s+/g, ''));

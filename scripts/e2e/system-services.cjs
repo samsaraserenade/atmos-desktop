@@ -97,7 +97,7 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
   const r = { home };
 
   // 1. Its panel, the extension's calls below made from it.
-  await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('sky-probe'));
+  await page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin('sky-probe'));
   const panel = await until(async () => { const frame = frameFor('panel'); return frame && await frame.evaluate(() => window.__ready) ? frame : null; });
 
   // 2. Wallpaper: set by the extension, Settings says whose, Restore puts back what it replaced (none).
@@ -109,7 +109,7 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
     await window.__atmos.wallpaper.set(await canvas.convertToBlob({ type: 'image/png' }));
     return window.__atmos.wallpaper.get().then(summary => ({ canRestore: summary.canRestore, mode: summary.mode }));
   });
-  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsMenu());
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsMenu());
   await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item[title="Appearance"]')?.click());
   r.wallpaperRow = await until(() => page.evaluate(() => {
     const status = document.querySelector('.wallpaper-image-status')?.textContent;
@@ -119,7 +119,7 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
 
   // 3. The settings page, with the height: 100% reset: sized to its content (since 28 Oct under its card on
   // Settings → Extensions, with Atmos as one window).
-  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionSettings('plugin', 'sky-probe'));
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionSettings('plugin', 'sky-probe'));
   const settingsFrame = await until(async () => frameFor('settings'));
   r.settingsHeight = await until(() => page.evaluate(() => {
     const frame = document.querySelector('iframe[data-extension="plugin:sky-probe"].atmos-extension-frame-settings');
@@ -155,11 +155,11 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
   r.settingsShrunk = await until(async () => { const height = await pageHeight(); return height > 0 && height <= r.settingsStart ? height : null; }, { timeout: 5000 }) ?? await pageHeight();
 
   // 5. A settings page that measures 0 px warns.
-  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionSettings('plugin', 'ghost-probe'));
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionSettings('plugin', 'ghost-probe'));
   r.ghostFrame = !!(await until(async () => page.frames().find(f => f.url().includes('ext=plugin%3Aghost-probe') && f.url().includes('surface=settings')), { timeout: 5000 }));
   r.ghostWarning = await until(async () => consoleLines.find(line => /measures 0 px tall/.test(line)), { timeout: 5000 }) || null;
   await page.screenshot({ path: path.join(out, '20-settings-sized.png') });
-  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).closeSettingsMenu());
 
   r.errors = errors;
   await app.close();

@@ -1,7 +1,7 @@
-import { registerBootHook } from 'atmos-core/core/boot-registry.js';
-import { provideCapability } from 'atmos-core/core/renderer-capabilities.js';
-import { registerSurface } from 'atmos-core/core/surface-registry.js';
-import { registerContextMenuItem } from 'atmos-core/core/context-menu-registry.js';
+import { registerBootHook } from 'atmos-core/boot/boot-registry.js';
+import { provideCapability } from 'atmos-core/plugins/renderer-capabilities.js';
+import { registerSurface } from 'atmos-core/desktop/surface-registry.js';
+import { registerContextMenuItem } from 'atmos-core/shared/context-menu-registry.js';
 import { wallpaperApi, initialize, mount, nextWallpaper, setState, setWallpaper, useFromMain } from './engine.js';
 import { wallpaperState } from './persist.js';
 import { ADJUSTMENTS } from './adjustments.js';

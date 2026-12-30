@@ -13,7 +13,7 @@ FOR A PARTICULAR PURPOSE. See the GNU General Public License for details.
 
 Parts with a licence of their own:
 
-  core/js/sdk/               MIT (core/js/sdk/LICENSE), so extension authors
+  core/sdk/               MIT (core/sdk/LICENSE), so extension authors
                              can use and bundle the SDK freely.
 
 Third-party code included in Atmos (vendored libraries and npm packages)
@@ -23,7 +23,7 @@ keeps its own licence; see those files and their packages. In particular:
                              xterm.js and its fit add-on, the Terminal
                              panel's: MIT, the xterm.js authors
                              (core/system/terminal/xterm/LICENSE).
-  core/js/core/taskbar-icons.js
+  core/shared/taskbar-icons.js
                              The taskbar's icons, Feather's
                              (feathericons.com): MIT, Cole Bemis.
   compositor/hyprland/       Atmos's compositor: Hyprland, forked at

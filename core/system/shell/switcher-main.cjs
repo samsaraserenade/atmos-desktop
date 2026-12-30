@@ -3,7 +3,7 @@
  * Alt+Tab in the main process (moved out of main.js 25 Dec 2026, as it was):
  * its list, each window's picture, and what its keys and its page ask. What
  * it does at each step is switcher.cjs, the pictures window-previews.cjs, both
- * beside this; the page that draws it is core/js/shell/switcher.js.
+ * beside this; the page that draws it is core/pages/switcher.js.
  *
  *   createSwitcherMain({ page, roles, ROLE, shell, windows, withIcons })
  *     page, roles, ROLE   the gate every channel is registered through
@@ -27,7 +27,7 @@ function createSwitcherMain({ page: _page, roles: _roles, ROLE, shell: _shell, w
   let _switcherOpenedAt = 0;
   const _ARROWS = { 'switcher-left': 'ArrowLeft', 'switcher-right': 'ArrowRight', 'switcher-up': 'ArrowUp', 'switcher-down': 'ArrowDown' };
   /**
-   * Alt+Tab's page only (18 Nov): it alone takes 'switcher' messages (js/shell/switcher.js), and each
+   * Alt+Tab's page only (18 Nov): it alone takes 'switcher' messages (pages/switcher.js), and each
    * window's picture is a full-size JPEG (window-previews.cjs, hundreds of KB): sent to every shell window, it was
    * copied to the taskbar's, the command bar's, the flyout's, the snap preview's and the snipping tool's pages too,
    * which dropped it.

@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createWindowLook } = require('./window-look.cjs');
-const { TASKBAR_HEIGHT, lua } = require('../../js/core/hypr.cjs');
+const { TASKBAR_HEIGHT, lua } = require('../windows/hypr.cjs');
 
 function setup({ shell = true, screen = { width: 1920, height: 1080 }, hides = false } = {}) {
   const said = [], desktop = [], pages = [], settled = [];

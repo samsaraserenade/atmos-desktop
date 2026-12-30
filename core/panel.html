@@ -9,11 +9,15 @@
 <script type="importmap">
 {
   "imports": {
-    "atmos-core/": "./js/"
+    "atmos-core/": "./",
+    "./js/core/context-menu.js": "./shared/context-menu.js",
+    "./js/core/shortcuts.js": "./keys/shortcuts.js",
+    "./js/core/keymap.mjs": "./keys/keymap.mjs",
+    "./js/core/window-keys.js": "./keys/window-keys.js"
   }
 }
 </script>
-<script src="./js/boot/error-traps.js"></script>
+<script src="./boot/error-traps.js"></script>
 <link rel="stylesheet" href="./system/terminal/terminal.css">
 <link rel="stylesheet" href="./css/panel.css">
 <link rel="stylesheet" href="./css/context-menu.css">
@@ -30,6 +34,6 @@
   </div>
 </header>
 <main class="panel-body" id="panel-body"></main>
-<script type="module" src="./js/panel/panel-window.js"></script>
+<script type="module" src="./pages/panel-window.js"></script>
 </body>
 </html>

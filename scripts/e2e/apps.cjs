@@ -40,7 +40,7 @@ const icons = path.join(home, '.local', 'share', 'icons', 'hicolor', '48x48', 'a
 fs.mkdirSync(icons, { recursive: true });
 fs.writeFileSync(path.join(icons, 'atmos-e2e-app.png'), Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082', 'hex'));
 
-const { luaReport, shellPaused } = require('../../core/js/core/hypr.cjs').lua;
+const { luaReport, shellPaused } = require('../../core/system/windows/hypr.cjs').lua;
 const hypr = { evals: [] };
 const server = net.createServer(socket => socket.once('data', data => {
   const request = String(data);
@@ -65,7 +65,7 @@ async function launch() {
   await sleep(800);
   return { app, page };
 }
-const bar = (page, text = '', options = {}) => page.evaluate(async ({ text, options }) => (await import('atmos-core/core/command-bar.js')).openCommandBar(text, options), { text, options });
+const bar = (page, text = '', options = {}) => page.evaluate(async ({ text, options }) => (await import('atmos-core/launcher/command-bar.js')).openCommandBar(text, options), { text, options });
 const rows = page => page.evaluate(() => [...document.querySelectorAll('.command-bar-item')].map(item => ({
   title: item.querySelector('.command-bar-item-title')?.textContent, icon: item.querySelector('.command-bar-item-icon')?.getAttribute('src') || null,
 })));
@@ -94,7 +94,7 @@ const rows = page => page.evaluate(() => [...document.querySelectorAll('.command
     await s.page.keyboard.press('Enter');
     await sleep(800);
     check('a bar an extension opened with its name: Enter starts nothing', hypr.evals.length === 1, hypr.evals);
-    await s.page.evaluate(async () => (await import('atmos-core/core/command-bar.js')).closeBar());
+    await s.page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).closeBar());
     await s.app.close();
     s = null;
 

@@ -17,7 +17,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { normalizePermissions, normalizeExports } = require('../../core/js/core/extension-permissions.cjs');
+const { normalizePermissions, normalizeExports } = require('../../core/plugins/extension-permissions.cjs');
 
 // Folders Atmos never executes (dev tooling, companion apps, fixtures, end-to-end scripts).
 const NOT_EXECUTED = new Set([

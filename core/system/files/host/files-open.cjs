@@ -46,7 +46,7 @@ const os = require('os');
 const path = require('path');
 const { uriOf } = require('./files-places.cjs');
 // gio from the system's own folders, never PATH (a folder of yours could stand in).
-const { systemBin } = require('../../../js/core/system-bin.cjs');
+const { systemBin } = require('../../computer/system-bin.cjs');
 
 // AppImages are handed to a registered installer (CachyOS Package Installer,
 // say), or run once you've said so (files-appimages.cjs).

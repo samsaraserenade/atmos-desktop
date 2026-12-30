@@ -52,9 +52,9 @@ test('bundled extensions with main-process code or a boot frame declare "exports
 // service it calls listed as a dependency whose range the repo's copy meets.
 // A released extension's required dependencies are released too.
 test('bundled extensions have a version, a publisher and complete dependencies', () => {
-  const { isValidVersion, satisfies, checkEngines } = require('../../core/js/core/extension-version.cjs');
+  const { isValidVersion, satisfies, checkEngines } = require('../../core/plugins/extension-version.cjs');
   const atmosVersion = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version;
-  const { normalizeDependencies } = require('../../core/js/core/extension-dependencies.cjs');
+  const { normalizeDependencies } = require('../../core/plugins/extension-dependencies.cjs');
   const manifests = new Map(extensions.map(relative => [refOf(relative), JSON.parse(fs.readFileSync(path.join(repo, relative, 'extension.json'), 'utf8'))]));
   const release = JSON.parse(fs.readFileSync(path.join(repo, 'release.json'), 'utf8'));
   // The system services always go with Core.
@@ -115,7 +115,7 @@ test('the library audit catches entry points, foreign imports, Atmos globals and
   fs.writeFileSync(path.join(lib, 'extension.json'), JSON.stringify({ library: true, contributes: { panel: {} }, permissions: {} }));
   fs.writeFileSync(path.join(lib, 'settings.js'), '');
   fs.writeFileSync(path.join(lib, 'api.js'), [
-    "import { save } from 'atmos-core/persist.js';",
+    "import { save } from 'atmos-core/shared/persist.js';",
     "import other from '../other/x.js';",
     "import { ok } from './ok.js';",
     'window.atmos.getPathForFile();',
@@ -124,7 +124,7 @@ test('the library audit catches entry points, foreign imports, Atmos globals and
   fs.writeFileSync(path.join(lib, 'ok.js'), 'export const ok = 1;');
   fs.writeFileSync(path.join(lib, 'main.cjs'), "require('fs'); localStorage;");
   const problems = auditLibrary(lib).join('\n');
-  for (const expected of [/contributes no surfaces/, /settings\.js is an entry point/, /imports 'atmos-core\/persist\.js'/,
+  for (const expected of [/contributes no surfaces/, /settings\.js is an entry point/, /imports 'atmos-core\/shared\/persist\.js'/,
     /imports '\.\.\/other\/x\.js', outside the library/, /uses Atmos globals/, /api\.js: persists on its own/]) {
     assert.match(problems, expected);
   }

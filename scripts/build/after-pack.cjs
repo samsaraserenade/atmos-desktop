@@ -3,7 +3,7 @@
  * electron-builder afterPack hook: record a SHA-256 hash of every bundled
  * extension file in resources/extensions/integrity.json. At startup Core
  * refuses to load a bundled extension whose files no longer match (see
- * core/js/core/extension-trust.cjs).
+ * core/plugins/extension-trust.cjs).
  *
  * This makes changes to an installed copy of Atmos visible; it does not
  * stop someone who can also rewrite integrity.json. That needs a signed
@@ -15,7 +15,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { writeIntegrityList } = require('../../core/js/core/extension-integrity.cjs');
+const { writeIntegrityList } = require('../../core/plugins/extension-integrity.cjs');
 
 /**
  * Keep only the released extensions (release.json) in a packed build, so an
@@ -71,9 +71,9 @@ function readBuiltIn(file = path.join(__dirname, '..', '..', 'core', 'built-in-e
  */
 async function packOptionalExtensions(extensionsRoot, { privateKey = null, trustedKeys = null, builtIn = readBuiltIn() } = {}) {
   const { loadSigningKey, repo } = require('../extensions/signing-key.cjs');
-  const { createHasher, listFiles } = require('../../core/js/core/extension-integrity.cjs');
-  const { signExtension, verifyExtension, loadTrustedKeys } = require('../../core/js/core/extension-signing.cjs');
-  const { packFolder, PACKAGE_EXTENSION } = require('../../core/js/core/extension-package.cjs');
+  const { createHasher, listFiles } = require('../../core/plugins/extension-integrity.cjs');
+  const { signExtension, verifyExtension, loadTrustedKeys } = require('../../core/plugins/extension-signing.cjs');
+  const { packFolder, PACKAGE_EXTENSION } = require('../../core/plugins/extension-package.cjs');
   const { buildIndex } = require('../extensions/pack-extensions.cjs');
   const chosen = [];
   for (const kind of ['plugins', 'services']) {

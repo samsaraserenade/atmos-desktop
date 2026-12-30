@@ -5,8 +5,8 @@
  * to the compositor (window-look.cjs, edge-light-presets.cjs), the window
  * grid, the installed fonts (system-fonts.cjs), and light or dark for every
  * other app (app-look.cjs). The theme itself is the page's
- * (core/js/core/appearance.js); what's kept for the next login is in
- * display.conf (core/js/core/display-scale.cjs).
+ * (core/theme/appearance.js); what's kept for the next login is in
+ * display.conf (core/system/devices/display-scale.cjs).
  *
  *   createAppearanceMain({ electron, page, roles, ROLE, runProgram, hyprEval, display, ... })
  *     page, roles, ROLE   the gate every channel is registered through
@@ -14,7 +14,7 @@
  *   → { windowLook, appLook, fontDefaults, readFonts }   fontDefaults(): a window's generic families, once readFonts() has
  */
 const path = require('path');
-const { createDisplayScale } = require('../../js/core/display-scale.cjs');
+const { createDisplayScale } = require('../devices/display-scale.cjs');
 const { createAppLook } = require('./app-look.cjs');
 const { DEFAULT_EDGE_LIGHT_PRESET } = require('./edge-light-presets.cjs');
 const { listSystemFonts, defaultFamilies } = require('./system-fonts.cjs');

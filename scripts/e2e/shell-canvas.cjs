@@ -1,4 +1,4 @@
-// The desktop as a canvas, from the desktop page's side (js/core/canvas-pan.js; system/shell/canvas-main.cjs canvas:grab), in the Atmos
+// The desktop as a canvas, from the desktop page's side (desktop/canvas-pan.js; system/shell/canvas-main.cjs canvas:grab), in the Atmos
 // session on a Wayland display (headless sway will do), against a stand-in Hyprland in this run's own runtime folder
 // that records what it's sent, with the extensions as you have them (so the desktop page's panel host is there too):
 //   - the bare desktop is what's under the pointer in the middle of the screen (nothing of the page's in the way);
@@ -11,7 +11,7 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow, extensionsRoot } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-canvas'));
@@ -68,7 +68,7 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
       const skeleton = el => `<${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : ''}${el.hidden ? ' hidden' : ''}>${[...el.children].map(skeleton).join('')}`;
       return { tag: found?.tagName ?? null, id: found?.id || null, chain, host: host ? skeleton(host).slice(0, 1500) : null };
     }, middle);
-    const bare = await page.evaluate(async ({ x, y }) => (await import('atmos-core/core/canvas-pan.js')).bareDesktop(document.elementFromPoint(x, y)), middle);
+    const bare = await page.evaluate(async ({ x, y }) => (await import('atmos-core/desktop/canvas-pan.js')).bareDesktop(document.elementFromPoint(x, y)), middle);
     check('the middle of the desktop is the bare desktop (the page)', bare === true, under);
 
     current = 'a press there';

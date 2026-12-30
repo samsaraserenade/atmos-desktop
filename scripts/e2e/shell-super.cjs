@@ -1,5 +1,5 @@
 // Super tapped alone opens the command bar, and it stays open for typing
-// (hyprland.lua superTap; js/shell/bar.js; shell-host.cjs refocusBar), in the
+// (hyprland.lua superTap; launcher/bar.js; shell-host.cjs refocusBar), in the
 // Atmos session with the shell's windows, on a Wayland display (headless
 // sway), against a stand-in Hyprland in this run's own runtime folder. The
 // keys go through linux/hyprland.lua itself (hypr-keys.lua: Hyprland 0.56's
@@ -26,7 +26,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), net = requ
 const readline = require('readline');
 const { spawn, execFileSync } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { lua } = require('../../core/js/core/hypr.cjs');
+const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-super'));
@@ -95,7 +95,7 @@ const waitFor = async (fn, test, tries = 40, every = 100) => { let value; for (l
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
     await sleep(1500);
-    const barOpen = () => page.evaluate(async () => (await import('atmos-core/core/command-bar.js')).isCommandBarOpen());
+    const barOpen = () => page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).isCommandBarOpen());
     const barWindow = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=bar'));
     const stays = async ms => { for (let end = Date.now() + ms; Date.now() < end;) { if (!(await barOpen())) return false; await sleep(80); } return true; };
 

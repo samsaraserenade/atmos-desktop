@@ -75,12 +75,12 @@ function differences(want, got, at = '') {
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
   const frameFor = (ext, surface) => page.frames().find(f => f.url().includes(`ext=${encodeURIComponent(ext)}`) && f.url().includes(`surface=${surface}`));
 
-  const { createFakeAtmos } = await import(pathToFileURL(path.join(repo, 'core', 'js', 'sdk', 'testing', 'fake-atmos.mjs')).href);
+  const { createFakeAtmos } = await import(pathToFileURL(path.join(repo, 'core', 'sdk', 'testing', 'fake-atmos.mjs')).href);
   const { runContract } = await import(pathToFileURL(contractFile).href);
   const r = { home };
   for (const declared of ['all', 'none']) {
     const id = `contract-${declared}`;
-    await page.evaluate(async panelId => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin(panelId), id);
+    await page.evaluate(async panelId => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin(panelId), id);
     const frame = await until(async () => frameFor(`plugin:${id}`, 'panel'));
     const runtime = frame ? await until(() => frame.evaluate(() => window.__contract), { timeout: 30000 }) : null;
     const quiet = console.error;

@@ -31,9 +31,9 @@ const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'extension-manager'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
-const { createHasher, listFiles } = require(path.join(repo, 'core/js/core/extension-integrity.cjs'));
-const { signExtension, trustedKeyEntry } = require(path.join(repo, 'core/js/core/extension-signing.cjs'));
-const { packFolder } = require(path.join(repo, 'core/js/core/extension-package.cjs'));
+const { createHasher, listFiles } = require(path.join(repo, 'core/plugins/extension-integrity.cjs'));
+const { signExtension, trustedKeyEntry } = require(path.join(repo, 'core/plugins/extension-signing.cjs'));
+const { packFolder } = require(path.join(repo, 'core/plugins/extension-package.cjs'));
 const { bundleFilters, copyBundled, buildIndex } = require(path.join(repo, 'scripts/extensions/pack-extensions.cjs'));
 fs.mkdirSync(out, { recursive: true });
 const { home, env, installRoot: cfg } = isolatedEnv('atmos-manager-');
@@ -94,12 +94,12 @@ const sample = page => page.evaluate(async () => {
 // What the Atmos button's dot says (atmos-status.js): not a session here, so no taskbar to draw it on.
 const dot = page => page.evaluate(async () => {
   let now = null;
-  (await import('atmos-core/core/atmos-status.js')).onAtmosDot(value => { now = value; });
+  (await import('atmos-core/desktop/atmos-status.js')).onAtmosDot(value => { now = value; });
   return now;
 });
 /** Open Settings → Extensions. */
 async function openManager(page, shot) {
-  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionManager());
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionManager());
   await page.waitForSelector('#sm-header-actions .sx-tabs', { timeout: 10000 });
   await page.waitForTimeout(300);
   if (shot) await page.screenshot({ path: path.join(out, shot) });
@@ -111,7 +111,7 @@ async function press(page, key, action) {
   const selector = `.sx-detail [data-key="${key}"] [data-manager-action="${action}"]`;
   if (!(await page.$(selector))) {
     const [kind, id] = key.split(':');
-    await page.evaluate(async ([k, i]) => (await import('atmos-core/core/settings-menu.js')).openExtensionCard(k, i), [kind, id]);
+    await page.evaluate(async ([k, i]) => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard(k, i), [kind, id]);
     await page.waitForSelector(selector, { timeout: 20000 });
   }
   await page.click(selector);
@@ -134,11 +134,11 @@ const sampleState = async page => {
 };
 /** What's installed waits for you: approve Sample (a sandboxed one loads at once). */
 async function approveSample(page) {
-  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', 'sample'));
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', 'sample'));
   await page.waitForSelector('.sm-extension-card[data-key="plugin:sample"] [data-trust-action="approve"]', { state: 'attached', timeout: 20000 });
   await page.evaluate(() => document.querySelector('.sm-extension-card[data-key="plugin:sample"] [data-trust-action="approve"]').click());
   for (let at = 0; at < 100 && !page.frames().some(f => f.url().includes('ext=plugin%3Asample') && f.url().includes('surface=boot')); at += 1) await page.waitForTimeout(200);
-  await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).closeSettingsMenu());
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).closeSettingsMenu());
 }
 async function setSampleState(page, value) {
   const frame = page.frames().find(f => f.url().includes('ext=plugin%3Asample') && f.url().includes('surface=boot'));
@@ -195,7 +195,7 @@ const r = { home };
   await waitFor(s.page, updateOffered);
   await s.page.screenshot({ path: path.join(out, '30-update.png') });
   // Its own page while installed (7 Dec): the switch, Details, Access.
-  await s.page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', 'sample'));
+  await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', 'sample'));
   await s.page.waitForSelector('.sx-detail .sx-own', { timeout: 20000 });
   await s.page.screenshot({ path: path.join(out, '31-installed-page.png') });
   r['3-page'] = await s.page.evaluate(() => ({ access: document.querySelectorAll('.sx-detail .sx-access li').length, versionLines: [...document.querySelectorAll('.sx-detail .sx-own li')].filter(li => /^Version /.test(li.textContent)).length }));
@@ -291,7 +291,7 @@ const r = { home };
   fs.rmSync(path.join(source, 'sample-0.9.2.atmos'));
   buildIndex(source, key.privateKey, 'Test source', { core: { version: '99.0.0' } });
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Extensions page's own
-  await s.page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openAtmosSettings());
+  await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openAtmosSettings());
   await waitFor(s.page, () => /Atmos 99\.0\.0 is available/.test(document.getElementById('sm-atmos').textContent));
   await s.page.screenshot({ path: path.join(out, '70-atmos-update.png') });
   r['7-atmosRow'] = await s.page.evaluate(() => document.querySelector('.sm-manager-row[data-key="atmos"]')?.innerText.replace(/\s+/g, ' ').trim() ?? null);

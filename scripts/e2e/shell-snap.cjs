@@ -111,8 +111,8 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
     await afterwards();
     await sleep(1200);
     current = 'Finance\'s window';
-    const financeId = await page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Sable')?.id ?? null);
-    await page.evaluate(id => import('atmos-core/core/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
+    const financeId = await page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).listPanelPlugins().find(panel => panel.label === 'Sable')?.id ?? null);
+    await page.evaluate(id => import('atmos-core/desktop/panel-registry.js').then(registry => registry.activatePanelPlugin(id)), financeId);
     let finance = null;
     for (let i = 0; i < 100 && !finance; i++) {
       finance = app.windows().find(w => !w.isClosed() && w.url().startsWith(`atmos-app://local/panel.html?panel=${financeId}`));

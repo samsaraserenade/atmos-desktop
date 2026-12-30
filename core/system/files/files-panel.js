@@ -8,7 +8,7 @@
  * (panel.html: mountFiles); with Atmos's one window, a panel in it, as the
  * Terminal is. rev/files opens it (rev/files <path>: a tab there).
  */
-import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../../js/core/panel-registry.js';
+import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../../desktop/panel-registry.js';
 import { FILES_ICON } from './files-icon.mjs';
 
 export const FILES_PANEL_ID = 'files';

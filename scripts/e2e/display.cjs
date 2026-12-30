@@ -83,9 +83,9 @@ const server = net.createServer(socket => socket.once('data', data => {
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
 
     current = 'Settings → Appearance → Scale';
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu());
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).toggleSettingsMenu());
     // Settings → Keyboard first (every shortcut): the session's own keys listed, first.
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('hotkeys'));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('hotkeys'));
     const keys = await page.waitForFunction(() => {
       // The shortcuts' sections (data-group); the keyboard layout's section (.sm-keyboard) comes above them.
       const sections = [...document.querySelectorAll('#sm-pages .sm-page[data-page="__hotkeys__"] .sa-section[data-group]')];
@@ -96,7 +96,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     // No Display page; its old name opens
     // Desktop, the scale in its Screen section.
     const navNames = await page.evaluate(() => [...document.querySelectorAll('#settings-menu .sm-nav-label')].map(label => label.textContent.trim()));
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('display'));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('display'));
     await page.waitForSelector('.sm-display-scales [data-percent]', { timeout: 10000 });
     await sleep(700);
     const scaleNow = () => page.evaluate(() => ({
@@ -157,7 +157,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     check('the taskbar shown, panels above it', !before.autohide && before.barTop === before.height - 54 && before.panelsBottom === before.height - 54, before);
     await page.click('.sm-display-autohide .sm-toggle');
     await page.waitForFunction(() => document.documentElement.dataset.taskbarAutohide !== undefined, null, { timeout: 5000 }).catch(() => {});
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu()); // Settings closed: the workspace in view
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).toggleSettingsMenu()); // Settings closed: the workspace in view
     await page.mouse.move(400, 300);
     await sleep(1200);
     const hidden = await layout();
@@ -171,19 +171,19 @@ const server = net.createServer(socket => socket.once('data', data => {
     await page.mouse.move(400, 300);
     await sleep(1300);
     check('…and it goes again when the pointer leaves', (await layout()).barTop >= hidden.height);
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu());
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).toggleSettingsMenu());
     await page.locator('#settings-menu .sm-nav-item[title="Desktop"]').click();
     await page.waitForSelector('.sm-display-autohide .sm-toggle', { timeout: 10000 });
     await sleep(700);
     await page.click('.sm-display-autohide .sm-toggle');
     await page.waitForFunction(() => document.documentElement.dataset.taskbarAutohide === undefined, null, { timeout: 5000 }).catch(() => {});
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).toggleSettingsMenu());
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).toggleSettingsMenu());
     await sleep(500);
     const back = await layout();
     check('off again: Hyprland keeps 54, the bar back, panels above it', hypr.evals.at(-1) === 'if atmosScreens then atmosScreens.set({ autohide = false }) end' && !/taskbar-autohide/.test(fs.readFileSync(conf, 'utf8')) && back.barTop === back.height - 54 && back.panelsBottom === back.height - 54, { back, last: hypr.evals.at(-1) });
 
     current = 'Settings → Keyboard & mouse → Mouse: the cursor';
-    await page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openSettingsPage('hotkeys'));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('hotkeys'));
     await page.waitForSelector('.sa-pick[data-for~="sm-cursor-theme"] .sa-pick-button', { timeout: 10000 });
     // Found by Settings' search.
     await page.fill('#sm-search-input', 'Cursor');

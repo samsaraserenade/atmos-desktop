@@ -92,13 +92,13 @@ const list = page => page.evaluate(async () => Object.fromEntries((await window.
 // What the Atmos button's dot says (atmos-status.js): not a session here, so no taskbar to draw it on.
 const dot = page => page.evaluate(async () => {
   let now = null;
-  (await import('atmos-core/core/atmos-status.js')).onAtmosDot(value => { now = value; });
+  (await import('atmos-core/desktop/atmos-status.js')).onAtmosDot(value => { now = value; });
   return now;
 });
 // An extension's own page in the store (6 Dec): one card at a time.
 async function card(page, id) {
   const key = `plugin:${id}`;
-  await page.evaluate(async name => (await import('atmos-core/core/settings-menu.js')).openExtensionCard('plugin', name), id);
+  await page.evaluate(async name => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', name), id);
   return until(() => page.evaluate(at => document.querySelector(`.sm-extension-card[data-key="${at}"]`)?.innerText.replace(/\s+/g, ' ').trim() || null, key));
 }
 const approve = async (page, id) => { await card(page, id); await page.click(`.sm-extension-card[data-key="plugin:${id}"] [data-trust-action="approve"]`); };
@@ -111,7 +111,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   r.dotBefore = await until(async () => { const value = await dot(s.page); return value.state === 'attention' ? value : null; }, { timeout: 5000 }) || await dot(s.page);
 
   // Settings → Extensions lists both with Review.
-  await s.page.evaluate(async () => (await import('atmos-core/core/settings-menu.js')).openExtensionManager());
+  await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionManager());
   r.managerWaiting = await until(() => s.page.evaluate(() => {
     const heading = [...document.querySelectorAll('.sm-manager-heading')].find(item => /Waiting for your approval/.test(item.textContent));
     return heading ? heading.nextElementSibling.innerText.replace(/\s+/g, ' ').trim() : null;
@@ -143,7 +143,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   await approve(s.page, 'skyloom');
   r.afterSkyloom = await until(async () => { const now = await list(s.page); return now.skyloom === 'approved/active' && now['sky-reader'] === 'approved/active' ? now : null; }) || await list(s.page);
   r.panels = await until(() => s.page.evaluate(async () => {
-    const ids = (await import('atmos-core/core/panel-registry.js')).listPanelPlugins().map(item => item.id);
+    const ids = (await import('atmos-core/desktop/panel-registry.js')).listPanelPlugins().map(item => item.id);
     return ids.includes('skyloom') && ids.includes('sky-reader') ? ids : null;
   }));
   r.bootFrame = !!(await until(async () => frameFor(s.page, 'plugin:skyloom', 'boot'), { timeout: 5000 }));
@@ -160,7 +160,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   r.dotAfter = await dot(s.page);
 
   // Sky Reader's panel: Skyloom's shared snapshot, and no location of its own.
-  await s.page.evaluate(async () => (await import('atmos-core/core/panel-registry.js')).activatePanelPlugin('sky-reader'));
+  await s.page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin('sky-reader'));
   const reader = await until(async () => frameFor(s.page, 'plugin:sky-reader', 'panel'));
   r.readerPanel = reader ? await until(() => reader.evaluate(() => window.__results)) : 'no frame';
   r.errors1 = s.errors;

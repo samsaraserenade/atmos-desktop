@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { createAppNotifications } = require('./app-notifications.cjs');
-const { windowOfProcess } = require('../../js/core/process-window.cjs');
+const { windowOfProcess } = require('../windows/process-window.cjs');
 
 function harness({ shows = true, windows = [], names = {}, current = () => null } = {}) {
   const said = [], asked = [], sentAway = [], withdrawn = [], raised = [], opened = [], children = [], timers = [];

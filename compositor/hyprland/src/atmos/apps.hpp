@@ -1,6 +1,6 @@
 #pragma once
 // The icon of the app a window belongs to, found as Atmos's taskbar finds it
-// (core/js/core/desktop-entries.cjs: appFor and iconFile, the same rules in
+// (core/system/apps/desktop-entries.cjs: appFor and iconFile, the same rules in
 // the same order), so a window's bar shows the icon its taskbar button does.
 // Pure C++ (no Hyprland), so tests/apps.test.cpp checks it with plain g++.
 #include <chrono>

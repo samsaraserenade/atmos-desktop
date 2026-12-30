@@ -36,7 +36,7 @@ button { font:inherit; }
     linear-gradient(var(--tb-glass), var(--tb-glass)) 0 0 / var(--join-to) 1px no-repeat border-box,
     var(--tb-glass) padding-box;
 }
-/* The shutdown animation (js/shell/intro.js): this window covers the screen for its seconds, the taskbar where it always is. */
+/* The shutdown animation (pages/intro.js): this window covers the screen for its seconds, the taskbar where it always is. */
 html[data-intro] #sidebar-footer.is-taskbar { top:auto; height:var(--taskbar-height); }
 .intro-layer { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
 .intro-paint { z-index:-1; }
@@ -173,7 +173,7 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 .taskbar-popover-title { margin-bottom:10px; font-size:.64rem; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.55); }
 /* An app's menu of a community extension's window: its name gives way to the mark. */
 
-/* ── The command bar's window (js/shell/bar.js) ────────────────────────────
+/* ── The command bar's window (launcher/bar.js) ────────────────────────────
    Its field along the bottom, the list rising above it; the rest of the
    window is empty (a click there closes the bar). Hyprland doesn't blur it
    (hyprland.lua: the window is bigger than what's drawn), so the bar is
@@ -218,7 +218,7 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 /* 425: with its 54 field and 1 line, the window's 480 (BAR_SIZE). Any taller and focusing the field scrolls the top line out of view. */
 .bar-window .command-bar-list { position:static; max-height:425px; border:0; border-top:1px solid rgba(var(--ink-rgb),.1); border-right:1px solid rgba(var(--ink-rgb),.1); border-radius:0; backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(var(--surface-rgb),var(--bar-opacity, .88)); box-shadow:none; }
 
-/* ── Alt+Tab's window (js/shell/switcher.js) ────────────────────────────────
+/* ── Alt+Tab's window (pages/switcher.js) ────────────────────────────────
    Each window as itself, as Windows has it (11 Nov): its icon and name over
    its picture, in rows in the middle of the screen; one ring on the tile Alt
    coming up will choose, gliding as Tab steps; glass, as the taskbar. */
@@ -279,13 +279,13 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
   .switcher-entry-shot, .switcher-entry.is-closing { animation:none; }
 }
 
-/* ── A taskbar flyout (js/shell/flyout.js): exactly the popover ──────────── */
+/* ── A taskbar flyout (pages/flyout.js): exactly the popover ──────────── */
 .flyout-window { position:absolute; left:0; top:0; width:max-content; max-width:600px; max-height:700px; overflow:auto; box-shadow:none; border-radius:var(--window-radius, 10px); }
 .flyout-window:empty:not(.slot-flyout) { display:none; }
 .slot-flyout { padding:0; overflow:hidden; box-sizing:border-box; }
 .flyout-window:focus { outline:none; }
 
-/* Clipboard history (Super+V; js/shell/flyout.js, kind clipboard): what was
+/* Clipboard history (Super+V; pages/flyout.js, kind clipboard): what was
    copied, newest first, each a card; its pin and delete on hover or with the
    keyboard on it; a pinned one marked. The list scrolls inside the window. */
 .clipboard-flyout { width:360px; padding:10px; }
@@ -317,7 +317,7 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 
 
 /* ── Snapping (step 8) ───────────────────────────────────────────────────── */
-/* The snap layouts flyout (js/shell/flyout.js, kind snap): today's split
+/* The snap layouts flyout (pages/flyout.js, kind snap): today's split
    layouts in a row, each a small screen of zones; the zone under the
    pointer lit. */
 .snap-layouts { padding:10px; }
@@ -334,7 +334,7 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 }
 .snap-zone:hover, .snap-zone:focus-visible { background:rgba(var(--ink-rgb),.62); outline:none; }
 
-/* ── The snipping tool's overlay (js/shell/snip.js) ──────────────────────── */
+/* ── The snipping tool's overlay (pages/snip.js) ──────────────────────── */
 /* The frozen screen, a still dim, and one bright box: the area dragged or
    the window under the pointer (its shadow dims everything around it).
    Nothing animates; a move redraws the box alone. */
@@ -343,13 +343,13 @@ html[data-surface="snip"], html[data-surface="snip"] body { height:100%; backgro
 .snip-dim { position:fixed; inset:0; background:rgba(0,0,0,.35); pointer-events:none; }
 .snip-box { position:fixed; box-sizing:border-box; border:2px solid rgba(255,255,255,.85); box-shadow:0 0 0 100vmax rgba(0,0,0,.35); pointer-events:none; }
 .snip-box[hidden], .snip-dim[hidden] { display:none; }
-/* What was just taken, or its viewer (js/shell/shot.js): the window is clear, the size of the card and the gap at its right. */
+/* What was just taken, or its viewer (pages/shot.js): the window is clear, the size of the card and the gap at its right. */
 html[data-shot], html[data-shot] body { background:transparent !important; cursor:default !important; }
 html[data-shot] :is(.snip-frame, .snip-dim, .snip-box) { display:none; }
 html[data-shot] body { font-family:var(--app-font-family, sans-serif); }
 html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shadow:none; }
 
-/* ── The Ctrl+Alt+Delete screen (js/shell/leave.js) ──────────────────────── */
+/* ── The Ctrl+Alt+Delete screen (pages/leave.js) ──────────────────────── */
 /* The desktop is dark at once, and the choices come out from the middle, the nearest first: one movement. */
 .leave {
   /* Every size here is of this: 1.5 points, less where the row wouldn't fit. */
@@ -423,7 +423,7 @@ html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shado
 .bar-window[data-rail] .bar-window-list { align-self:flex-start; width:54px; }
 .bar-window[data-rail] .command-bar-rows { display:flex; flex-direction:column-reverse; padding:0; overflow:visible; }
 .bar-window[data-rail] .command-bar-item { position:relative; flex:none; justify-content:center; width:100%; height:54px; min-height:0; padding:0; gap:0; }
-/* The band its own layer, to glide from one row to the next (js/shell/rail-motion.js). */
+/* The band its own layer, to glide from one row to the next (launcher/rail-motion.js). */
 .bar-window[data-rail] .command-bar-item:is(:hover, .active) { background:none; }
 .bar-window[data-rail] .command-bar-item::before { content:''; position:absolute; inset:0; }
 .bar-window[data-rail] .command-bar-item:is(:hover, .active)::before { background:rgba(var(--ink-rgb),.08); }
