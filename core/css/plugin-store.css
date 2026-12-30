@@ -43,7 +43,6 @@
 .sx-name:focus-visible { outline: 1px solid rgba(var(--ink-rgb),.6); outline-offset: 2px; }
 .sx-state { margin-left: auto; flex-shrink: 0; font-size: .6rem; color: rgba(var(--ink-rgb),.5); white-space: nowrap; }
 .sx-by { font-size: .64rem; color: rgba(var(--ink-rgb),.5); }
-.sx-line { font-size: .66rem; line-height: 1.5; color: rgba(var(--ink-rgb),.75); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The wide card Discover starts with, when an index features one. */
 .sx-featured { flex-direction: row; min-height: 190px; margin-top: 10px; }

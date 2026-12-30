@@ -177,9 +177,9 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
 .sm-extension-card.sm-removing .sm-icon,
 .sm-extension-card.sm-removing .sm-card-text { opacity: .45; }
 .sm-tier-badge { display:inline-block; margin-left:8px; font-size:.58rem; font-weight:500; letter-spacing:.04em; vertical-align:1px; color:rgba(var(--ink-rgb),.55); }
-.sm-tier-badge[data-tier="signed"] { color:var(--color-positive, #34d399); }
-.sm-tier-badge[data-tier="unsigned"] { color:rgba(251,191,36,.95); }
-.sm-tier-badge[data-tier="broken"] { color:rgb(248,113,113); }
+/* Signed says who made it, not that it's safe: no green, as on the store's page (plugin-store.css). Red is for one that's wrong. */
+.sm-tier-badge[data-tier="signed"] { color:rgba(var(--ink-rgb),.85); }
+.sm-tier-badge[data-tier="broken"] { color:var(--color-negative, #f87171); }
 /* An icon whose tooltip says it: a developer folder (amber), a restart, a check for updates. */
 .sm-mark { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:18px; height:18px; padding:0; border:0; border-radius:3px; background:transparent; color:rgba(var(--ink-rgb),.6); cursor:help; }
 button.sm-mark { cursor:pointer; }

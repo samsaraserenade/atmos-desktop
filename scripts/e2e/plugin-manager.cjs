@@ -160,6 +160,7 @@ const r = { home };
   await s.page.screenshot({ path: path.join(out, '10-available.png') });
   r['1-available'] = await rows(s.page);
   r['1-featuredBanner'] = true;
+  if (await s.page.evaluate(() => !!document.querySelector('.sx-card .sx-about, .sx-card .sx-line'))) throw new Error('a card on the front has a description: that\'s for its page');
   await s.page.click('.sx-featured .sx-name');
   await waitFor(s.page, () => document.querySelector('.sx-detail .sx-shot img:not([hidden])') && document.querySelector('.sx-detail .sx-hero-banner.sx-has-media'));
   r['1-page'] = await s.page.evaluate(() => ({

@@ -334,9 +334,13 @@ function describeExports(exportsBlock) {
   const lines = [];
   for (const level of ['all', 'full']) {
     for (const kind of ['methods', 'events', 'ipc']) {
-      for (const [name, entry] of Object.entries(details[kind]).sort(([a], [b]) => a.localeCompare(b))) {
-        if (entry.level !== level) continue;
-        const who = level === 'all' ? 'Any plugin' : 'Plugins with full access';
+      const who = level === 'all' ? 'Any plugin' : 'Plugins with full access';
+      const at = Object.entries(details[kind]).filter(([, entry]) => entry.level === level).sort(([a], [b]) => a.localeCompare(b));
+      // Those it says nothing about, together: twenty-seven were the same sentence twenty-seven times.
+      const bare = at.filter(([, entry]) => !entry.description).map(([name]) => (kind === 'methods' ? `${name}()` : name));
+      if (bare.length > 1) lines.push(`${who} can ${kind === 'methods' ? 'call' : kind === 'events' ? 'hear its events' : 'use its handlers'} ${bare.join(', ')}`);
+      for (const [name, entry] of at) {
+        if (bare.length > 1 && !entry.description) continue;
         const what = kind === 'methods' ? `can call ${name}()` : kind === 'events' ? `can hear its ${name} events` : `can use its ${name} handler`;
         lines.push(`${who} ${what}${entry.description ? `: ${entry.description}` : ''}`);
       }

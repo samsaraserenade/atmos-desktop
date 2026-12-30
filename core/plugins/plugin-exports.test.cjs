@@ -45,6 +45,11 @@ test('exports: its own card says what it shares, with whom and what for', () => 
     'Plugins with full access can call paint()',
     'Plugins with full access can use its read-tags handler',
   ]);
+  assert.deepEqual(describeExports({ ipc: { b: 'full', a: 'full', c: { with: 'full', description: 'The rest' } }, methods: { y: 'all', x: 'all' } }), [
+    'Any plugin can call x(), y()',
+    'Plugins with full access can use its handlers a, b',
+    'Plugins with full access can use its c handler: The rest',
+  ]);
 });
 
 test('exports: holding something sensitive and sharing with every plugin is flagged', () => {

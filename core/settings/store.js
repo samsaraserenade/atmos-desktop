@@ -3,7 +3,7 @@
  */
 import { view, manager } from './state.js';
 import { extensionLabel, extensionIconHtml, FALLBACK_ICON, formatSize } from './controls.js';
-import { creatorOf, UNTRUSTED, installedCardHtml, isSlotOnly } from './cards.js';
+import { creatorOf, UNTRUSTED, installedCardHtml, isSlotOnly, foldedLine } from './cards.js';
 import { escapeHtml } from '../shared/escape-html.js';
 import { managerButton, managerErrorHtml, needsHtml, optionalOffersHtml } from './manager.js';
 
@@ -115,6 +115,7 @@ function _bannerHtml(item, cls = 'sx-banner') {
   return `<div class="${cls} sx-pattern-${_hashOf(item.id) % 6}"${media}></div>`;
 }
 
+/** A plugin's card on the front: its name and whose it is; what it does is on its page. */
 export function storeCardHtml(item, pendingByKey, { wide = false } = {}) {
   const state = _storeState(item, pendingByKey);
   const head = `
@@ -131,14 +132,13 @@ export function storeCardHtml(item, pendingByKey, { wide = false } = {}) {
         <div class="sx-card-body">
           <div class="sx-kicker">Featured</div>
           ${head}
-          <p class="sx-about">${escapeHtml(item.line)}</p>
         </div>
       </article>`;
   }
   return `
     <article class="sx-card" data-store-open="${escapeHtml(item.key)}">
       ${_bannerHtml(item)}
-      <div class="sx-card-body">${head}<div class="sx-line">${escapeHtml(item.line)}</div></div>
+      <div class="sx-card-body">${head}</div>
     </article>`;
 }
 
@@ -209,12 +209,12 @@ const _ACCESS_SHORT = new Map([
   ['See what’s playing in any app, and control it', ['playing', 'Sees and controls what’s playing']],
   ['Read and change files in folders you choose', ['folder', 'Folders you choose: read and change']],
 ]);
-/** What it can reach, one row each: an icon and a few words, the whole sentence on hover. */
-function _accessHtml(lines) {
+/** What it can reach, one row each: an icon and a few words, the whole sentence on hover. `fold`: long lists behind a click, never while you're deciding. */
+function _accessHtml(lines, fold = false) {
   const rows = lines.map(line => {
     const [kind, short] = _ACCESS_SHORT.get(line) || [/^Connect to /.test(line) ? 'network' : 'other', line];
     const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${_ACCESS_ICONS[kind]}</svg>`;
-    return `<li title="${escapeHtml(line)}"${kind === 'full' ? ' class="sx-access-full"' : ''}>${icon}<span>${escapeHtml(short)}</span></li>`;
+    return `<li title="${escapeHtml(line)}"${kind === 'full' ? ' class="sx-access-full"' : ''}>${icon}<span>${fold ? foldedLine(short) : escapeHtml(short)}</span></li>`;
   });
   return `<ul class="sx-access">${rows.join('')}</ul>`;
 }
@@ -291,7 +291,7 @@ export function storeDetailHtml(item, pendingByKey, controls) {
           ${update}${action}${own}
           <div class="sx-heading">Details</div>
           <dl class="sx-facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join('')}</dl>
-          ${asks.length ? `<div class="sx-heading">${ext ? 'Access' : 'It asks for'}</div>${_accessHtml(asks)}` : ''}
+          ${asks.length ? `<div class="sx-heading">${ext ? 'Access' : 'It asks for'}</div>${_accessHtml(asks, ext?.active === true)}` : ''}
           ${ext && asks.some(line => / in folders you choose$/.test(line)) ? `<div class="sx-heading">Folders it can reach</div><ul class="sx-given" data-store-folders="${escapeHtml(item.key)}"><li class="sx-given-none">…</li></ul>` : ''}
         </aside>
       </div>

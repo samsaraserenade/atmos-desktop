@@ -89,10 +89,18 @@ function _accessWarning(extension) {
   return extension.webOnly ? _WEB_ONLY_WARNING : _FULL_ACCESS_WARNING;
 }
 
-function _permissionList(lines, highlight = []) {
+/** A line with a long list in it (websites, handlers), as markup: its first three, and the rest behind a click. */
+export function foldedLine(line) {
+  const [, head, list] = /^(.*?)([^\s,]+(?:, [^\s,]+){7,}[^,]*)$/.exec(line) ?? [];
+  if (!list) return escapeHtml(line);
+  const names = list.split(', ');
+  return `<details class="sm-fold"><summary>${escapeHtml(head + names.slice(0, 3).join(', '))} <span>and ${names.length - 3} more</span></summary>${escapeHtml(names.slice(3).join(', '))}</details>`;
+}
+
+function _permissionList(lines, highlight = [], write = escapeHtml) {
   const added = new Set(highlight);
   return `<ul class="sm-permission-list">${(lines || []).map(line => (
-    `<li${added.has(line) ? ' class="sm-permission-new"' : ''}>${escapeHtml(line)}${added.has(line) ? ' <span>new</span>' : ''}</li>`
+    `<li${added.has(line) ? ' class="sm-permission-new"' : ''}>${write(line)}${added.has(line) ? ' <span>new</span>' : ''}</li>`
   )).join('')}</ul>`;
 }
 
@@ -156,14 +164,14 @@ function _keyChangedHtml(extension, tag = 'div') {
 function _sharingHtml(extension) {
   const lines = extension.sharing || [];
   if (!lines.length) return '';
-  return `<div class="sm-sharing-heading">From other plugins</div>${_permissionList(lines)}`;
+  return `<div class="sm-sharing-heading">From other plugins</div>${_permissionList(lines, [], foldedLine)}`;
 }
 
 /** What it shares with other plugins (its own "exports"), and with whom. */
 function _sharesHtml(extension) {
   const lines = extension.shares || [];
   if (!lines.length) return '';
-  return `<div class="sm-sharing-heading">Shares with other plugins</div>${_permissionList(lines)}`;
+  return `<div class="sm-sharing-heading">Shares with other plugins</div>${_permissionList(lines, [], foldedLine)}`;
 }
 
 /** Holds something sensitive and shares with every extension: say so where it's seen. */
