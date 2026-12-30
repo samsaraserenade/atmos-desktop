@@ -542,6 +542,10 @@ contextBridge.exposeInMainWorld('atmosCore', {
       onToolProgress: on('files:tool-progress', progress => [progress && typeof progress === 'object' ? progress : {}]),
       // Wine: whether it's installed; a Windows program run with it (its dialog's button).
       runAppImage: (where, asked) => call('files:run-appimage', where, asked === true),
+      // A .atmos file: what it is and asks for (nothing installed), that very file installed (its sha256), its window opened.
+      packageLook: where => call('files:package-look', where),
+      packageInstall: (where, sha256) => call('files:package-install', where, String(sha256)),
+      packageOpen: ref => call('files:package-open', String(ref)),
       wine: () => call('files:wine'),
       runWithWine: where => call('files:run-wine', where),
       // Move to… / Copy to…: a folder chosen in Files' picker ({ title, acceptLabel, from }), or null.

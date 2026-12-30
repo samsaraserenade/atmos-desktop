@@ -606,6 +606,27 @@ test('added from a file: checked as a repository\'s package, installed at the ne
   await refuses(packed(w.build('plugin', 'weather', '2.0.0'), 'weather-2.0.0.atmos'), /installed from github\.com\/someone\/weather: remove it first/);
 });
 
+test('a package file looked at: what it is and asks for, nothing installed or left behind; then installed only if it\'s still that file', async t => {
+  const w = world(t), s = w.start();
+  const file = path.join(w.dir, 'tally-1.0.0.atmos');
+  fs.writeFileSync(file, packFolder(w.build('plugin', 'tally', '1.0.0', { permissions: { folders: 'write' } }), listFiles));
+  let folder;
+  const seen = await s.manager.withPackage(file, pkg => { folder = pkg.dir; assert.ok(fs.existsSync(path.join(folder, 'panel.js'))); return pkg; });
+  assert.deepEqual([seen.kind, seen.id, seen.manifest.permissions.folders, seen.own, seen.keyId], ['plugin', 'tally', 'write', false, null]);
+  assert.equal(fs.existsSync(folder), false); assert.equal(s.manager.status().pending.length, 0);
+
+  // Another file put in its place meanwhile.
+  fs.writeFileSync(file, packFolder(w.build('plugin', 'tally', '1.0.0', { files: { 'other.js': '1' } }), listFiles));
+  const swapped = await s.manager.installFromFiles([file], { sha256: seen.sha256 });
+  assert.match(swapped.results[0].error, /changed since you looked at it/); assert.equal(s.manager.status().pending.length, 0);
+  const again = await s.manager.withPackage(file, pkg => pkg.sha256);
+  assert.equal((await s.manager.installFromFiles([file], { sha256: again })).changes[0].id, 'tally');
+  // What could never be installed says so when it's looked at.
+  fs.writeFileSync(path.join(w.dir, 'fake-1.0.0.atmos'), packFolder(w.build('plugin', 'fake', '1.0.0', { publisher: 'Atmos' }), listFiles));
+  await assert.rejects(s.manager.withPackage(path.join(w.dir, 'fake-1.0.0.atmos'), () => {}), /isn't signed with one of Atmos's keys/);
+  await assert.rejects(s.manager.withPackage(path.join(w.dir, 'keys.json'), () => {}), /Choose a \.atmos file/);
+});
+
 test('V21: a package with a file called __proto__, constructor or prototype is refused, from a repository or a file', async t => {
   const w = world(t);
   // Made by hand (Atmos's own packing refuses the name): a placeholder of the same length, renamed in the zip.

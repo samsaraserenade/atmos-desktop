@@ -445,7 +445,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     const item = items[0];
     const kind = M.isFolder(item) ? 'folder' : M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' ? (M.kindOf(item) === 'video' ? 'video' : 'image')
-      : M.openRoute(item) === 'audio' ? 'audio' : lookable(item) ? 'text' : 'info';
+      : M.openRoute(item) === 'audio' ? 'audio' : isPackage(item) ? 'package' : lookable(item) ? 'text' : 'info';
     const thumb = tab.thumbs.get(M.itemKey(item));
     return {
       key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
@@ -710,13 +710,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       revealKey(tab, then.select);
       if (then.rename) startRename(tab, then.select);
       // A picture or a video opened from elsewhere: in the viewer, filling Files' window (Enter: the screen), over what it showed before.
-      // A song: played in its row (left as it is if it's the one playing).
+      // A song: played in its row (left as it is if it's the one playing). An Atmos package: in the preview, with its button.
       const item = then.view && tab === active ? tab.visible[indexOfKey(tab, then.select)] : null;
       if (item && M.openRoute(item) === 'viewer') {
         viewer?.close();
         if (!await openInViewer(tab, item, { quick: true })) notice('That isn\u2019t an image or a video Atmos can show');
       }
       if (item && M.openRoute(item) === 'audio' && !(song.now?.playing && M.samePath(song.now.path, pathOf(tab, item)))) await playSong(tab, item);
+      if (item && isPackage(item)) setPreview(true);
     }
   }
   /** The index's sizes for the folders in a tab's folder (everything indexed under each), into its entries. */
@@ -1359,6 +1360,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     if (route === 'viewer' && await api.viewerFirst(pathOf(tab, item)).catch(() => true) && await openInViewer(tab, item)) return true;
     if (route === 'audio') { await playSong(tab, item); return; }
+    if (isPackage(item)) { showItem(tab, item); return; }
     await openWithApp(tab, item);
   }
 
@@ -1417,6 +1419,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // ── The text look (text.js): a text file's content in the window, to read and change ──
   const lookable = item => !M.isFolder(item) && (item.kind === 'file' || (item.kind === 'link' && item.target === 'file'))
     && !['viewer', 'audio'].includes(M.openRoute(item));
+  /** A .atmos file, where this Atmos installs them (the preview's button). */
+  const isPackage = item => !pick && M.openRoute(item) === 'package' && !!api.packageLook;
+  /** `item` chosen, and the preview opened for it. */
+  function showItem(tab, item) {
+    const key = M.itemKey(item);
+    if (tab === active && !(tab.selected.size === 1 && tab.selected.has(key))) select(tab, new Set([key]), key);
+    setPreview(true);
+  }
   /**
    * `item` shown as text, in the preview panel (opened for it): resolves whether something was shown or said
    * (`quiet`: not text says nothing, false). `focus`: its text takes the keys (Look inside), else the list keeps them.
@@ -1431,9 +1441,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       notice(error.code === 'ENOTTEXT' ? `\u201c${name}\u201d isn\u2019t text` : error.code === 'ETOOBIG' ? `\u201c${name}\u201d is too big to show here (2 MB at most)` : M.errorText(error.code));
       return true;
     }
-    const key = M.itemKey(item);
-    if (tab === active && !(tab.selected.size === 1 && tab.selected.has(key))) select(tab, new Set([key]), key);
-    setPreview(true);
+    showItem(tab, item);
     await preview.show(subjectOf(tab));
     if (focus) preview.focus();
     return true;

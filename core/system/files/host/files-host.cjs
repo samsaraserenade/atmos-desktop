@@ -518,6 +518,13 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       const found = await appImages.check(real);
       return found ? { ...result, trusted: found.trusted } : { ...result, why: 'program' };
     },
+    /** Where a file is on the disk, as Node takes it (links followed), for a part of Atmos that reads it itself. */
+    async fileAt(value) {
+      await current();
+      const { real } = await P.resolveRead(fsp, live, value);
+      if (!(await fsp.stat(P.fsPath(real))).isFile()) throw fail('EINVAL', 'Not a file');
+      return Buffer.from(real, 'latin1').toString('utf8');
+    },
     /** An AppImage run: `asked`, you just said yes to it; else only one you've said yes to before. { ok }. */
     async runAppImage(value, asked) {
       await current();

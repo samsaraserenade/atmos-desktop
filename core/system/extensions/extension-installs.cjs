@@ -23,7 +23,7 @@ function createExtensionInstalls({
   extensionFiles: _extensionFiles, filesOf: _filesOf, listedFiles: _listedFiles, describeExtension: _describeExtension, describeStandIn: _describeStandIn,
   loadApprovedNow: _loadApprovedNow, stopRemovedNow: _stopRemovedNow, activeEntries: _activeEntries, installBrowserPermissions: _installBrowserPermissions,
   atmosWindows: _atmosWindows, settingsParent: _settingsParent, choose: _choose, freshPanelIcons: _freshPanelIcons, refreshPanelWindows: _refreshPanelWindows,
-  updateAtmos: _updateAtmos,
+  updateAtmos: _updateAtmos, iconOf: _iconOf, opensPanel: _opensPanel, reshapePanel: _reshapePanel,
 }) {
   const { app, BrowserWindow, dialog, safeStorage, session } = electron;
 
@@ -289,7 +289,8 @@ function createExtensionInstalls({
     for (const item of [entry, next]) {
       if (item.access !== 'sandboxed' || fs.existsSync(path.join(item.path, 'main.cjs')) || frames.resolveRuntime(item) !== 'frame') return 'it has main-process code';
     }
-    const shape = item => JSON.stringify(frames.describeContributions(item, _filesOf(item)));
+    // Its title bar may change: its window opens again (_reshapePanel).
+    const shape = item => JSON.stringify(frames.describeContributions(item, _filesOf(item)).map(({ titleBar: _bar, ...rest }) => rest));
     try { if (shape(entry) !== shape(next)) return 'its surfaces changed'; } catch (error) { return error.message; }
     _extensionFiles.forget(next);
     return null;
@@ -321,7 +322,12 @@ function createExtensionInstalls({
         'Its windows reload with the new version.',
       ].join('\n\n'),
     });
-    if (response !== 0) return false;
+    return response === 0 && _updateNow(entry);
+  }
+
+  /** The update staged for `entry` in its place now, approved, its frames reloaded (nothing asks here). Whether it was. */
+  async function _updateNow(entry) {
+    const kindFolder = `${entry.kind}s`;
     const done = _manager.applyPending({ only: new Set([refOf(entry)]) });
     if (!done.some(change => change.action === 'install')) return false;
     // The same entry, read again from its folder: everything that holds it sees the new version.
@@ -337,6 +343,7 @@ function createExtensionInstalls({
     }
     _installBrowserPermissions(_activeEntries());
     _freshPanelIcons(entry);
+    _reshapePanel(entry);
     const description = _describeExtension(entry, _listedFiles(entry), new Set());
     for (const win of _atmosWindows()) win.webContents.send('extensions:developer-changed', { kind: entry.kind, id: entry.id, restart: !trust.loadable, extension: description });
     console.log(`[extensions] updated ${refOf(entry)} to ${entry.version} now (its frames reloaded)`);
@@ -344,73 +351,67 @@ function createExtensionInstalls({
     return true;
   }
 
-  /**
-   * A .atmos file opened from another app (atmos-control install: Files,
-   * a browser's download, xdg-open, through atmos-extension-install.desktop):
-   * checked as Settings' Add from file checks it, then one question, the
-   * approval screen's: what it asks for. Install approves it and starts it
-   * now; Cancel takes it away again. An update installs at the next start.
-   */
-  let _installAsking = false;
-  async function _installFromApp(where) {
-    let file;
-    try { file = where.startsWith('file://') ? require('url').fileURLToPath(where) : path.resolve(where); } catch { return; }
-    // Any program running as you can ask: one question at a time, never a pile.
-    if (_installAsking || !file.endsWith('.atmos')) return;
-    _installAsking = true;
+  /** An extension's package file as Files' preview shows it: what it is, what it asks for, and what's here already. Nothing is installed. */
+  async function _lookAtPackage(file) {
     try {
-      const focused = BrowserWindow.getFocusedWindow();
-      const parent = focused && !focused.isDestroyed() && _atmosWindows().includes(focused) ? focused : null;
-      const show = options => (parent ? dialog.showMessageBox(parent, { noLink: true, ...options }) : dialog.showMessageBox({ noLink: true, ...options }));
-      const result = await _manager.installFromFiles([file]);
-      const outcome = result.results[0];
-      if (!outcome || outcome.error) {
-        await show({ type: 'info', buttons: ['OK'], title: 'Extensions', message: 'Atmos can\u2019t install that file', detail: oneLine(outcome?.error || 'unknown problem') });
-        return;
-      }
-      const added = _installNewNow(result.changes);
-      const wanted = outcome.changes[0];
-      const entry = added.find(item => item.kind === wanted.kind && item.id === wanted.id);
-      const name = oneLine(String(wanted.displayName || wanted.id).slice(0, 80));
-      _broadcastManager();
-      if (!entry) {
-        const running = _catalog.find(`${wanted.kind}s`, wanted.id);
-        if (running && await _offerUpdateNow(running, wanted, show)) return;
-        await show({ type: 'info', buttons: ['OK'], title: 'Extensions', message: `${name} ${oneLine(wanted.version)} is installed`, detail: 'It replaces the copy running now at Atmos\u2019s next start.' });
-        return;
-      }
-      const assessed = _trust().get(entry);
-      if (assessed && !assessed.loadable && assessed.status !== 'pending') {
-        await show({ type: 'info', buttons: ['OK'], title: 'Extensions', message: `${name} can\u2019t run here`, detail: oneLine(assessed.reason || assessed.status) });
-        return;
-      }
-      const signed = entry.signature?.status === 'verified' ? `Signed by ${oneLine(entry.signature.publisher || entry.manifest?.publisher || 'its author')}.` : 'Not signed: install it only if you know where it came from.';
-      const { response } = await show({
-        type: 'question', buttons: ['Install', 'Cancel'], defaultId: 0, cancelId: 1, title: 'Extensions',
-        message: `Install ${name}?`,
-        detail: [`${name} ${oneLine(wanted.version)} (${wanted.kind} '${wanted.id}')`, ['It asks to:', ...(assessed?.permissionSummary || []).map(line => `\u2022 ${oneLine(line)}`)].join('\n'), signed].join('\n\n'),
+      return await _manager.withPackage(file, pkg => {
+        const kindFolder = `${pkg.kind}s`, next = _catalog.peek(kindFolder, pkg.id, pkg.dir), running = _catalog.find(kindFolder, pkg.id);
+        const assessed = _trust().assess(kindFolder, next), awaiting = ['pending', 'changed'].includes(assessed.status);
+        const icon = _iconOf(next);
+        _extensionFiles.forget(next);
+        return {
+          name: oneLine(String(pkg.manifest.displayName || pkg.id).slice(0, 80)), version: oneLine(pkg.manifest.version), sha256: pkg.sha256, icon,
+          about: oneLine(String(pkg.manifest.description || '').slice(0, 400)), publisher: oneLine(String(pkg.manifest.publisher || '').slice(0, 80)),
+          signed: pkg.own || !!pkg.keyId, keyChanged: pkg.keyChanged, full: next.access === 'full',
+          asks: (assessed.permissionSummary || []).map(oneLine), added: running && awaiting ? (assessed.newPermissions || []).map(oneLine) : [],
+          problem: assessed.loadable || awaiting ? null : oneLine(assessed.reason || assessed.status),
+          here: running ? { version: oneLine(running.version || ''), same: !!assessed.fingerprint && _trust().get(running)?.fingerprint === assessed.fingerprint, opens: _opensPanel(refOf(running)) } : null,
+        };
       });
-      const kindFolder = `${entry.kind}s`;
-      if (response !== 0) {
-        try { _manager.remove(entry.kind, entry.id, { deleteData: true }); } catch (error) { console.warn(`[extensions] ${entry.kind} '${entry.id}' not installed after all; it couldn't be taken away (${error.message})`); }
-        console.log(`[extensions] ${entry.kind} '${entry.id}' opened from a file and cancelled: removed at the next start`);
-        _broadcastManager();
-        return;
-      }
-      let loaded = null;
-      if (assessed?.status === 'pending') _trust().approve(kindFolder, entry, assessed.fingerprint);
-      try { loaded = _loadApprovedNow(kindFolder, entry); } catch (error) { console.warn(`[extensions] ${entry.kind} '${entry.id}' approved; it loads at the next start (${error.message})`); }
-      if (loaded) {
-        for (const win of _atmosWindows()) win.webContents.send('extensions:loaded', loaded);
-        _refreshPanelWindows();
+    } catch (error) { return { problem: oneLine(error.message) }; }
+  }
+
+  /**
+   * The package shown in Files' preview, installed: its button is the approval, for what it said the file asks for
+   * (`sha256`: that very file). Runs at once, a new one or an update, when it's frames alone: { now: true }. One with
+   * full access starts with Atmos: { now: false }. { problem } when it can't.
+   */
+  let _installing = false;
+  async function _installPackage(file, sha256) {
+    if (_installing) return { problem: 'Another one is being installed' };
+    if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) return { problem: 'Look at the file first' };
+    _installing = true;
+    try {
+      const result = await _manager.installFromFiles([file], { sha256 });
+      const outcome = result.results[0];
+      if (!outcome || outcome.error) return { problem: oneLine(outcome?.error || 'It couldn\u2019t be installed') };
+      const wanted = outcome.changes[0], kindFolder = `${wanted.kind}s`, ref = refOf(wanted);
+      const needs = (result.missing || []).flatMap(item => item.needs || []).map(need => oneLine(need.name));
+      const entry = _installNewNow(result.changes).find(item => refOf(item) === ref);
+      let now = false;
+      if (entry) {
+        const assessed = _trust().get(entry);
+        if (assessed && !assessed.loadable && assessed.status !== 'pending') return { problem: oneLine(assessed.reason || assessed.status) };
+        if (assessed?.status === 'pending') _trust().approve(kindFolder, entry, assessed.fingerprint);
+        let loaded = null;
+        try { loaded = _loadApprovedNow(kindFolder, entry); } catch (error) { console.warn(`[extensions] ${ref} approved; it loads at the next start (${error.message})`); }
+        if (loaded) {
+          for (const win of _atmosWindows()) win.webContents.send('extensions:loaded', loaded);
+          _refreshPanelWindows();
+          now = true;
+        }
       } else {
-        await show({ type: 'info', buttons: ['OK'], title: 'Extensions', message: `${name} is installed`, detail: entry.access === 'full' ? 'It has full access, which starts with Atmos: it runs from Atmos\u2019s next start.' : 'It runs from Atmos\u2019s next start.' });
+        const running = _catalog.find(kindFolder, wanted.id), problem = _updateNowProblem(running, _manager.stagedFolder(wanted.kind, wanted.id));
+        if (problem) console.log(`[extensions] ${ref} ${wanted.version} applies at the next start: ${problem}`);
+        else now = await _updateNow(running);
       }
-      _broadcastManager();
+      return { now, needs, opens: now && _opensPanel(ref) };
     } catch (error) {
       console.warn(`[extensions] couldn't install ${file}: ${error.message}`);
+      return { problem: oneLine(error.message) };
     } finally {
-      _installAsking = false;
+      _installing = false;
+      _broadcastManager();
     }
   }
   // … → Develop from a folder: a developer folder for this session, as
@@ -443,7 +444,7 @@ function createExtensionInstalls({
   _managerHandler('upgrade-is-downloaded', () => _upgradeDownloaded);
 
   return {
-    broadcastManager: _broadcastManager, checkForUpdates: _checkForUpdates, downloadForUpgrade: _downloadForUpgrade, installFromApp: _installFromApp,
+    broadcastManager: _broadcastManager, checkForUpdates: _checkForUpdates, downloadForUpgrade: _downloadForUpgrade, lookAtPackage: _lookAtPackage, installPackage: _installPackage,
     /** When a source that names Atmos versions last answered, or null. */
     lastUpdateCheck: () => _lastUpdateCheck,
   };

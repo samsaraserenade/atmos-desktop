@@ -16,6 +16,7 @@
  *     panelWindows()      the windows' host (panel-window-host.cjs), or null
  *     appCatalog(), launchApp(id), setWallpaper(where), controlPath()
  *     runInTerminal(line), terminalIn(folder)   a new Terminal tab: the line run in it, or started there; false: it didn't open
+ *     packages { look(file), install(file, sha256), open(ref) }   a .atmos file in the preview (extension-installs.cjs)
  *   → { files, prefs, open, openFromApp, registerProtocol, start, … }
  */
 const fs = require('./disk-fs.cjs');
@@ -32,7 +33,7 @@ const { CLEAN_PACKAGES } = require('./files-clean.cjs');
 const { openTerminal } = require('./files-terminal.cjs');
 const { pathOfUri } = require('./files-places.cjs');
 
-function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, panelWindows, appCatalog, launchApp, setWallpaper, runInTerminal, terminalIn = () => false, controlPath }) {
+function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, panelWindows, appCatalog, launchApp, setWallpaper, runInTerminal, terminalIn = () => false, packages = null, controlPath }) {
   const { app, BrowserWindow, clipboard, ClipboardItem, nativeImage, protocol, shell, utilityProcess, webContents } = electron;
   let _filesHost = null;
   let _filesPrefsStore = null;
@@ -221,6 +222,10 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   });
   // Set as Wallpaper: checked as Files reads it, then the wallpaper's own (main.js _wallpaperFromFile).
   _filesHandle('files:wallpaper', (_owner, where) => setWallpaper(where));
+  // A .atmos file in the preview: what it is and asks for, installed by the button there, and its window opened.
+  _filesHandle('files:package-look', async (_owner, where) => (packages ? packages.look(await _files().fileAt(where)) : null));
+  _filesHandle('files:package-install', async (_owner, where, sha256) => (packages ? packages.install(await _files().fileAt(where), sha256) : null));
+  _filesHandle('files:package-open', (_owner, ref) => (packages && typeof ref === 'string' ? packages.open(ref) : false));
   _filesHandle('files:open-with', (_owner, where, id) => _files().openWith(where, typeof id === 'string' ? id : null));
   _filesHandle('files:mkdir', (owner, parent, name) => _files().mkdir(owner, parent, name));
   _filesHandle('files:mkfile', (owner, parent, name) => _files().mkfile(owner, parent, name));

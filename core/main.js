@@ -346,9 +346,9 @@ function createWindow() {
       // A folder another app opens with Atmos Files (atmos-viewer.desktop).
       const folder = openFolderOf(command);
       if (folder !== null) { void _filesMain.openFromApp(folder); return; }
-      // A .atmos file opened from another app (atmos-extension-install.desktop).
+      // A .atmos file opened from another app (atmos-extension-install.desktop): Files shows it, and installs it (preview.js).
       const extensionFile = installFileOf(command);
-      if (extensionFile !== null) { void _installs.installFromApp(extensionFile); return; }
+      if (extensionFile !== null) { void _filesMain.openFromApp(extensionFile, { asTyped: true }); return; }
       // An app's window's maximise button, in the title bar Atmos's compositor puts on it: its snap layouts.
       const snap = snapLayoutsOf(command);
       if (snap) { _snapLayoutsOfApp(snap); return; }
@@ -582,6 +582,7 @@ const _installs = createExtensionInstalls({
   page: _page, ROLE, mustActFor: _mustActFor, manager: _manager, extensionAsks: () => _extensionAsks, extensionData: () => _extensionData, devFolders: () => _devFolders,
   refusedForSandbox: _refusedForSandbox, communityRefusal: _communityRefusal, webRefusal: _webRefusal,
   settingsParent: _settingsParent, choose: _choose, freshPanelIcons: entry => _panels.freshIcons(entry),
+  iconOf: entry => _panels.panelIconOf(entry, _panels.panelOf(entry)), opensPanel: ref => (_panels.windowOfRef(ref) ? ref : null), reshapePanel: entry => _panels.reshape(entry),
   // The installer the package carries, not the website's: an update trusts Atmos's key alone.
   updateAtmos: () => _runInTerminal('bash /usr/lib/atmos/install.sh'),
 });
@@ -832,6 +833,7 @@ const _filesMain = createFilesMain({
   appEnv: () => filesAppEnv(terminalEnv(process.env, { version: app.getVersion() })),
   panelWindows: () => _panelWindows, appCatalog: () => _appCatalog(), launchApp: id => _launchApp(id),
   setWallpaper: where => _wallpaper.fromFile(where), runInTerminal: line => _runInTerminal(line), terminalIn: folder => _newTerminalTab({ folder }),
+  packages: { look: file => _installs.lookAtPackage(file), install: (file, sha256) => _installs.installPackage(file, sha256), open: ref => { const id = _panels.windowOfRef(ref); return id ? _panelWindows.open(id) : false; } },
 });
 const { files: _files, open: _openFiles, PICK_WINDOW: _PICK_WINDOW } = _filesMain;
 

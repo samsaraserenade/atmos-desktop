@@ -822,16 +822,18 @@ function createExtensionManager({
    * and what one needs another brings. Returns { results: [{ file, changes }
    * or { file, error }] in the order given, changes (every file's and the
    * dependencies the sources brought), missing (what still isn't there, for
-   * this batch's extensions), status }.
+   * this batch's extensions), status }. `sha256`: the file you looked at, so another in its place is refused.
    */
-  async function installFromFiles(filePaths) {
+  async function installFromFiles(filePaths, { sha256 = null } = {}) {
     const list = Array.isArray(filePaths) ? filePaths : [filePaths];
     const results = new Array(list.length).fill(null);
     const opened = [];
     try {
       for (const [index, filePath] of list.entries()) {
         try {
-          opened.push({ index, ...(await openFile(filePath)) });
+          const one = await openFile(filePath);
+          opened.push({ index, ...one });
+          if (sha256 && one.unpacked.sha256 !== sha256) throw new Error(`${one.file} changed since you looked at it`);
         } catch (error) {
           results[index] = { file: path.basename(String(filePath || '')), error: error.message };
         }
@@ -840,6 +842,7 @@ function createExtensionManager({
       // index that another one names that way is that service.
       const wanted = servicesNamed(opened.map(item => item.manifest));
       for (const item of opened) {
+        if (results[item.index]) continue;
         try {
           results[item.index] = { file: item.file, changes: stageOpened(item, wanted) };
         } catch (error) {
@@ -922,7 +925,8 @@ function createExtensionManager({
     return { kind: 'plugin', signedId: null };
   }
 
-  function stageOpened({ filePath, file, temp, unpacked, manifest }, wanted = new Set()) {
+  /** Which extension an opened package is, and whether it may be installed from a file: { item, own }. Throws why not. */
+  function identify({ filePath, file, temp, unpacked, manifest }, wanted = new Set()) {
     const hash = unpacked.sha256;
     const listed = (readJson(path.join(path.dirname(filePath), 'index.json'), null)?.packages || [])
       .find(item => item?.file === file && item.sha256 === hash && item.version === manifest.version) || null;
@@ -949,7 +953,26 @@ function createExtensionManager({
     if (other) throw new Error(`Another installed extension (a ${other.kind}) has the id ${id}: remove it first`);
     const bound = repoBindings()[ref(kind, id)];
     if (!own && bound && bound.source !== 'file') throw new Error(`${manifest.displayName || id} is installed from ${bound.repo ? `github.com/${bound.repo}` : 'a source'}: remove it first to add it from a file`);
-    const item = { kind, id, version: manifest.version, file, displayName: typeof manifest.displayName === 'string' ? manifest.displayName : null, source: 'file', repo: null, community: true };
+    return { own, item: { kind, id, version: manifest.version, file, displayName: typeof manifest.displayName === 'string' ? manifest.displayName : null, source: 'file', repo: null, community: true } };
+  }
+
+  /**
+   * A package file looked into and left alone (Files' preview): checked as installing it would, then `look({ kind, id,
+   * manifest, dir, sha256, own, keyId, keyChanged })` while it's unpacked in a folder of its own, gone after.
+   */
+  async function withPackage(filePath, look) {
+    const opened = await openFile(filePath);
+    try {
+      const { item, own } = identify(opened);
+      const checked = checkPackage(item, opened.temp, opened.manifest, unpackedHasher(opened.temp, opened.unpacked.files));
+      return await look({ kind: item.kind, id: item.id, manifest: opened.manifest, dir: opened.temp, sha256: opened.unpacked.sha256, own, keyId: checked.keyId, keyChanged: checked.keyChanged });
+    } finally { fs.rmSync(opened.temp, { recursive: true, force: true }); }
+  }
+
+  function stageOpened(opened, wanted = new Set()) {
+    const { file, temp, unpacked } = opened;
+    const { item, own } = identify(opened, wanted);
+    const { kind, id } = item;
     const { dir, community } = finishStaging(item, temp, unpacked.files);
     const changes = pendingChanges().filter(change => !(change.kind === kind && change.id === id));
     changes.push({
@@ -1572,7 +1595,7 @@ function createExtensionManager({
 
   return {
     media,
-    sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, installFromFiles, remove, cancel, repoOrigin, installBuiltInRecommendations,
+    sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, installFromFiles, withPackage, remove, cancel, repoOrigin, installBuiltInRecommendations,
     applyPending, stagedFolder, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
     setupDone, setupPending, finishSetup, seedPackages, installFromSeed,
     previousRoot: kind => path.join(dirs.previous, kind),

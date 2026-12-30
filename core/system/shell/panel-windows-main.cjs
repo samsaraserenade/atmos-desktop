@@ -180,6 +180,22 @@ function createPanelWindowsMain({
     for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('panel-window:changed', ids);
   }
 
+  /** A sandboxed extension updated while Atmos runs, its title bar its own now (or Atmos's again): its window, if open, opens again with it. */
+  function _reshapePanel(entry) {
+    const found = _panelSpecs && [..._panelSpecs].find(([, spec]) => spec.community && !spec.settingsOnly && spec.ref === refOf(entry));
+    const panel = found && _panelOf(entry);
+    if (!panel || found[1].titleBar === panel.titleBar) return;
+    const [id, spec] = found;
+    spec.titleBar = panel.titleBar;
+    if (!_panelWindows?.isOpen(id)) return;
+    _panelWindows.quit(id);
+    const until = Date.now() + 5000;
+    const again = () => { if (!_panelWindows.isOpen(id)) _panelWindows.open(id); else if (Date.now() < until) setTimeout(again, 50); };
+    again();
+  }
+  /** The window of an extension's panel (its ref), or null: opened, or only whether there's one. */
+  const _windowOfRef = ref => { const found = _panelWindows && [..._panelWindowSpecs()].find(([, spec]) => spec.ref === ref && !spec.settingsOnly); return found && _panelWindowRuns(found[1]) ? found[0] : null; };
+
   // The desktop window knows a panel's window by its panel's id (a sandboxed one's window id isn't it).
   const _panelWindowPanels = () => [..._panelWindowSpecs()].filter(([, spec]) => !spec.settingsOnly).map(([id, spec]) => spec.panel || id);
   function _panelWindowFor(panelId) {
@@ -318,7 +334,7 @@ function createPanelWindowsMain({
 
   return {
     start, specs: _panelWindowSpecs, panelFor: _panelWindowFor, runs: _panelWindowRuns,
-    surfaceOf: _surfaceOf, panelOf: _panelOf, panelIconOf: _panelIconOf, iconData: _iconData, freshIcons: _freshPanelIcons, refresh: _refreshPanelWindows,
+    surfaceOf: _surfaceOf, panelOf: _panelOf, panelIconOf: _panelIconOf, iconData: _iconData, freshIcons: _freshPanelIcons, refresh: _refreshPanelWindows, reshape: _reshapePanel, windowOfRef: _windowOfRef,
   };
 }
 

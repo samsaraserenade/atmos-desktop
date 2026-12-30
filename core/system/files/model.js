@@ -201,13 +201,14 @@ export function canBeWallpaper(entry) {
 }
 /** Whether an entry is a folder to go into (a folder, or a link to one). */
 export const isFolder = entry => entry.kind === 'folder' || (entry.kind === 'link' && entry.target === 'folder');
-/** Where Open sends an entry: 'folder' | 'viewer' | 'audio' | 'system' (a broken link, a special file: 'none'). */
+/** Where Open sends an entry: 'folder' | 'viewer' | 'audio' | 'package' (Atmos's own, in the preview) | 'system' (a broken link, a special file: 'none'). */
 export function openRoute(entry) {
   if (isFolder(entry)) return 'folder';
   if ((entry.kind === 'link' && entry.target !== 'file') || entry.kind === 'other') return 'none';
   const ext = extensionOf(entry.name);
   if (VIEWER_EXTENSIONS.has(ext)) return 'viewer';
   if (AUDIO_EXTENSIONS.has(ext)) return 'audio';
+  if (ext === 'atmos') return 'package';
   return 'system';
 }
 
@@ -221,7 +222,7 @@ export function kindOf(entry) {
   return entry.exec ? 'program' : 'file';
 }
 // Names of their own for the kinds of program a file can be (what the dialog that won't run them says).
-const TYPE_NAMES = { desktop: 'Launcher', appimage: 'AppImage program', exe: 'Windows program', msi: 'Windows installer', bat: 'Windows script', cmd: 'Windows script', jar: 'Java program', flatpakref: 'Flatpak link', run: 'Installer', bin: 'Program', sh: 'Shell script', bash: 'Shell script', zsh: 'Shell script', fish: 'Shell script', py: 'Python script', pl: 'Perl script', rb: 'Ruby script' };
+const TYPE_NAMES = { atmos: 'Atmos package', desktop: 'Launcher', appimage: 'AppImage program', exe: 'Windows program', msi: 'Windows installer', bat: 'Windows script', cmd: 'Windows script', jar: 'Java program', flatpakref: 'Flatpak link', run: 'Installer', bin: 'Program', sh: 'Shell script', bash: 'Shell script', zsh: 'Shell script', fish: 'Shell script', py: 'Python script', pl: 'Perl script', rb: 'Ruby script' };
 const TYPE_WORDS = { image: 'image', video: 'video', audio: 'audio', pdf: 'PDF document', ebook: 'e-book', archive: 'archive', document: 'document', spreadsheet: 'spreadsheet', presentation: 'presentation', code: 'source code', text: 'text', font: 'font', program: 'program' };
 /** The Type column: "Folder", "PNG image", "Link (broken)", "File". */
 export function typeLabel(entry) {

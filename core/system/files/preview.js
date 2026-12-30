@@ -12,6 +12,7 @@
  *             (waveform.js), its scrubber while it's shown here
  *   folder    what's in it, and its size
  *   drive     how full it is and what could be cleared (cleanup.js)
+ *   package   an Atmos package (.atmos): what it is, what it asks for, and Install (package.js)
  *   anything  its details (what Properties says)
  *   several   how many, and their size together
  *
@@ -26,6 +27,7 @@ import { openText } from './text.js';
 import { createWaveform } from './waveform.js';
 import { createCleanup } from './cleanup.js';
 import { createConvert } from './convert.js';
+import { openPackage } from './package.js';
 
 const KEEP_MS = 20000; // a video's token renewed this often while it's shown
 
@@ -241,6 +243,9 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
         ]));
         return;
       }
+      case 'package':
+        body.append(openPackage({ api, path: subject.path }));
+        return;
       default:
         body.append(facts(subject.rows || []));
     }

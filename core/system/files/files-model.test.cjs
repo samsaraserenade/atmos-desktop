@@ -374,6 +374,7 @@ test('where Open sends an entry: a folder in, media to the viewer, audio to the 
   assert.equal(M.openRoute(entry('film.mkv')), 'viewer');
   assert.equal(M.openRoute(entry('song.flac')), 'audio');
   assert.equal(M.openRoute(entry('scan.tiff')), 'system');
+  assert.equal(M.openRoute(entry('notes-0.2.0.atmos')), 'package');
   assert.equal(M.openRoute(entry('notes.txt')), 'system');
   assert.equal(M.openRoute(entry('launcher.desktop')), 'system', 'its own checks: never run');
   assert.equal(M.openRoute(entry('gone.jpg', { kind: 'link', target: 'broken' })), 'none');
