@@ -107,7 +107,7 @@ test('installed plugins need approval, and changes need it again', () => {
   ({ catalog, trust } = setup());
   gamma = trust.get(catalog.find('plugins', 'gamma'));
   assert.equal(gamma.status, 'changed');
-  assert.deepEqual(gamma.newPermissions, ['Use your location', 'Connect to any website or server']);
+  assert.deepEqual(gamma.newPermissions, ['Use your location', 'Connect to any website or server, including this computer and your home network']);
 
   trust.revoke(catalog.find('plugins', 'gamma'));
   ({ catalog, trust } = setup());

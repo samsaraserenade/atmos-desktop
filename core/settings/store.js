@@ -203,7 +203,7 @@ const _ACCESS_SHORT = new Map([
   ['Use the clipboard from the main process', ['clipboard', 'Clipboard']],
   ['Read the clipboard', ['clipboard', 'Reads the clipboard']],
   ['Make network requests from the main process', ['network', 'Network requests']],
-  ['Connect to any website or server', ['network', 'Any website']],
+  ['Connect to any website or server, including this computer and your home network', ['network', 'Any website']],
   ['Encrypt data with your system’s secure storage', ['lock', 'Secure storage']],
   ['Read files in folders you choose', ['folder', 'Folders you choose: read']],
   ['See what’s playing in any app, and control it', ['playing', 'Sees and controls what’s playing']],

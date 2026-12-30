@@ -188,7 +188,7 @@ function describePermissions(permissions, { hasMain = false, everyHost = false }
   if (p.folders === 'write') lines.push('Read and change files in folders you choose');
   else if (p.folders === 'read') lines.push('Read files in folders you choose');
   if (p.nowPlaying) lines.push('See what\u2019s playing in any app, and control it');
-  if (p.network.includes('*')) lines.push('Connect to any website or server');
+  if (p.network.includes('*')) lines.push('Connect to any website or server, including this computer and your home network');
   else if (p.network.length) {
     const shown = (everyHost ? p.network : p.network.slice(0, 4)).join(', ');
     lines.push(`Connect to ${shown}${!everyHost && p.network.length > 4 ? ` and ${p.network.length - 4} more` : ''}`);

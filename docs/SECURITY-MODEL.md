@@ -20,10 +20,16 @@ how it limits what they can do.
   `~/.ssh` even if you gave it your home folder), never where a link leads
   outside. The root, system folders and Atmos's own folder can't be given.
   Writes replace a file whole or not at all. Removing the plugin
-  forgets its folders.
+  forgets its folders. One thing is outside this: a plugin, like any web
+  page, can show Chromium's own chooser, and a folder you pick there to
+  upload is handed over once with everything in it, hidden files too.
 - **Declared permissions.** Each plugin lists what it needs (network
   hosts, browser permissions, other plugins it talks to) and Atmos
-  enforces that list. Settings shows it in plain language.
+  enforces that list. Settings shows it in plain language. A plugin allowed
+  any website can also reach this computer and your home network.
+- **Links.** For 5 seconds after you click or type in a plugin it can open a
+  link in your browser without asking, like any web page, and an address can
+  carry what the plugin knows. At any other time Atmos asks first.
 - **WebRTC.** Calls between browsers can reach any computer, so a plugin
   that doesn't declare `"webrtc"` can't connect with them at all.
 - **Shared features.** A plugin reaches another's features only where
