@@ -1136,6 +1136,31 @@ function atmosScreens.refit(monitor)
         end
     end
 end
+-- A window the canvas took onto another screen (its middle there, nothing held): that screen's from then on.
+atmosScreens.stood = {}
+function atmosScreens.follow()
+    if atmosScreens.count < 2 then return end
+    local screens, stood = atmosScreens.list(), {}
+    for _, window in ipairs(atmosSnap.pressed and {} or windowsNow()) do
+        local rect = snappable(window) and not window.pinned and window.workspace and window.workspace.id > 0 and window.monitor and rectOf(window)
+        if rect then
+            local x, y = rect.x + rect.width / 2, rect.y + rect.height / 2
+            for _, screen in ipairs(screens) do
+                local shows = screen.active_workspace
+                if screen.name ~= window.monitor.name and holds(screen, x, y) and shows and shows.id ~= GAMES_WORKSPACE and not shows.has_fullscreen then
+                    stood[window.address] = string.format("%.0f,%.0f", x, y)
+                    -- Still on the way (a glide): once it stands.
+                    if atmosScreens.stood[window.address] == stood[window.address] then
+                        local place = window.at
+                        hl.dispatch(hl.dsp.window.move({ monitor = screen.name, follow = false, window = window }))
+                        hl.dispatch(hl.dsp.window.move({ x = place.x, y = place.y, window = window }))
+                    end
+                end
+            end
+        end
+    end
+    atmosScreens.stood = stood
+end
 -- The snapped or maximised state a window is in ("top" maximised), or nil.
 function atmosSnap.state(window)
     if window == nil then return nil end
@@ -1247,6 +1272,7 @@ function atmosSnap.press()
     if atmosCanvas and atmosCanvas.afterPress then atmosCanvas.afterPress() end
     atmosGrid.press()
     atmosSnap.pressed = true
+    atmosCanvas.pressed()
 end
 function atmosSnap.release() atmosSnap.pressed = false end
 -- A window's drag, as the compositor says it: begun with the pointer at (x, y) and the window (without Atmos's bar)
@@ -1611,7 +1637,7 @@ end
 -- from it, as one dropped there does, the lines with it (27 Dec: a right edge's line is the screen's edge itself). Alt
 -- held: left there, on whole pixels, the lines with it.
 function atmosGrid.pan()
-    local windows, moved = atmosCanvas.windows(), nil
+    local windows, moved = atmosCanvas.windows(true), nil
     for _, window in ipairs(windows) do
         local before, now = atmosGrid.rest[window.address], rectOf(window)
         if before and now and not moved then moved = { x = now.x - before.x, y = now.y - before.y } end
@@ -1748,6 +1774,7 @@ function atmosShell.tick()
         atmosShell.check()
         atmosMax.tick()
         atmosGrid.tick()
+        atmosScreens.follow()
     end)
     tickWindows = nil
     if not ok then error(failed, 0) end
@@ -2126,15 +2153,20 @@ end
 --     it (never on a click, or as one closes and the keyboard goes to the next).
 -- The desktop, the shell's windows, pinned ones, full-screen or maximised ones, minimised ones and games stay put.
 atmosCanvas = {}
--- The apps' windows on the workspace in view that move with it.
-function atmosCanvas.windows()
+-- The apps' windows on the workspace in view that move with it; `every`: on all the screens, which are each a view of the
+-- one canvas (moved, it moves on all of them).
+function atmosCanvas.windows(every)
     local found, workspace = pcall(function() return hl.get_active_workspace() end)
     local id = found and object(workspace) and workspace.id
     local list = {}
     if id == nil then return list end
+    local shown = { [id] = true }
+    for _, monitor in ipairs(every and id ~= GAMES_WORKSPACE and atmosScreens.count > 1 and atmosScreens.list() or {}) do
+        if monitor.active_workspace then shown[monitor.active_workspace.id] = true end
+    end
     for _, window in ipairs(hl.get_windows()) do
         if snappable(window) and (window.fullscreen or 0) == 0 and not window.pinned and window.mapped ~= false
-            and window.workspace and window.workspace.id == id then
+            and window.workspace and shown[window.workspace.id] then
             list[#list + 1] = window
         end
     end
@@ -2145,13 +2177,27 @@ function atmosCanvas.grab()
     local bars = atmosBars.plugin()
     if bars == nil or type(bars.follow) ~= "function" then return false end
     local addresses = {}
-    for _, window in ipairs(atmosCanvas.windows()) do
+    for _, window in ipairs(atmosCanvas.windows(true)) do
         if #addresses < 64 then addresses[#addresses + 1] = window.address end
     end
     if #addresses == 0 then return false end
     local found, following = pcall(bars.follow, table.unpack(addresses))
     atmosCanvas.grabbed = found and following == true
     return atmosCanvas.grabbed
+end
+-- Another screen's bare desktop pressed: its wallpaper hears no pointer (hypr.cjs underAll), so it's found here.
+function atmosCanvas.pressed()
+    if atmosScreens.count < 2 then return false end
+    local found, pointer = pcall(function() return hl.get_cursor_pos() end)
+    local screen = found and type(pointer) == "table" and pointer.x and atmosScreens.at(pointer.x, pointer.y)
+    local shows = screen and screen.active_workspace
+    if not shows or shows.has_fullscreen then return false end
+    local EDGE = 12 -- a window's own edge, to resize it by
+    for _, window in ipairs(hl.get_windows()) do
+        local rect = roleOf(window) ~= "wallpaper" and window.mapped ~= false and window.workspace and (window.pinned or window.workspace.id > 0) and outerRect(window)
+        if rect and pointer.x >= rect.x - EDGE and pointer.x <= rect.x + rect.width + EDGE and pointer.y >= rect.y - EDGE and pointer.y <= rect.y + rect.height + EDGE then return false end
+    end
+    return atmosCanvas.grab()
 end
 -- Zoomed: Super and the wheel anywhere, or the wheel
 -- on the bare desktop (Atmos asks: hypr.cjs canvasZoom), zooms out around the pointer, the apps' windows drawn smaller
@@ -2286,7 +2332,7 @@ local function intoView(at, size, from, span)
 end
 function atmosCanvas.reveal(window, reason)
     if not REVEAL_REASONS[reason] or window == nil or atmosMax.area == nil then return end
-    local windows, here = atmosCanvas.windows(), false
+    local windows, here = atmosCanvas.windows(true), false
     for _, other in ipairs(windows) do
         if other.address == window.address then here = true end
     end

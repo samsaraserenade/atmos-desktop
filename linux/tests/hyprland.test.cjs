@@ -2286,6 +2286,37 @@ assert(told[1] == 'leave')`;
     ['asked 1 0', 'bounce 1 0', 'open 1 1', 'closed 2 1', 'stuck 2 2', 'much-later 4 2']);
 });
 
+test('one canvas over several screens: the bare desktop pressed on another moves the windows on all of them; one that ends up on another is that one\'s', options, () => {
+  const steps = `
+local function screen(name, x, workspace) return { name = name, x = x, y = 0, width = 1920, height = 1080, scale = 1, active_workspace = { id = workspace }, set_workspace = function() end } end
+local a, b = screen('DP-1', 0, 1), screen('DP-2', 1920, 2)
+hl.get_monitors = function() return { a, b } end
+hl.get_active_workspace = function() return { id = 1 } end
+hl.workspace_rule, hl.monitor = function() end, function() end
+local function window(address, x, on) return { address = address, class = 'foot', title = address, floating = true, fullscreen = 0, mapped = true, at = { x = x, y = 100 }, size = { x = 600, y = 400 }, workspace = { id = on.active_workspace.id }, monitor = on } end
+local one, two = window('0xa1', 100, a), window('0xa2', 2000, b)
+hl.get_windows = function() return { one, two } end
+local pointer, followed, moves = { x = 3500, y = 900 }, nil, {}
+hl.get_cursor_pos = function() return pointer end
+hl.atmos.follow = function(...) followed = table.concat({ ... }, ' ') return true end
+hl.dispatch = function(d) local g = d.arg or {} if d.dispatcher == 'window.move' and g.monitor then moves[#moves + 1] = g.window.address .. ' ' .. g.monitor end end
+atmosScreens.settle()
+local function press(what, x, y) pointer, followed = { x = x, y = y }, nil; atmosSnap.press(); print('CANVAS ' .. what .. ': ' .. tostring(followed)); atmosSnap.release() end
+press('bare', 3500, 900)
+press('on a window', 2100, 200)
+press('its edge', 1995, 200)
+b.active_workspace.has_fullscreen = true; press('fullscreen', 3500, 900); b.active_workspace.has_fullscreen = nil
+two.at.x = 1500; atmosScreens.follow(); print('CANVAS on the way: ' .. #moves)
+atmosScreens.follow(); print('CANVAS stands: ' .. table.concat(moves, ','))`;
+  const file = path.join(path.dirname(harness), 'canvas-screens.lua');
+  fs.writeFileSync(file, `${HARNESS.slice(0, HARNESS.indexOf('local summary = {}'))}\n${steps}`);
+  const result = spawnSync('lua', [file, CONFIG, ''], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split('\n').filter(line => line.startsWith('CANVAS ')).map(line => line.slice(7)), [
+    'bare: 0xa1 0xa2', 'on a window: nil', 'its edge: nil', 'fullscreen: nil', 'on the way: 0', 'stands: 0xa2 DP-1',
+  ]);
+});
+
 test('several screens: the main one at 0,0 with the taskbar\'s space and the scale; your own places counted from it; chosen, gone and back', options, () => {
   const steps = `
 local screens, rules = {}, {}
