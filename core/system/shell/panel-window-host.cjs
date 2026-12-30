@@ -144,7 +144,7 @@ function createCloseChoices(file) {
 function createPanelWindowHost({
   BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), geometry, model, hyprEval, area, specs,
   bringForward, minimise, onClosed = () => {}, beforeInput = () => {}, log = () => {}, warn = message => console.warn(message),
-  closesFile = null, onApps = () => {}, onWindow = () => {}, closePages = null, resumeQuit = () => {},
+  closesFile = null, onApps = () => {}, onWindow = () => {}, closePages = null, holdClose = () => false, resumeQuit = () => {},
   adoptable = () => [], actedJustNow = () => false, selfPid = process.pid,
 }) {
   const open = new Map(); // panel id -> { win, contents, placed, hidden, quitting }
@@ -220,6 +220,8 @@ function createPanelWindowHost({
         hide(id);
         return;
       }
+      // Something in it would be lost (an install in the Terminal): said, and it stays; closed again, it goes.
+      if (!stopping && holdClose(contents)) { event.preventDefault(); return; }
       closing = true;
       // Its web pages close first, as Chrome closes a tab (their last events:
       // sites save what they keep then); then the window.

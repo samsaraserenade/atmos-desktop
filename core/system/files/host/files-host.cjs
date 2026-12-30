@@ -1440,6 +1440,8 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       await current();
       return policy.guarded();
     },
+    /** Whether a copy or a move, or a tool, is going in any window. */
+    busy: () => ({ copying: transfers.busy(), tool: toolRuns.size > 0 }),
     closeOwner(owner) {
       for (const handle of watches.get(owner.key)?.values() || []) handle.close();
       watches.delete(owner.key);

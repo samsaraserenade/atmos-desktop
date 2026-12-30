@@ -26,7 +26,7 @@ function createPanelWindowsMain({
   isActive: _isActive, filesOf: _filesOf, framedEntries: _framedEntries, isWebExtension: _isWebExtension, openFiles: _openFiles, filesMain: _filesMain,
   shell: _shell, windows: _windows, sendWindows: _sendWindows, toShell: _toShell, shellCache: _shellCache, slotsChanged: _slotsChanged,
   hyprEvalOk: _hyprEvalOk, workArea: _workArea, fontDefaults: _fontDefaults, actedJustNow: _actedJustNow, terminalFocused: _terminalFocused,
-  web: _web, relay: _relay, opened: _opened,
+  web: _web, relay: _relay, opened: _opened, holdClose: _holdClose,
 }) {
   const { app, BrowserWindow } = electron;
   let _panelWindows = null;
@@ -282,6 +282,7 @@ function createPanelWindowsMain({
       // Atmos Browser's: its input is Atmos's (its engine's), its pages closed before it goes.
       onWindow: (win, spec) => { if (spec.web) _web().addWindow(win); },
       closePages: contents => _web().closePages(contents),
+      holdClose: contents => _holdClose(contents),
       resumeQuit: () => app.quit(),
       onClosed: (contents, id) => {
         _relay().windowGone(contents);

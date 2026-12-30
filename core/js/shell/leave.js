@@ -186,7 +186,6 @@ async function choose(choice) {
   root.dataset.chosen = '';
   choice.classList.add('is-chosen');
   const action = choice.dataset.action;
-  if (action === 'shutdown') clear();
   const answer = await Promise.resolve(core?.leave?.choose(action)).catch(error => ({ ok: false, error: error.message }));
   if (answer?.ok) return;
   busy = false;

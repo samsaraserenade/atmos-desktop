@@ -37,6 +37,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   let _filesHost = null;
   let _filesPrefsStore = null;
   const _filesOwners = new Map(); // webContents id -> owner
+  const _filesUnsaved = new Map(); // owner key -> the name of its text with changes not saved
   const _filesPending = [];       // folders asked for (rev/files <path>) that Files' window hasn't taken yet
   const _filesListings = new Map(); // `${owner}:${request}` -> AbortController
   const _FILES_CODE = /^[A-Z][A-Z0-9_]{1,23}$/;
@@ -75,6 +76,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     owner = { key: contents.id, send: (...args) => { if (!contents.isDestroyed()) contents.send(...args); } };
     _filesOwners.set(contents.id, owner);
     const end = () => {
+      _filesUnsaved.delete(owner.key);
       _filesHost?.closeOwner(owner);
       for (const [key, controller] of _filesListings) if (key.startsWith(`${owner.key}:`)) { controller.abort(); _filesListings.delete(key); }
     };
@@ -271,6 +273,18 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:drop-trash', (owner, id) => _files().dropTrash(owner, String(id)));
   _filesHandle('files:device', (_owner, where) => _files().deviceOf(where));
   _filesHandle('files:paste', (owner, plan, answers) => _files().paste(owner, String(plan), answers && typeof answers === 'object' ? answers : {}, progress => owner.send('files:progress', String(plan), progress)));
+  _filesHandle('files:unsaved', (owner, name) => {
+    if (typeof name === 'string' && name) _filesUnsaved.set(owner.key, name.slice(0, 60)); else _filesUnsaved.delete(owner.key);
+    return true;
+  });
+  /** What Files would lose if Atmos went now, in words (leaving.cjs). */
+  function _losses() {
+    const { copying = false, tool = false } = _filesHost?.busy() || {};
+    return [
+      ...(copying ? ['Files is still copying'] : []), ...(tool ? ['Files is still working on something'] : []),
+      ...[..._filesUnsaved.values()].map(name => `\u201c${name}\u201d isn\u2019t saved`),
+    ];
+  }
   _filesHandle('files:cancel', owner => { _files().cancel(owner); return true; });
   // The tools (files-tools.cjs): one at a time per window, its progress as 'files:tool-progress'.
   const _toolProgress = owner => progress => owner.send('files:tool-progress', progress && typeof progress === 'object' ? progress : {});
@@ -617,7 +631,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
 
   return {
     start, startDelayMs: _FILE_INDEX_DELAY_MS, registerProtocol: _registerProtocol,
-    files: _files, prefs: _filesPrefs,
+    files: _files, prefs: _filesPrefs, losses: _losses,
     open: _openFiles, openFromApp: _openFolderFromApp,
     // The file chooser's window, and its socket (once there are windows).
     PICK_WINDOW: _PICK_WINDOW, startPicker: _startPicker, stopPicker: _stopPicker,

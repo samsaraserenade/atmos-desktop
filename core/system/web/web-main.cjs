@@ -26,7 +26,7 @@ const { isAppUrl: _isAppUrl, mayOpenExternally, guardContents } = require('../..
 function createWebMain({
   electron, engineElectron, page: _page, roles: _roles, ROLE, coreDir, frames,
   entryOf: _entryOf, isActive: _isActive, trust: _trust, framedEntries: _framedEntries,
-  startedFrom: _startedFrom, installed: _installed, relaunchAtmos: _relaunchAtmos,
+  startedFrom: _startedFrom, installed: _installed, relaunchAtmos: _relaunchAtmos, hold = () => false,
   appCatalog: _appCatalog, panelWindows: _panelWindows, panelWindowSpecs: _panelWindowSpecs,
   webRefusal: _webRefusal, wallpaper: _wallpaper, surfaceChild: _surfaceChild, adoptSurface: _adoptSurface,
 }) {
@@ -83,6 +83,7 @@ function createWebMain({
     // A newer Atmos installed since this one started: it starts again (in the
     // session, exit 75 and atmos-run does), rather than reloading the old one's page.
     if (fileReplaced(_startedFrom, _installed())) {
+      if (hold()) return;
       console.log('[main] a newer Atmos is installed: starting it');
       _relaunchAtmos();
       app.quit();

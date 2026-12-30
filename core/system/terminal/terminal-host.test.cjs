@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MAX_SESSIONS, MAX_WRITE, terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./terminal-host.cjs');
+const { MAX_SESSIONS, MAX_WRITE, terminalEnv, loginShell, localPathOf, installsUnder, createTerminalHost } = require('./terminal-host.cjs');
 
 test('a shell\'s environment: what\'s Atmos\'s alone taken out, the terminal\'s put in', () => {
   const env = terminalEnv({
@@ -28,6 +28,19 @@ test('the login shell', () => {
   assert.equal(loginShell({ SHELL: '/usr/bin/fish' }, exists), '/bin/bash', 'not there');
   assert.equal(loginShell({ SHELL: 'zsh' }, exists), '/bin/bash', 'not a path');
   assert.equal(loginShell({}, exists), '/bin/bash');
+});
+
+test('pacman running somewhere under a shell is seen (sudo, a helper between); a /proc entry gone is nothing', () => {
+  const files = {
+    '/proc/1/comm': 'bash\n', '/proc/1/task/1/children': '2 9 ',
+    '/proc/2/comm': 'paru\n', '/proc/2/task/2/children': '', '/proc/2/task/3/children': '4 ',
+    '/proc/4/comm': 'pacman\n',
+  };
+  const tasks = { 1: ['1'], 2: ['2', '3'], 4: ['4'] };
+  const system = { read: file => { if (!(file in files)) throw new Error('gone'); return files[file]; }, tasks: pid => tasks[pid] || [] };
+  assert.equal(installsUnder(1, system), true);
+  files['/proc/4/comm'] = 'less\n';
+  assert.equal(installsUnder(1, system), false);
 });
 
 function harness() {

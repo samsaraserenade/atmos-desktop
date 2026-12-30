@@ -79,7 +79,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 /** A host that makes panel windows (fake ones): each one's page messages kept in `sent`. */
-function windowsHost() {
+function windowsHost(extra = {}) {
   const said = { evals: [], sent: [], asked: [], kept: [] };
   const input = { now: true }; // a real click or key in the window just now (main.js _windowActedAt)
   let listener = () => {};
@@ -107,7 +107,7 @@ function windowsHost() {
     specs: () => new Map([['files', { label: 'Files', ref: null }]]),
     bringForward: () => true, minimise: () => true, warn: () => {},
     closesFile: path.join(tempDir(path.join(os.tmpdir(), 'atmos-panel-modes-')), 'closes.json'),
-    actedJustNow: contents => { said.asked.push(contents.id); return input.now; },
+    actedJustNow: contents => { said.asked.push(contents.id); return input.now; }, ...extra,
   });
   panelHost.open('files');
   list.push({ address: '0xf1', title: 'Files', kind: 'panel', panel: 'files', workspace: { id: 1, name: '1' }, at: [10, 20], size: [1000, 700], fullscreen: 0 });
@@ -127,6 +127,18 @@ test('a page with something not saved keeps its window open and in front when it
   close();
   panelHost.quitting();
   assert.equal(unload(), true, 'Atmos quitting: never held up');
+});
+
+test('a window with something going in it (an install in the Terminal) stays when closed; Atmos quitting never waits', () => {
+  let held = true;
+  const { panelHost, win } = windowsHost({ holdClose: contents => contents.id === 41 && held });
+  const close = () => { const event = { stays: false, preventDefault() { this.stays = true; } }; win.emit('close', event); return event.stays; };
+  assert.equal(close(), true);
+  held = false;
+  assert.equal(close(), false);
+  held = true;
+  panelHost.quitting();
+  assert.equal(close(), false);
 });
 
 test('minimised, and back: its page is told, once each', () => {

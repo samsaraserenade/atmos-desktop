@@ -18,7 +18,8 @@
  */
 'use strict';
 
-const fsp = require('fs').promises;
+const fs = require('fs');
+const fsp = fs.promises;
 const { posix } = require('path');
 const { cleanStart } = require('../clean-start.cjs');
 
@@ -52,6 +53,24 @@ function terminalEnv(env, { version = '' } = {}) {
   out.TERM_PROGRAM = 'Atmos';
   if (version) out.TERM_PROGRAM_VERSION = version;
   return out;
+}
+
+/**
+ * Whether pacman runs under `pid` (sudo's, an AUR helper's): stopped half way it can leave the system half updated.
+ * `read(file)` a /proc file's text, `tasks(pid)` its threads (each has its own children); both may throw.
+ */
+function installsUnder(pid, { read, tasks }) {
+  const stack = [pid], seen = new Set();
+  while (stack.length && seen.size < 2000) {
+    const at = stack.pop();
+    if (seen.has(at)) continue;
+    seen.add(at);
+    try {
+      if (read(`/proc/${at}/comm`).trim() === 'pacman') return true;
+      for (const task of tasks(at)) stack.push(...read(`/proc/${at}/task/${task}/children`).split(' ').filter(Boolean).map(Number));
+    } catch { /* gone meanwhile */ }
+  }
+  return false;
 }
 
 /** Your login shell: $SHELL if it's an absolute path to a file, else /bin/bash. */
@@ -99,6 +118,7 @@ function localPathOf(where, hostname) {
 function createTerminalHost({
   spawn, shell, cwd, env, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now,
   folderOf = pid => fsp.readlink(`/proc/${pid}/cwd`), stat = file => fsp.stat(file),
+  installs = pid => installsUnder(pid, { read: file => fs.readFileSync(file, 'latin1'), tasks: pid => fs.readdirSync(`/proc/${pid}/task`) }),
 }) {
   const sessions = new Map(); // id -> { owner, pty, pending, timer, unacked, paused, typedAt }
   let next = 1;
@@ -204,8 +224,12 @@ function createTerminalHost({
     closeOwner(owner) {
       for (const session of sessions.values()) if (session.owner.key === owner.key) session.pty.kill();
     },
+    /** Whether something is being installed in one of the shells: `owner`'s (null: anyone's), or its shell `id` alone. */
+    installing(owner = null, id = null) {
+      return [...sessions].some(([key, session]) => (!owner || session.owner.key === owner.key) && (id === null || key === id) && installs(session.pty.pid));
+    },
     count: () => sessions.size,
   };
 }
 
-module.exports = { MAX_SESSIONS, MAX_WRITE, HIGH_WATER, LOW_WATER, terminalEnv, loginShell, localPathOf, createTerminalHost };
+module.exports = { MAX_SESSIONS, MAX_WRITE, HIGH_WATER, LOW_WATER, terminalEnv, loginShell, localPathOf, installsUnder, createTerminalHost };

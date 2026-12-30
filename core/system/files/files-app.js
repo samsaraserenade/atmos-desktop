@@ -2424,12 +2424,23 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     else if (button.dataset.act === 'subfolders') setSubfolders(!(active.subfolders || active.location.kind === 'search'));
   });
   // The mouse's own back and forward buttons.
-  // The window closing with a text's changes not saved: asked first, then closed (panel-window-host.cjs lets it wait).
+  // The window closing with a text's changes not saved, or a copy going: asked first, then closed (panel-window-host.cjs lets it wait).
+  let leaving = null; // being asked, or 'yes'
   window.addEventListener('beforeunload', event => {
-    if (!preview.dirty) return;
+    if (leaving === 'yes' || !(preview.dirty || transfer || tool)) return;
     event.preventDefault();
-    void preview.settle().then(gone => { if (gone) closeWindow(); });
+    leaving ??= mayGo().catch(() => false).then(goes => { leaving = goes ? 'yes' : null; if (goes) closeWindow(); });
   });
+  async function mayGo() {
+    if (!await preview.settle()) return false;
+    if (!transfer && !tool) return true;
+    const choice = await dialog({
+      title: transfer ? `Still ${transfer.label.charAt(0).toLowerCase()}${transfer.label.slice(1)}` : 'Still working on something',
+      text: 'Closing Files stops it. What isn\u2019t finished is left out.',
+      buttons: [{ id: 'stop', label: 'Stop and close', danger: true }, { id: 'stay', label: 'Keep going', primary: true }],
+    });
+    return choice === 'stop';
+  }
   root.addEventListener('mouseup', event => {
     if (event.button === 3) { event.preventDefault(); back(active); }
     if (event.button === 4) { event.preventDefault(); forward(active); }

@@ -11,7 +11,8 @@
  *     openFiles(folder)   that folder in Files
  *     panels(), panelWindows(), shellMode(), shellCache()   main.js's own, as they are now
  *     toShell(topic, payload)   told to the shell's windows
- *   → { runInTerminal, newTab, focused }
+ *     leaving, say(text)        what would be lost, asked before a shell goes (leaving.cjs), and a line said over the taskbar
+ *   → { runInTerminal, newTab, focused, losses, holdClose }
  *     focused   the ids of the pages whose terminal has the keyboard (a Set, the one kept here)
  */
 const fs = require('fs');
@@ -19,7 +20,7 @@ const { terminalEnv, loginShell, localPathOf, createTerminalHost } = require('./
 
 function createTerminalMain({
   electron, page: _page, roles: _roles, ROLE, desktopWindow: _desktopWindow, openFiles: _openFiles,
-  panels: _panels, panelWindows: _panelWindows, shellMode: _shellMode, shellCache: _shellCache, toShell: _toShell,
+  panels: _panels, panelWindows: _panelWindows, shellMode: _shellMode, shellCache: _shellCache, toShell: _toShell, leaving, say,
 }) {
   const { app, clipboard, shell } = electron;
 
@@ -103,7 +104,14 @@ function createTerminalMain({
   // How much of a shell's output the page has drawn: the pty waits past what it hasn't (terminal-host.cjs flow control).
   _page.on('terminal:ack', [ROLE.desktop, ROLE.panel], (event, id, count) => { if (_ownedTerminal(event, id)) _terminalHost.ack(_terminalOwners.get(event.sender.id), id, count); });
   _page.on('terminal:resize', [ROLE.desktop, ROLE.panel], (event, id, cols, rows) => { if (_ownedTerminal(event, id)) _terminalHost.resize(_terminalOwners.get(event.sender.id), id, cols, rows); });
-  _page.on('terminal:close', [ROLE.desktop, ROLE.panel], (event, id) => { if (_ownedTerminal(event, id)) _terminalHost.close(_terminalOwners.get(event.sender.id), id); });
+  // pacman in it: its shell doesn't go the first time (its tab closed, its window closed).
+  const INSTALLING = ['The Terminal is still installing something'];
+  const _heldBy = (owner, id) => {
+    if (!owner || !_terminalHost?.installing(owner, id)) return false;
+    const held = leaving.hold(`terminal ${owner.key} ${id ?? ''}`, 'Close it again to stop that', INSTALLING);
+    return !!held && say(held);
+  };
+  _page.on('terminal:close', [ROLE.desktop, ROLE.panel], (event, id) => { if (_ownedTerminal(event, id) && !_heldBy(_terminalOwners.get(event.sender.id), id)) _terminalHost.close(_terminalOwners.get(event.sender.id), id); });
   // Copy and paste (Ctrl+Shift+C, Ctrl+Shift+V) through Electron's
   // clipboard: the page itself may not read it. Paste is the page's only once
   // it has a terminal, and goes to xterm, which pastes it as a paste (a shell
@@ -136,7 +144,11 @@ function createTerminalMain({
     else shell.showItemInFolder(full);
   });
 
-  return { runInTerminal: _runInTerminal, newTab: _newTerminalTab, focused: _terminalFocused };
+  return {
+    runInTerminal: _runInTerminal, newTab: _newTerminalTab, focused: _terminalFocused,
+    losses: () => (_terminalHost?.installing() ? INSTALLING : []),
+    holdClose: contents => _heldBy(_terminalOwners.get(contents.id), null),
+  };
 }
 
 module.exports = { createTerminalMain };

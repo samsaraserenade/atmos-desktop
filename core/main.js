@@ -39,6 +39,7 @@ const { createRecordingMain } = require('./system/snip/recording-main.cjs');
 const { createDevicesMain } = require('./system/devices/devices-main.cjs');
 const { createComputerMain } = require('./system/computer/computer-main.cjs');
 const { createPowerMain } = require('./system/computer/power-main.cjs');
+const { createLeaving } = require('./system/computer/leaving.cjs');
 const { readLuaReport, checkLuaReport } = require('./js/core/hyprland-lua-check.cjs');
 const { requestSocketPath, createHyprRequest } = require('./js/core/hypr-request.cjs');
 const { createShellState } = require('./js/core/shell-state.cjs');
@@ -789,21 +790,30 @@ const _lock = createLockMain({
 
 // ── Restarting, and the power commands (system/computer/power-main.cjs) ──────
 // Restarting Atmos, and lock, sleep, log out, restart and shut down.
-const { power: _power } = createPowerMain({
+// What would be lost, asked by every way out (leaving.cjs), and a line said over the taskbar.
+const _leaving = createLeaving({ sources: [() => _filesMain.losses(), () => _terminalLosses()] });
+const _say = text => {
+  if (!_shell) return false;
+  _toShell('bar', { type: 'flash', text, ms: 6000 });
+  _shell.showBar({ focus: false });
+  return true;
+};
+const { power: _power, held: _powerHeld } = createPowerMain({
   electron: { app }, page: _page, ROLE, relaunchAtmos: _relaunchAtmos, noRestart: () => { _sessionRestart = false; }, intro: () => _intro,
+  leaving: _leaving, say: _say,
 });
 
 // ── The Ctrl+Alt+Delete screen (system/shell/leave-main.cjs) ─────────────────
 const { open: _openLeave } = createLeaveMain({
-  electron: { app }, page: _page, ROLE, shell: () => _shell, switcher: () => _switcher, power: _power,
+  electron: { app }, page: _page, ROLE, shell: () => _shell, switcher: () => _switcher, power: _power, held: _powerHeld,
 });
 
 // ── The Terminal (system/terminal/terminal-main.cjs) ─────────────────────────
 // Its shells, whose each one is, and who may open one.
-const { runInTerminal: _runInTerminal, newTab: _newTerminalTab, focused: _terminalFocused } = createTerminalMain({
+const { runInTerminal: _runInTerminal, newTab: _newTerminalTab, focused: _terminalFocused, losses: _terminalLosses, holdClose: _holdTerminal } = createTerminalMain({
   electron: { app, clipboard, shell }, page: _page, roles: _roles, ROLE, desktopWindow: _desktopWindow, openFiles: folder => _openFiles(folder),
   panels: () => _panels, panelWindows: () => _panelWindows, shellMode: () => _shellMode,
-  shellCache: () => _shellCache, toShell: (topic, payload) => _toShell(topic, payload),
+  shellCache: () => _shellCache, toShell: (topic, payload) => _toShell(topic, payload), leaving: _leaving, say: _say,
 });
 
 // ── Atmos Files (system/files/host/files-main.cjs) ─────────────────────────────
@@ -935,7 +945,7 @@ const _panels = createPanelWindowsMain({
   isActive: _isActive, filesOf: _filesOf, framedEntries: _framedEntries, isWebExtension: ref => _isWebExtension(ref), openFiles: _openFiles, filesMain: _filesMain,
   shell: () => _shell, windows: () => _windows, sendWindows: _sendWindows, toShell: (topic, payload) => _toShell(topic, payload), shellCache: _shellCache,
   slotsChanged: () => _slotsChanged(), hyprEvalOk: _hyprEvalOk, workArea: () => _windowLook.workArea(), fontDefaults: () => _fontDefaults(),
-  actedJustNow: contents => _extensionAsks.actedJustNow(contents), terminalFocused: _terminalFocused, web: () => _web, relay: () => _relay,
+  actedJustNow: contents => _extensionAsks.actedJustNow(contents), terminalFocused: _terminalFocused, web: () => _web, relay: () => _relay, holdClose: _holdTerminal,
   opened: host => { _panelWindows = host; },
 });
 const { specs: _panelWindowSpecs, runs: _panelWindowRuns, surfaceOf: _surfaceOf } = _panels;
@@ -1212,6 +1222,7 @@ const {
   page: _page, roles: _roles, ROLE, coreDir: __dirname, frames,
   entryOf: _entryOf, isActive: _isActive, trust: () => _trust, framedEntries: _framedEntries,
   startedFrom: _startedFrom, installed: _installed, relaunchAtmos: _relaunchAtmos,
+  hold: () => { const held = _leaving.hold('reload', 'Reload again to do it anyway'); return !!held && _say(held); },
   appCatalog: _appCatalog, panelWindows: () => _panelWindows, panelWindowSpecs: _panelWindowSpecs,
   webRefusal: _webRefusal, wallpaper: _wallpaper, surfaceChild: _surfaceChild, adoptSurface: _adoptSurface,
 });

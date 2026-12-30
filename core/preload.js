@@ -571,6 +571,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
       searchStart: (tab, ask) => call('files:search-start', String(tab), ask),
       searchCancel: id => call('files:search-cancel', String(id)),
       cancel: () => call('files:cancel'),
+      // The name of the text with changes not saved here, or null (asked about before Atmos goes: leaving.cjs).
+      unsaved: name => call('files:unsaved', name === null ? null : String(name)),
       undo: () => call('files:undo'),
       watch: (tab, where) => call('files:watch', String(tab), where),
       unwatch: tab => call('files:unwatch', String(tab)),
