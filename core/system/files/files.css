@@ -127,8 +127,11 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-col-folder { flex:0 1 var(--files-col-folder, 240px); min-width:90px; max-width:40%; color:rgba(var(--ink-rgb),.62); }
 .files-view:not([data-folders]) .files-col-folder { display:none !important; }
 .files-col-modified { flex:0 0 var(--files-col-modified, 150px); }
-.files-col-size { flex:0 0 var(--files-col-size, 86px); justify-content:flex-end; text-align:right; }
+.files-col-size { flex:0 0 var(--files-col-size, 86px); }
 .files-col-type { flex:0 0 var(--files-col-type, 170px); }
+/* These three end at their right, headings too (a sorted one's arrow before it): the last one's along the edge. */
+:is(.files-col-modified, .files-col-size, .files-col-type) { justify-content:flex-end; text-align:right; }
+.files-column:is(.files-col-modified, .files-col-size, .files-col-type) { flex-direction:row-reverse; justify-content:flex-start; }
 .files-scroller { position:relative; flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; outline:none; }
 .files-canvas { position:relative; }
 /* Box selection's rectangle: white ink, faint (no colour), over the rows. */
