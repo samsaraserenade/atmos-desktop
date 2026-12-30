@@ -39,6 +39,8 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   'clipboard',
   // Super+O (hyprland.lua): Order Windows (order-windows.cjs); again, back as they were.
   'order',
+  // Super+E and Ctrl+Shift+Esc (hyprland.lua): Files, and Device Monitor.
+  'files', 'device-monitor',
   // Ctrl+Alt+Delete (hyprland.lua atmosLeave): the screen to lock, sleep, restart, shut down or log out.
   'leave',
   // Alt+F4 with no window left: the same, Shut down lit.

@@ -144,6 +144,8 @@ export const SESSION_ROWS = Object.freeze([
   { id: 'record', label: 'Record the screen, and stop', display: 'Super+Shift+R' },
   { id: 'clipboard', label: 'Clipboard history', display: 'Super+V' },
   { id: 'order', label: 'Order Windows, and back', display: 'Super+O' },
+  { id: 'files', label: 'Files', display: 'Super+E' },
+  { id: 'device-monitor', label: 'Device Monitor', display: 'Ctrl+Shift+Esc' },
   { id: 'lock', label: 'Lock', display: 'Super+L' },
   { id: 'switch-windows', label: 'Switch windows', display: 'Alt+Tab' },
   { id: 'close-window', label: 'Close the window, or shut down from the desktop', display: 'Alt+F4' },

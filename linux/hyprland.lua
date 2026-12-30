@@ -2164,6 +2164,9 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("/usr/bin/atmos-lock"))
 hl.bind("SUPER + V", function() atmosTell("clipboard") end)
 -- Order Windows (atmosOrder); again, back as they were.
 hl.bind("SUPER + O", function() atmosTell("order") end)
+-- Super+E: Files, and Ctrl+Shift+Esc: Device Monitor, as Windows' Explorer and Task Manager.
+hl.bind("SUPER + E", function() atmosTell("files") end)
+hl.bind("CTRL + SHIFT + Escape", function() atmosTell("device-monitor") end)
 -- The volume keys (PipeWire's wpctl, up to 100%), on the lock screen too and
 -- held down; Atmos shows the volume on its taskbar (taskbar-tray.js).
 local VOLUME = "/usr/bin/wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ "

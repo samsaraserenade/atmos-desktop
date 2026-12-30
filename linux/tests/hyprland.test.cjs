@@ -162,7 +162,7 @@ const options = { skip: !lua && 'lua is not installed (pacman -S lua)' };
 
 test('the config loads, with its binds', options, () => {
   const { binds } = run('');
-  for (const keys of ['CTRL + ALT + Delete', 'SUPER + L', 'SUPER + V', 'SUPER + SHIFT + S', 'Print', 'SUPER + SHIFT + F', 'SHIFT + Print', 'SUPER + Super_L (release)', 'SUPER + SHIFT + Q', 'ALT + F4', 'XF86AudioPlay', 'XF86AudioRaiseVolume']) {
+  for (const keys of ['CTRL + ALT + Delete', 'SUPER + L', 'SUPER + V', 'SUPER + E', 'CTRL + SHIFT + Escape', 'SUPER + SHIFT + S', 'Print', 'SUPER + SHIFT + F', 'SHIFT + Print', 'SUPER + Super_L (release)', 'SUPER + SHIFT + Q', 'ALT + F4', 'XF86AudioPlay', 'XF86AudioRaiseVolume']) {
     assert.ok(binds.includes(keys), keys);
   }
   assert.ok(!binds.some(keys => /Super_R/.test(keys)), 'Super_R left alone');

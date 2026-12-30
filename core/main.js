@@ -369,6 +369,8 @@ function createWindow() {
       else if (command === 'clipboard') _toggleClipboard();
       // Super+O: Order Windows, or back as they were.
       else if (command === 'order') _order.toggle().catch(error => console.warn('[order]', error.message));
+      // Super+E, Ctrl+Shift+Esc: opened as their names typed in the launcher are.
+      else if (command === 'files' || command === 'device-monitor') void _command.run(command.replace('-', ' '));
       // Ctrl+Alt+Delete: lock, sleep, restart, shut down or log out.
       else if (command === 'leave') void _openLeave();
       // Alt+F4 on the desktop: the same screen, Shut down lit.
