@@ -15,13 +15,27 @@
  */
 const BLINK_FEATURES = Object.freeze(['MiddleClickAutoscroll']);
 
-/** Adds `features` to `commandLine`'s --enable-blink-features (Electron's app.commandLine), keeping what's there. */
-function enableBlinkFeatures(commandLine, features = BLINK_FEATURES) {
-  const had = commandLine.hasSwitch('enable-blink-features') ? String(commandLine.getSwitchValue('enable-blink-features')) : '';
-  const names = had.split(',').map(name => name.trim()).filter(Boolean);
-  for (const name of features) if (!names.includes(name)) names.push(name);
-  commandLine.appendSwitch('enable-blink-features', names.join(','));
+/**
+ * Chromium features Atmos turns off (--disable-features).
+ *
+ *   FontDataServiceLinux   hands pages their fonts as whole copies in shared
+ *                          memory, one per typeface, never freed: a bug in
+ *                          Chromium 152, about 100 MB of the main process
+ *                          here. Without it pages map the font files, as
+ *                          before. Fixed in Electron 45: take this out then.
+ */
+const DISABLED_FEATURES = Object.freeze(['FontDataServiceLinux']);
+
+/** Adds `features` to one of `commandLine`'s lists (Electron's app.commandLine), keeping what's there. */
+function addToSwitch(commandLine, name, features) {
+  const had = commandLine.hasSwitch(name) ? String(commandLine.getSwitchValue(name)) : '';
+  const names = had.split(',').map(feature => feature.trim()).filter(Boolean);
+  for (const feature of features) if (!names.includes(feature)) names.push(feature);
+  commandLine.appendSwitch(name, names.join(','));
   return names;
 }
 
-module.exports = { BLINK_FEATURES, enableBlinkFeatures };
+const enableBlinkFeatures = commandLine => addToSwitch(commandLine, 'enable-blink-features', BLINK_FEATURES);
+const disableFeatures = commandLine => addToSwitch(commandLine, 'disable-features', DISABLED_FEATURES);
+
+module.exports = { BLINK_FEATURES, DISABLED_FEATURES, enableBlinkFeatures, disableFeatures };

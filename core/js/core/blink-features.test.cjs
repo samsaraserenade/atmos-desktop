@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { BLINK_FEATURES, enableBlinkFeatures } = require('./blink-features.cjs');
+const { BLINK_FEATURES, enableBlinkFeatures, disableFeatures } = require('./blink-features.cjs');
 
 /** Electron's app.commandLine, as far as this uses it. */
 function commandLine(initial = {}) {
@@ -30,4 +30,10 @@ test('added to what the command line already asks for, never in its place, and o
   const given = commandLine({ 'enable-blink-features': 'MiddleClickAutoscroll' });
   enableBlinkFeatures(given);
   assert.equal(given.switches['enable-blink-features'], 'MiddleClickAutoscroll');
+});
+
+test('fonts are not copied into memory: FontDataServiceLinux off, beside what is already off', () => {
+  const line = commandLine({ 'disable-features': 'Foo' });
+  disableFeatures(line);
+  assert.equal(line.switches['disable-features'], 'Foo,FontDataServiceLinux');
 });

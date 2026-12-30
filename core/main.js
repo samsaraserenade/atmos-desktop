@@ -49,7 +49,7 @@ const frames = require('./js/core/extension-frames.cjs');
 const { resolveContainedPath } = require('./js/core/path-security.cjs');
 const { WEB_SCHEME } = require('./js/core/web-seat.cjs');
 const { sandboxState, webRefusal, communityRefusal } = require('./js/core/chromium-sandbox.cjs');
-const { enableBlinkFeatures } = require('./js/core/blink-features.cjs');
+const { enableBlinkFeatures, disableFeatures } = require('./js/core/blink-features.cjs');
 const { fromAtmosPage, gated } = require('./js/core/ipc-gate.cjs');
 const { ROLE, createWindowRoles } = require('./js/core/window-roles.cjs');
 const { lua: hyprLua, HYPRCTL } = require('./js/core/hypr.cjs');
@@ -94,6 +94,8 @@ const _communityRefusal = communityRefusal(_sandbox);
 // A middle click scrolls, as on Windows (blink-features.cjs: Chromium has
 // autoscroll off on Linux), in Atmos's pages and Atmos Browser's alike.
 enableBlinkFeatures(app.commandLine);
+// Fonts stay files, not copies in memory (same file; goes with Electron 45).
+disableFeatures(app.commandLine);
 
 // A detached launch can outlive the terminal that supplied stdout.
 // Do not turn a diagnostic write to that closed pipe into an app crash.
