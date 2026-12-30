@@ -850,6 +850,14 @@ function removeTree(root) {
     const placeOver = await dnd({ from: ['to-place.txt'], to: { place: 'Pictures' } });
     const toPlace = await waitFor(async () => fs.existsSync(path.join(home, 'Pictures', 'to-place.txt')), Boolean);
     check('onto a place in the sidebar (marked while over it)', toPlace && placeOver.marked && /“Pictures”/.test(placeOver.status), placeOver);
+    // Super is the desktop's, never Ctrl: Super+T opens no tab, Super+L doesn't type a path.
+    const countTabs = () => files.evaluate(() => document.querySelectorAll('.files-tab').length);
+    const beforeSuper = await countTabs();
+    await files.keyboard.press('Meta+t');
+    await files.keyboard.press('Meta+l');
+    await sleep(300);
+    const superDid = { tabs: await countTabs() - beforeSuper, typing: await files.evaluate(() => document.activeElement?.matches('input, textarea') || false) };
+    check('Super with a letter does nothing in Files', superDid.tabs === 0 && !superDid.typing, superDid);
     // A second tab (Downloads): dropped on its tab, into its folder.
     await files.keyboard.press('Control+t');
     await goTo(path.join(home, 'Downloads'));

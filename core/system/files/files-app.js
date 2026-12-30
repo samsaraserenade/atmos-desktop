@@ -2380,7 +2380,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
   bar.addEventListener('keydown', event => {
     event.stopPropagation();
-    const ctrl = event.ctrlKey || event.metaKey, lower = event.key.toLowerCase();
+    if (event.metaKey) return;
+    const ctrl = event.ctrlKey, lower = event.key.toLowerCase();
     if (ctrl && lower === 'f' && event.shiftKey) { event.preventDefault(); setSubfolders(!(active.subfolders || active.location.kind === 'search')); return; }
     if (ctrl && lower === 'f') { event.preventDefault(); editSearch(); return; }
     if (ctrl && lower === 'l') { event.preventDefault(); editPath(); return; }
@@ -2436,9 +2437,10 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
 
   // ── Keys ──────────────────────────────────────────────────────────────────
   root.addEventListener('keydown', event => {
-    if (!active || event.defaultPrevented) return;
+    // With Super it's the desktop's, or nothing.
+    if (!active || event.defaultPrevented || event.metaKey) return;
     const tab = active;
-    const ctrl = event.ctrlKey || event.metaKey;
+    const ctrl = event.ctrlKey;
     const key = event.key;
     const run = action => { event.preventDefault(); action(); };
     if (event.target.closest?.('input, textarea')) return;

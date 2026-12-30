@@ -160,7 +160,8 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
   saveButton.addEventListener('click', () => { void save().then(focusText); });
   const onKey = event => {
     event.stopPropagation();
-    const ctrl = event.ctrlKey || event.metaKey;
+    if (event.metaKey) return;
+    const ctrl = event.ctrlKey;
     if (event.key === 'Escape') { event.preventDefault(); onEscape(); return; }
     if (ctrl && !event.altKey && event.key.toLowerCase() === 's') { event.preventDefault(); void save(); return; }
     // Tab: a tab in the text (the browser's own insert, so Ctrl+Z takes it back), not the next button.
