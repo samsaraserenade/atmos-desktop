@@ -178,6 +178,9 @@ for pair in hyprland.lua:/usr/share/atmos/hyprland.lua \
   differs "$ROOT/linux/${pair%%:*}" "${pair#*:}" && session_changed+=("$(basename "${pair%%:*}")")
 done
 
+# The package's small files (defaults, desktop entries, commands), summed: all but the app and the compositor, seen to above.
+small_files() { pacman -Qlq atmos-desktop 2>/dev/null | grep -vE '/$|^/usr/lib/atmos/(app|compositor)/' | xargs -rd '\n' sha256sum 2>/dev/null || true; }
+small_before=$(small_files)
 own_before=$(cat /usr/lib/atmos/compositor/.atmos-source 2>/dev/null || echo none)
 
 sudo -v || die "sudo is needed to install the session files"
@@ -198,6 +201,8 @@ elif [ "$app_changed" = 1 ]; then
   else
     say "Atmos isn't running here: the new one starts at your next login."
   fi
+elif small=$(comm -13 <(sort <<<"$small_before") <(small_files | sort) | sed 's|.*/||' | paste -sd ' '); [ -n "$small" ]; then
+  say "Changed: $small. Apps use it from the next time they open."
 else
   say "Nothing changed: you're up to date."
 fi
