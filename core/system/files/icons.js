@@ -11,7 +11,6 @@ const ui = body => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 export const UI = Object.freeze({
   back: ui('<path d="M15 5l-7 7 7 7"/>'),
   forward: ui('<path d="M9 5l7 7-7 7"/>'),
-  up: ui('<path d="M12 19V5M5 12l7-7 7 7"/>'),
   refresh: ui('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
   search: ui('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.3-4.3"/>'),
   subfolders: ui('<path d="M4 4v12.5a1.5 1.5 0 0 0 1.5 1.5H10M4 9h6"/><rect x="11.5" y="6.5" width="8.5" height="5" rx="1.3"/><rect x="11.5" y="15.5" width="8.5" height="5" rx="1.3"/>'),

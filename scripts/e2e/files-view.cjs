@@ -311,7 +311,7 @@ function plantHome(home) {
       await files.locator('[data-act="preview"]').click();
       const side = { viewer: await box('.files-preview'), bar: await box('.files-toolbar'), list: await box('.files-view'), foot: await box('.files-status') };
       await files.screenshot({ path: path.join(out, 'side.png') });
-      check('the toolbar: Back, Forward, Up, the bar and Preview; the viewer has its whole side, the bar, the list and the status line the other', tools.join() === 'Back,Forward,Up,Search,Preview' && alone.right === main.right
+      check('the toolbar: Back, Forward, the bar and Preview; the viewer has its whole side, the bar, the list and the status line the other', tools.join() === 'Back,Forward,Search,Preview' && alone.right === main.right
         && side.viewer.top === side.bar.top && side.viewer.bottom === side.foot.bottom && side.viewer.right === main.right && [side.bar, side.list, side.foot].every(part => part.right === side.viewer.left), { tools, alone, main, side });
       await files.locator('[data-act="preview"]').click();
       await files.evaluate(() => { const list = document.querySelector('.files-scroller'); list.scrollTop = list.scrollHeight; });

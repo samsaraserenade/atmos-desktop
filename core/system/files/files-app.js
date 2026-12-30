@@ -57,7 +57,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         <div class="files-nav">
           <button type="button" class="files-tool" data-act="back" title="Back (Alt+Left)" aria-label="Back">${UI.back}</button>
           <button type="button" class="files-tool" data-act="forward" title="Forward (Alt+Right)" aria-label="Forward">${UI.forward}</button>
-          <button type="button" class="files-tool" data-act="up" title="Up (Alt+Up)" aria-label="Up">${UI.up}</button>
         </div>
         <div class="files-pathbar">
           <div class="files-crumbs" role="navigation" aria-label="Path"></div>
@@ -1001,7 +1000,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     markPlace();
     $('[data-act="back"]').disabled = !tab.back.length;
     $('[data-act="forward"]').disabled = !tab.forward.length;
-    $('[data-act="up"]').disabled = !(searching || (tab.location.kind === 'folder' && tab.location.path !== '/'));
     if (!pickRequest) onTitle(locationLabel(tab.location));
   }
   function cutKeys(tab) {
@@ -2442,7 +2440,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (!button) return;
     if (button.dataset.act === 'back') back(active);
     else if (button.dataset.act === 'forward') forward(active);
-    else if (button.dataset.act === 'up') up(active);
     else if (button.dataset.act === 'preview') setPreview(!preview.open);
     else if (button.dataset.act === 'search') editSearch();
     else if (button.dataset.act === 'subfolders') setSubfolders(!(active.subfolders || active.location.kind === 'search'));
