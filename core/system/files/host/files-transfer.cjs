@@ -19,16 +19,23 @@
  * those keep no Unix modes, owners or extended attributes, and cp -a would
  * report each one it couldn't keep as an error.
  *
+ * A copy is made under a hidden name (.atmos-copy-….part) and gets its own
+ * once it's whole, so a cut-off file never passes for the real one (a full
+ * disk, a drive pulled out, cancel). Of a file nothing is left then; a folder
+ * that couldn't be copied whole stays, as "name (incomplete)", and goes to
+ * the Trash when cancelled.
+ *
  * In the way: skip, keep both ("name (2).txt"), or replace (what's there
- * goes to the Trash first). Progress is the bytes cp has written
- * (/proc/<pid>/io wchar) against what the plan counted; cancel stops cp,
- * and what it had made goes to the Trash. A folder into itself is refused.
+ * goes to the Trash, once its copy is whole). Progress is the bytes cp has
+ * written (/proc/<pid>/io wchar) against what the plan counted; cancel stops
+ * cp. A folder into itself is refused.
  *
  * cp is given paths as text: an item whose own path isn't UTF-8 can be
  * renamed, moved on its drive and trashed, not copied (ENOUTF8). Names
  * inside a folder being copied may be anything (cp reads those itself).
  */
 const path = require('path');
+const { randomBytes } = require('crypto');
 const { fsPath, fromBuffer, textOf, isInside, identity, renameNoReplace } = require('./files-paths.cjs');
 
 const posix = path.posix;
@@ -151,6 +158,33 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
     throw fail('EEXIST', 'No free name');
   }
 
+  // A whole copy given its name; if something took it meanwhile, "name (2)", never over it. Its path.
+  async function place(part, to, folder) {
+    try { await renameNoReplace(fsp, part, to, { folder }); return to; } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    const beside = posix.join(posix.dirname(to), await freeName(posix.dirname(to), posix.basename(to), folder));
+    await renameNoReplace(fsp, part, beside, { folder });
+    return beside;
+  }
+
+  // What cp made of an item it didn't finish: a file's is deleted (Files' own, never whole; the original is
+  // where it was), a folder's named for what it is. The folder's path, or null.
+  async function unfinished(part, item, cancelled) {
+    const stat = await lstatOrNull(part).catch(() => null);
+    if (!stat) return null;
+    if (!stat.isDirectory()) { await fsp.unlink(fsPath(part)).catch(() => {}); return null; }
+    const mark = ' (incomplete)';
+    const name = item.name.length + mark.length > 255 ? 'Copy' + mark : item.name + mark;
+    const kept = await place(part, posix.join(posix.dirname(part), name), true).catch(() => part);
+    if (!cancelled) return kept;
+    await trash.trash(kept, stat).catch(() => {});
+    return null;
+  }
+
+  // Whether `into`'s drive has no room for the `bytes` still to come.
+  async function isFull(into, bytes) {
+    try { const { bavail, bsize } = await fsp.statfs(fsPath(into)); return bavail * bsize < bytes; } catch { return false; }
+  }
+
   // cp -a for one item: resolves { ok, code } (code: cp's exit status); progress(bytes written so far).
   function copyOne(job, from, to, progress) {
     return new Promise(resolve => {
@@ -227,9 +261,11 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
       let to = item.to;
       let replaced = null; // what was there, in the Trash
       let madeId = null;   // the copy made
+      let part = null;     // the copy while it's being made
       try {
         const answer = answers.each?.[item.to] || answers.all || 'skip';
         const there = await lstatOrNull(to);
+        const replacing = !!there && !item.same && answer === 'replace';
         if (item.same) {
           // A copy onto itself (a move onto itself was left out by the plan): beside it, as "name (2)".
           to = posix.join(record.into, await freeName(record.into, item.name, item.folder));
@@ -240,7 +276,6 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
             if (isInside(item.from, to)) throw fail('EINSIDE', 'It\u2019s inside the folder it would replace');
             if (identity(await fsp.lstat(fsPath(item.from))) !== item.id) throw fail('ECHANGED', 'It changed since');
             if (!policy.mayChange(to)) throw fail('EACCES', 'Atmos Files doesn\u2019t change that');
-            replaced = await trash.trash(to, there);
           } else {
             results.push({ from: item.from, to, ok: false, code: 'SKIPPED' });
             credit(item);
@@ -251,25 +286,42 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
         const fromStat = await fsp.lstat(fsPath(item.from));
         if (identity(fromStat) !== item.id) throw fail('ECHANGED', 'It changed since');
         if (record.mode === 'move' && fromStat.dev === record.intoDevice) {
+          if (replacing) replaced = await trash.trash(to, there);
           await renameNoReplace(fsp, item.from, to, { folder: fromStat.isDirectory() });
           done.push({ kind: 'move', from: item.from, to, id: item.id, replaced });
           results.push({ from: item.from, to, ok: true });
           continue;
         }
-        const copied = await copyOne(job, item.from, to, written => report(item, Math.min(written, counted.get(item))));
+        const folder = fromStat.isDirectory();
+        part = posix.join(record.into, `.atmos-copy-${randomBytes(6).toString('hex')}.part`);
+        const copied = await copyOne(job, item.from, part, written => report(item, Math.min(written, counted.get(item))));
         credit(item);
-        if (!copied.ok) {
-          // What cp made before it stopped (cancelled, or an error): to the Trash, not left half there.
-          const partial = await lstatOrNull(to);
-          if (partial && copied.code === 'ECANCELED') await trash.trash(to, partial).catch(() => {});
-          // Undo: the half made in its place goes to the Trash first, then what was replaced comes back.
-          const half = replaced && await lstatOrNull(to);
-          if (half) done.push({ kind: 'copy', to, id: identity(half), replaced });
-          else if (replaced) done.push({ kind: 'replaced', replaced });
-          results.push({ from: item.from, to, ok: false, code: copied.code, partial: !!partial && copied.code !== 'ECANCELED' });
+        const made = await lstatOrNull(part);
+        // Every byte there and cp still not happy: its date or permissions, on a drive that keeps none. The copy is good.
+        const bare = copied.code === 'ECOPY' && !!made?.isFile() && fromStat.isFile() && made.size === fromStat.size;
+        if (!copied.ok && !bare) {
+          const cancelled = copied.code === 'ECANCELED';
+          const full = copied.code === 'ECOPY' && await isFull(record.into, Math.max(1, counted.get(item) - (folder ? (await count(part)).bytes : made?.size || 0)));
+          const kept = await unfinished(part, item, cancelled);
+          part = null;
+          if (kept) done.push({ kind: 'copy', to: kept, id: identity(await fsp.lstat(fsPath(kept))), replaced: null });
+          results.push({ from: item.from, to: kept || to, ok: false, code: full ? 'ENOSPC' : kept ? 'EPARTIAL' : copied.code, partial: !!kept });
           continue;
         }
+        if (replacing) {
+          // What you said to replace, and nothing that came there since.
+          const now = await lstatOrNull(to);
+          if (now && identity(now) === identity(there)) replaced = await trash.trash(to, now);
+        }
+        to = await place(part, to, folder);
+        part = null;
         madeId = identity(await fsp.lstat(fsPath(to)));
+        if (bare) {
+          // Said, and a move keeps the original.
+          done.push({ kind: 'copy', to, id: madeId, replaced });
+          results.push({ from: item.from, to, ok: false, code: 'EBARE' });
+          continue;
+        }
         if (record.mode === 'move') {
           const trashed = await trash.trash(item.from, fromStat);
           done.push({ kind: 'move-across', from: item.from, to, id: madeId, trashed, replaced });
@@ -278,6 +330,7 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
         }
         results.push({ from: item.from, to, ok: true });
       } catch (error) {
+        if (part) await unfinished(part, item, true);
         // What it did before it failed can still be undone.
         if (madeId) done.push({ kind: 'copy', to, id: madeId, replaced });
         else if (replaced) done.push({ kind: 'replaced', replaced });

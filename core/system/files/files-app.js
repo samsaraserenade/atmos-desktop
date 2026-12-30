@@ -1821,7 +1821,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     drawTransfer();
     const done = results.filter(result => result.ok).length;
     const cancelled = results.some(result => result.code === 'ECANCELED');
-    const problem = cancelled ? 'Cancelled: what was being copied went to the Trash' : failures(results, how === 'move' ? 'moved' : 'copied');
+    const problem = cancelled ? 'Cancelled: nothing half copied was left there' : failures(results, how === 'move' ? 'moved' : 'copied');
     notice(problem || `${M.countLabel(done)} ${how === 'move' ? 'moved' : 'copied'}`, done ? { label: 'Undo', run: undo } : null);
     // Every tab showing where they went (what's new chosen) or where they came from.
     const made = results.filter(result => result.ok && M.samePath(M.parentOf(result.to), where)).map(result => M.keyOf(M.baseOf(result.to)));
