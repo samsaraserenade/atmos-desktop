@@ -199,14 +199,23 @@ function atmosScreens.bring(window, shown)
     if type(place) == "table" and place.x and place.y then hl.dispatch(hl.dsp.window.move({ x = place.x, y = place.y, window = window })) end
     return true
 end
+local function holds(monitor, x, y)
+    return x >= monitor.x and y >= monitor.y and x < monitor.x + monitor.width / monitor.scale and y < monitor.y + monitor.height / monitor.scale
+end
 -- Another screen than the main one, with the place (x, y) on it, or nil.
 function atmosScreens.at(x, y)
     if atmosScreens.count < 2 then return nil end
     for _, monitor in ipairs(atmosScreens.list()) do
-        if monitor.name ~= atmosScreens.main and x >= monitor.x and y >= monitor.y
-            and x < monitor.x + monitor.width / monitor.scale and y < monitor.y + monitor.height / monitor.scale then return monitor end
+        if monitor.name ~= atmosScreens.main and holds(monitor, x, y) then return monitor end
     end
     return nil
+end
+-- Whether another screen than the one at `screen`'s corner has the place (x, y).
+function atmosScreens.beyond(screen, x, y)
+    for _, monitor in ipairs(atmosScreens.list()) do
+        if not (monitor.x == screen.x and monitor.y == screen.y) and holds(monitor, x, y) then return true end
+    end
+    return false
 end
 -- The workspace the main screen shows.
 function atmosScreens.workspace()
@@ -937,9 +946,11 @@ end
 -- Where a drag let go at `pos` would snap on `screen`, or nil.
 function atmosSnap.zoneAt(pos, screen)
     if pos == nil or screen == nil then return nil end
-    local leftEdge = pos.x <= screen.x + SNAP_EDGE
-    local rightEdge = pos.x >= screen.x + screen.width - 1 - SNAP_EDGE
-    local topEdge = pos.y <= screen.y + SNAP_EDGE
+    -- Where another screen goes on, there's no edge: a window on its way across isn't caught.
+    local function on(x, y) return atmosScreens.count > 1 and atmosScreens.beyond(screen, x, y) end
+    local leftEdge = pos.x <= screen.x + SNAP_EDGE and not on(screen.x - 1, pos.y)
+    local rightEdge = pos.x >= screen.x + screen.width - 1 - SNAP_EDGE and not on(screen.x + screen.width + 1, pos.y)
+    local topEdge = pos.y <= screen.y + SNAP_EDGE and not on(pos.x, screen.y - 1)
     local nearTop = pos.y < screen.y + SNAP_CORNER
     local nearBottom = pos.y > screen.y + screen.height - SNAP_CORNER
     if leftEdge then return nearTop and "top-left" or (nearBottom and "bottom-left" or "left") end

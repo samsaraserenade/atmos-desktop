@@ -2321,6 +2321,11 @@ screens = { b, a }; b.active_workspace = { id = 2 }; atmosScreens.settle(); say(
 atmosScreens.chosen, atmosScreens.first, atmosScreens.told = nil, nil, {}
 atmosScreens.own = { ['DP-1'] = { position = '-1440x0', scale = 1.25 }, ['DP-2'] = { position = '0x0' } }
 atmosScreens.settle(); say('own')
+-- The edge two screens share isn't one to snap at; the outer ones and the top are.
+b.x, a.x = 0, -1920
+local left, right = { x = -1920, y = 0, width = 1920, height = 1080 }, { x = 0, y = 0, width = 1920, height = 1080 }
+print('SCREENS edges: ' .. table.concat({ tostring(atmosSnap.zoneAt({ x = -1, y = 500 }, left)), tostring(atmosSnap.zoneAt({ x = 0, y = 500 }, right)),
+  tostring(atmosSnap.zoneAt({ x = -1920, y = 500 }, left)), tostring(atmosSnap.zoneAt({ x = 1919, y = 500 }, right)), tostring(atmosSnap.zoneAt({ x = 900, y = 0 }, right)) }, ' '))
 atmosScreens.set({ main = 'DP-1' }); say('own-chosen')
 screens = {}; atmosScreens.settle(); print('SCREENS none: main ' .. atmosScreens.main)`;
   const file = path.join(path.dirname(harness), 'screens.lua');
@@ -2335,6 +2340,7 @@ screens = {}; atmosScreens.settle(); print('SCREENS none: main ' .. atmosScreens
     'gone: main DP-1 | DP-1 0x0 1 54 ws1',
     'back: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 auto auto 0 ws2',
     'own: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 -1440x0 1.25 0 ws2',
+    'edges: nil nil left right top',
     'own-chosen: main DP-1 | DP-2 1440x0 auto 0 ws2 | DP-1 0x0 1.25 54 ws1',
     'none: main DP-1',
   ]);
