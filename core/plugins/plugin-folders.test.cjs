@@ -151,3 +151,35 @@ test('a file of grants it can’t read starts empty, and odd entries are dropped
     assert.deepEqual(t.grants().refs(), []);
   } finally { t.done(); }
 });
+
+test('a pipe in a given folder is refused at once: it would never end', async () => {
+  const t = setup();
+  try {
+    const g = t.grants();
+    g.add(MUSIC, t.music);
+    const pipe = path.join(t.music, 'pipe');
+    require('node:child_process').execFileSync('mkfifo', [pipe]);
+    const late = new Promise(resolve => setTimeout(() => resolve('still waiting'), 2000).unref());
+    assert.equal(await Promise.race([g.read(MUSIC, pipe).catch(error => error.message), late]), 'only files can be read');
+  } finally { t.done(); }
+});
+
+test('a few reads at a time for each plugin; the rest wait their turn, and one that fails gives up its place', async () => {
+  const t = setup();
+  try {
+    let open = 0, most = 0;
+    const promises = { ...fs.promises, open: async (...args) => {
+      most = Math.max(most, open += 1);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      open -= 1;
+      if (String(args[0]).endsWith('gone.mp3')) throw new Error('gone');
+      return fs.promises.open(...args);
+    } };
+    fs.writeFileSync(path.join(t.music, 'gone.mp3'), '');
+    t.grants().add(MUSIC, t.music);
+    const g = createFolderGrants({ file: t.file, atmosDir: t.atmosDir, home: t.home, fsImpl: { ...fs, promises } });
+    const all = await Promise.allSettled(Array.from({ length: 20 }, (_, n) => g.read(MUSIC, path.join(t.music, n % 3 ? path.join('Album', 'one.mp3') : 'gone.mp3'))));
+    assert.equal(all.filter(one => one.status === 'fulfilled').length, 13);
+    assert.equal(most, 4);
+  } finally { t.done(); }
+});

@@ -33,6 +33,8 @@ const crypto = require('crypto');
 
 const MAX_FOLDERS = 32;                    // per plugin
 const MAX_LISTED = 200000;                 // files one walk returns
+const MAX_VISITED = 1000000;               // files and folders one walk looks at
+const AT_ONCE = 4;                         // walks and reads of one plugin's at a time (the rest wait)
 const MAX_READ = 1024 * 1024 * 1024;       // bytes one read returns
 const MAX_WRITE = 1024 * 1024 * 1024;      // bytes one write takes
 const SYSTEM = ['/bin', '/boot', '/dev', '/etc', '/lib', '/lib64', '/opt', '/proc', '/root', '/run', '/sbin', '/srv', '/sys', '/usr', '/var'];
@@ -150,20 +152,37 @@ function createFolderGrants({ file, atmosDir, fsImpl = fs, home = os.homedir() }
     return where;
   }
 
+  // ref -> { running, waiting }: AT_ONCE walks and reads each, in the order they were asked for.
+  const busy = new Map();
+  async function inTurn(ref, work) {
+    const line = busy.get(ref) || { running: 0, waiting: [] };
+    busy.set(ref, line);
+    if (line.running < AT_ONCE) line.running += 1;
+    else await new Promise(resolve => line.waiting.push(resolve)); // the one that ends hands its place on
+    try { return await work(); } finally {
+      const next = line.waiting.shift();
+      if (next) next();
+      else if ((line.running -= 1) === 0) busy.delete(ref);
+    }
+  }
+  const walk = (ref, ...rest) => inTurn(ref, () => walkNow(ref, ...rest));
+  const read = (ref, ...rest) => inTurn(ref, () => readNow(ref, ...rest));
+
   /**
    * The files under `folder` (one `ref` was given), hidden ones left out,
    * links not followed: [{ path, size, modified }], sorted. `extensions`: only
    * those (lower case, no dot).
    */
-  async function walk(ref, folder, { extensions = null } = {}) {
+  async function walkNow(ref, folder, { extensions = null } = {}) {
     const root = resolve(ref, folder);
     const wanted = Array.isArray(extensions) && extensions.length ? new Set(extensions.map(e => String(e).toLowerCase().replace(/^\./, ''))) : null;
     const found = [];
+    let visited = 0;
     const visit = async directory => {
       let entries;
       try { entries = await fsImpl.promises.readdir(directory, { withFileTypes: true }); } catch { return; }
       for (const entry of entries) {
-        if (found.length >= MAX_LISTED) return;
+        if (found.length >= MAX_LISTED || (visited += 1) > MAX_VISITED) return;
         if (entry.name.startsWith('.')) continue;
         const full = path.join(directory, entry.name);
         if (entry.isDirectory()) await visit(full);
@@ -182,11 +201,14 @@ function createFolderGrants({ file, atmosDir, fsImpl = fs, home = os.homedir() }
   }
 
   /** A file's bytes, or `length` of them from `offset` (a negative offset counts from its end): { bytes, size }. */
-  async function read(ref, target, { offset = 0, length = null } = {}) {
+  async function readNow(ref, target, { offset = 0, length = null } = {}) {
     const where = resolve(ref, target);
-    const handle = await fsImpl.promises.open(where, 'r');
+    // A pipe or a device never answers, or never ends: opened without waiting, and refused.
+    const handle = await fsImpl.promises.open(where, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
     try {
-      const { size } = await handle.stat();
+      const stat = await handle.stat();
+      if (!stat.isFile()) throw new FolderError('only files can be read');
+      const { size } = stat;
       if (!Number.isFinite(offset)) offset = 0;
       let start = Math.trunc(offset);
       if (start < 0) start = Math.max(0, size + start);
