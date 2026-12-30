@@ -2303,6 +2303,10 @@ hl.dispatch = function(d) local g = d.arg or {} if d.dispatcher == 'window.move'
 atmosScreens.settle()
 local function press(what, x, y) pointer, followed = { x = x, y = y }, nil; atmosSnap.press(); print('CANVAS ' .. what .. ': ' .. tostring(followed)); atmosSnap.release() end
 press('bare', 3500, 900)
+hl.get_active_monitor = function() return a end
+local zoomed; hl.atmos.zoom = function(steps, ...) zoomed = steps .. ' ' .. table.concat({ ... }, ' ') return true end
+atmosCanvas.wheel(); print('CANVAS wheel: ' .. tostring(zoomed))
+zoomed = nil; pointer = { x = 2100, y = 200 }; atmosCanvas.wheel(); print('CANVAS wheel on a window: ' .. tostring(zoomed))
 press('on a window', 2100, 200)
 press('its edge', 1995, 200)
 b.active_workspace.has_fullscreen = true; press('fullscreen', 3500, 900); b.active_workspace.has_fullscreen = nil
@@ -2313,7 +2317,7 @@ atmosScreens.follow(); print('CANVAS stands: ' .. table.concat(moves, ','))`;
   const result = spawnSync('lua', [file, CONFIG, ''], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trim().split('\n').filter(line => line.startsWith('CANVAS ')).map(line => line.slice(7)), [
-    'bare: 0xa1 0xa2', 'on a window: nil', 'its edge: nil', 'fullscreen: nil', 'on the way: 0', 'stands: 0xa2 DP-1',
+    'bare: 0xa1 0xa2', 'wheel: 1 0xa1 0xa2', 'wheel on a window: nil', 'on a window: nil', 'its edge: nil', 'fullscreen: nil', 'on the way: 0', 'stands: 0xa2 DP-1',
   ]);
 });
 

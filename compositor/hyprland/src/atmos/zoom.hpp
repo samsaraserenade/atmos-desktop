@@ -6,7 +6,7 @@
 // An app can't work at another size (its pixels, its clicks), so while zoomed out the pointer is the canvas's, but over
 // the shell's windows: the wheel zooms around it, a drag pans (of a window: moves it; of its edge: resizes it), a click on a
 // window comes back in to it (centred, with the keyboard), the right button or Esc comes back in where the pointer is. Back at 100 %, where the view had moved
-// is where the windows are moved to, so nothing jumps.
+// is where the windows are moved to, so nothing jumps. Several screens are one view, zoomed together.
 #define WLR_USE_UNSTABLE
 
 #include "../desktop/DesktopTypes.hpp"
@@ -32,8 +32,8 @@ namespace AtmosBars::Zoom {
     bool zoom(double steps, const std::vector<PHLWINDOW>& windows);
     /**
      * Every one of the canvas's windows in view:
-     * zoomed out as far as that takes and no further, their middle in the work area's, gliding
-     * there. Asked again while they're fitted: home. `windows` as zoom's. False: nothing done.
+     * zoomed out as far as that takes and no further, their middle in the work area's (all the screens' together),
+     * gliding there. Asked again while they're fitted: home. `windows` as zoom's. False: nothing done.
      */
     bool fit(const std::vector<PHLWINDOW>& windows);
     /** The window grid's step in points (hyprland.lua atmosGrid; 0: off): a click on a window comes back in by whole steps of it. */

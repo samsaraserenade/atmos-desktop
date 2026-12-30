@@ -1,9 +1,10 @@
 // The desktop as a canvas, zoomed: see zoom.hpp.
 //
-// The view: a canvas point p (where a window really is, in layout points) is drawn at F + (p + O − F) × z, F the
-// monitor's middle, O how far the view has moved while zoomed out, z the zoom (1 at 100 %). Zooming around the pointer
+// The view: a canvas point p (where a window really is, in layout points) is drawn at F + (p + O − F) × z, F a point
+// that stays (a monitor's middle, or the middle of what's fitted in), O how far the view has moved while zoomed out, z the zoom (1 at 100 %). Zooming around the pointer
 // P keeps the canvas point under it, q = F + (P − F) / z − O, where it is: O = F + (P − F) / z − q. Back at 1 the view
-// is p + O, so every window is moved by O and O is 0 again: nothing jumps.
+// is p + O, so every window is moved by O and O is 0 again: nothing jumps. Several monitors are one view: layout points
+// are the whole layout's, so one F, O and z draw a window across two of them as one.
 #include "zoom.hpp"
 #include "look.hpp"
 #include "place.hpp"
@@ -21,6 +22,7 @@
 #include "../layout/target/Target.hpp"
 #include "../managers/eventLoop/EventLoopManager.hpp"
 #include "../managers/eventLoop/EventLoopTimer.hpp"
+#include "../managers/fullscreen/FullscreenController.hpp"
 #include "../managers/input/InputManager.hpp"
 #include "../output/Monitor.hpp"
 #include "../output/MonitorResources.hpp"
@@ -100,7 +102,7 @@ namespace {
 
     struct {
         bool                             active = false;
-        PHLMONITORREF                    monitor;
+        std::vector<PHLMONITORREF>       monitors; // the ones it's zoomed on
         std::vector<PHLWINDOWREF>        windows;
         double                           z = 1, zTarget = 1;
         Vector2D                         focus;  // F
@@ -168,18 +170,24 @@ namespace {
         return CBox{at.x, at.y, box.w / g_zoom.z, box.h / g_zoom.z};
     }
 
-    /** The zoomed monitor while Hyprland is drawing it, else none (another monitor: a window drawn there as it is). */
+    bool zoomedOn(const PHLMONITOR& monitor) {
+        return monitor && std::ranges::any_of(g_zoom.monitors, [&](const auto& each) { return each.lock() == monitor; });
+    }
+
+    /** A zoomed monitor while Hyprland is drawing it, else none (one that isn't: a window drawn there as it is). */
     PHLMONITOR drawingZoomed() {
         if (!g_zoom.active || g_zoom.z <= 0 || !g_pHyprRenderer)
             return nullptr;
         auto&      ctx     = g_pHyprRenderer->context();
         const auto monitor = ctx.active() ? ctx.m_data.pMonitor.lock() : nullptr;
-        return monitor && monitor == g_zoom.monitor.lock() ? monitor : nullptr;
+        return zoomedOn(monitor) ? monitor : nullptr;
     }
 
     void damage() {
-        if (const auto monitor = g_zoom.monitor.lock())
-            g_pHyprRenderer->damageMonitor(monitor);
+        for (const auto& each : g_zoom.monitors) {
+            if (const auto monitor = each.lock())
+                g_pHyprRenderer->damageMonitor(monitor);
+        }
     }
 
     SP<Layout::ITarget> movable(const PHLWINDOW& window) {
@@ -249,6 +257,7 @@ namespace {
         g_zoom.commits.clear();
         g_zoom.set.clear();
         g_zoom.windows.clear();
+        g_zoom.monitors.clear();
         g_zoom.z = g_zoom.zTarget = 1;
         g_zoom.offset             = {};
         g_zoom.q.reset();
@@ -331,10 +340,10 @@ namespace {
         g_zoom.zTarget = 1;
     }
 
-    /** Back in to `window`: 100 %, it in the middle of the work area, with the keyboard. */
-    void into(const PHLWINDOW& window) {
-        const auto monitor = g_zoom.monitor.lock();
-        if (!monitor)
+    /** Back in to `window`: 100 %, it in the middle of the work area it was clicked on (`at`), with the keyboard. */
+    void into(const PHLWINDOW& window, const Vector2D& at) {
+        const auto monitor = State::monitorState()->query().vec(at).run();
+        if (!zoomedOn(monitor))
             return;
         const CBox area = monitor->logicalBoxMinusReserved();
         const CBox box  = window->getFullWindowBoundingBox();
@@ -390,10 +399,39 @@ namespace {
         return {nullptr, Layout::CORNER_NONE};
     }
 
+    /** The window Hyprland has under the screen point `at` (where it really is). */
+    PHLWINDOW windowAt(const Vector2D& at) {
+        return Desktop::viewState()->hitTest().windowAt(at, Desktop::View::ALLOW_FLOATING | Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS);
+    }
+
     /** Over one of the shell's windows (pinned, over everything: the taskbar, the launcher): theirs as ever. */
     bool overShell(const Vector2D& at) {
-        const auto window = Desktop::viewState()->hitTest().windowAt(at, Desktop::View::ALLOW_FLOATING | Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS);
-        return pinned(window);
+        return pinned(windowAt(at));
+    }
+
+    /**
+     * The work area every window is fitted in: the zoomed monitors' together where they stand side by side (as high as
+     * they all are) or one over another (as wide), or `own` alone if that shows a box of `size` larger.
+     */
+    CBox fitArea(const PHLMONITOR& own, const Vector2D& size) {
+        const CBox alone = own->logicalBoxMinusReserved();
+        double     x0 = alone.x, y0 = alone.y, x1 = x0 + alone.w, y1 = y0 + alone.h; // all of them
+        double     l = x0, t = y0, r = x1, b = y1;                                   // what they share
+        for (const auto& each : g_zoom.monitors) {
+            const auto monitor = each.lock();
+            if (!monitor)
+                continue;
+            const CBox box = monitor->logicalBoxMinusReserved();
+            x0 = std::min(x0, box.x), y0 = std::min(y0, box.y), x1 = std::max(x1, box.x + box.w), y1 = std::max(y1, box.y + box.h);
+            l = std::max(l, box.x), t = std::max(t, box.y), r = std::min(r, box.x + box.w), b = std::min(b, box.y + box.h);
+        }
+        CBox       best  = alone;
+        const auto shows = [&](const CBox& area) { return std::min(area.w / size.x, area.h / size.y); };
+        for (const CBox& area : {CBox{x0, t, x1 - x0, b - t}, CBox{l, y0, r - l, y1 - y0}}) {
+            if (area.w > 0 && area.h > 0 && shows(area) > shows(best))
+                best = area;
+        }
+        return best;
     }
 
     CBox CZoomTransformer::transformedExtents(const CBox& currentBox) const {
@@ -419,7 +457,7 @@ namespace {
         const auto monitor = context.monitor.lock();
         const auto window  = m_window.lock();
         if (!m_on || !g_zoom.active || context.standalone || context.renderingSnapshot || !in.framebuffer || !in.framebuffer->getTexture() || !window || !monitor ||
-            monitor != g_zoom.monitor.lock() || g_zoom.z <= 0)
+            !zoomedOn(monitor) || g_zoom.z <= 0)
             return in;
         // What's shown of it on the monitor (Hyprland's outputBox, layout points), in the monitor's pixels, with the
         // point Hyprland pads by: the box it then draws this buffer at.
@@ -478,12 +516,20 @@ void Zoom::start() {
 
     auto& events = Event::bus()->m_events;
     g_zoom.listeners.push_back(events.render.preChecks.listen([](PHLMONITOR monitor) {
-        if (g_zoom.active && moving() && monitor == g_zoom.monitor.lock())
+        if (g_zoom.active && moving() && zoomedOn(monitor))
             tick(true);
     }));
     g_zoom.listeners.push_back(events.input.mouse.axis.listen([](IPointer::SAxisEvent event, Event::SCallbackInfo& info) {
         const auto at = g_pInputManager->getMouseCoordsInternal();
-        if (!g_zoom.active || event.axis != WL_POINTER_AXIS_VERTICAL_SCROLL || overShell(at))
+        if (event.axis != WL_POINTER_AXIS_VERTICAL_SCROLL)
+            return;
+        // Another screen's bare desktop: its wallpaper hears no pointer, so there's nothing under it to ask, as the main one's does.
+        if (!g_zoom.active && event.delta > 0 && State::monitorState()->monitors().size() > 1 && !windowAt(at)) {
+            runLua("atmosCanvas.wheel()");
+            info.cancelled = g_zoom.active;
+            return;
+        }
+        if (!g_zoom.active || overShell(at))
             return;
         info.cancelled = true;
         zoom(event.delta / WHEEL, {});
@@ -508,7 +554,7 @@ void Zoom::start() {
                 g_zoom.moving  = false;
                 info.cancelled = true;
                 if (click && window && !g_zoom.glide)
-                    into(window);
+                    into(window, at);
                 else if (!click && window)
                     dropped(window);
                 return;
@@ -623,21 +669,27 @@ void Zoom::stop() {
     g_zoom.timer = nullptr;
 }
 
-/** The canvas taken up (not zoomed yet): `windows` on the monitor the pointer is on, each drawn through the zoom. */
+/** The canvas taken up (not zoomed yet): `windows` on every monitor but one with a full-screen window or turned, each drawn through the zoom. */
 static bool begin(const std::vector<PHLWINDOW>& windows, const Vector2D& at) {
     const auto monitor = State::monitorState()->query().vec(at).run();
     // A rotated or flipped monitor's buffer isn't drawn as this draws it: not zoomed there.
     if (!monitor || monitor->m_transform != WL_OUTPUT_TRANSFORM_NORMAL)
         return false;
+    g_zoom.monitors = {monitor};
+    for (const auto& other : State::monitorState()->monitors()) {
+        if (other != monitor && other->m_transform == WL_OUTPUT_TRANSFORM_NORMAL && !Fullscreen::controller()->hasFullscreen(other))
+            g_zoom.monitors.emplace_back(other);
+    }
     std::vector<PHLWINDOWREF> kept;
     for (const auto& window : windows) {
-        if (movable(window) && window->m_monitor.lock() == monitor && !window->effects().hasActiveTransformers())
+        if (movable(window) && zoomedOn(window->m_monitor.lock()) && !window->effects().hasActiveTransformers())
             kept.emplace_back(window);
     }
-    if (kept.empty())
+    if (kept.empty()) {
+        g_zoom.monitors.clear();
         return false;
+    }
     g_zoom.active  = true;
-    g_zoom.monitor = monitor;
     g_zoom.windows = std::move(kept);
     g_zoom.z = g_zoom.zTarget = 1;
     g_zoom.focus              = monitor->logicalBox().middle();
@@ -688,7 +740,7 @@ bool Zoom::fit(const std::vector<PHLWINDOW>& windows) {
         return home();
     if (!g_zoom.active && !begin(windows, g_pInputManager->getMouseCoordsInternal()))
         return false;
-    const auto monitor = g_zoom.monitor.lock();
+    const auto          monitor = State::monitorState()->query().vec(g_pInputManager->getMouseCoordsInternal()).run();
     std::optional<CBox> all;
     for (auto& weak : g_zoom.windows) {
         const auto window = weak.lock();
@@ -710,8 +762,11 @@ bool Zoom::fit(const std::vector<PHLWINDOW>& windows) {
     }
     // Every window in the work area: as large as fits FIT of it (never past 100 %), their middle in its middle:
     // V(p) = F + (p + O − F) z, so O = F + (A − F) / z − B for the box's middle B at the area's middle A.
-    const CBox   area = monitor->logicalBoxMinusReserved();
+    const CBox   area = fitArea(monitor, all->size());
     const double z    = std::clamp(std::min(FIT * area.w / all->w, FIT * area.h / all->h), LEAST, 1.0);
+    // F at A, the view as it is (O' = O + (F − F') (1 − z) / z): they glide there straight.
+    g_zoom.offset     = g_zoom.offset + (g_zoom.focus - area.middle()) * ((1 - g_zoom.z) / g_zoom.z);
+    g_zoom.focus      = area.middle();
     const Vector2D o  = g_zoom.focus + (area.middle() - g_zoom.focus) / z - all->middle();
     g_zoom.q.reset();
     g_zoom.at.reset();
@@ -739,7 +794,7 @@ bool Zoom::zoom(double steps, const std::vector<PHLWINDOW>& windows) {
 }
 
 bool Zoom::showsOn(const Desktop::View::CWindowPresentation* presentation, const PHLMONITOR& monitor) {
-    return g_zoom.active && monitor && monitor == g_zoom.monitor.lock() && zoomed(presentation);
+    return g_zoom.active && zoomed(presentation) && zoomedOn(monitor);
 }
 
 bool Zoom::active() {
@@ -747,14 +802,13 @@ bool Zoom::active() {
 }
 
 std::optional<std::pair<Vector2D, double>> Zoom::shownAt(const PHLWINDOW& window) {
-    if (!g_zoom.active || !window || !g_zoom.monitor.lock() || !zoomed(window) || g_zoom.z <= 0)
+    if (!g_zoom.active || !window || !zoomed(window) || g_zoom.z <= 0)
         return std::nullopt;
     return std::pair{viewOf(window->getFullWindowBoundingBox().pos()), g_zoom.z};
 }
 
 std::optional<std::pair<Vector2D, double>> Zoom::drawnPoint(const PHLWINDOW& window, const Vector2D& at) {
-    const auto monitor = g_zoom.monitor.lock();
-    if (!g_zoom.active || !window || !monitor || !zoomed(window) || g_zoom.z <= 0)
+    if (!g_zoom.active || !window || !zoomed(window) || g_zoom.z <= 0)
         return std::nullopt;
     // Drawn where it really is (its own pass, unmoved since 0.57), then where the view has it
     // (CZoomTransformer::transform): a point on the screen back through the view is the canvas's point.

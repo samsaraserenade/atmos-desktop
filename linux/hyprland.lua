@@ -2185,8 +2185,8 @@ function atmosCanvas.grab()
     atmosCanvas.grabbed = found and following == true
     return atmosCanvas.grabbed
 end
--- Another screen's bare desktop pressed: its wallpaper hears no pointer (hypr.cjs underAll), so it's found here.
-function atmosCanvas.pressed()
+-- The pointer on another screen's bare desktop: its wallpaper hears no pointer (hypr.cjs underAll), so it's found here.
+local function bareElsewhere()
     if atmosScreens.count < 2 then return false end
     local found, pointer = pcall(function() return hl.get_cursor_pos() end)
     local screen = found and type(pointer) == "table" and pointer.x and atmosScreens.at(pointer.x, pointer.y)
@@ -2197,7 +2197,10 @@ function atmosCanvas.pressed()
         local rect = roleOf(window) ~= "wallpaper" and window.mapped ~= false and window.workspace and (window.pinned or window.workspace.id > 0) and outerRect(window)
         if rect and pointer.x >= rect.x - EDGE and pointer.x <= rect.x + rect.width + EDGE and pointer.y >= rect.y - EDGE and pointer.y <= rect.y + rect.height + EDGE then return false end
     end
-    return atmosCanvas.grab()
+    return true
+end
+function atmosCanvas.pressed()
+    return bareElsewhere() and atmosCanvas.grab()
 end
 -- Zoomed: Super and the wheel anywhere, or the wheel
 -- on the bare desktop (Atmos asks: hypr.cjs canvasZoom), zooms out around the pointer, the apps' windows drawn smaller
@@ -2207,12 +2210,16 @@ function atmosCanvas.zoom(steps)
     local bars = atmosBars.plugin()
     if bars == nil or type(bars.zoom) ~= "function" or type(steps) ~= "number" then return false end
     local addresses = {}
-    for _, window in ipairs(atmosCanvas.windows()) do
+    for _, window in ipairs(atmosCanvas.windows(true)) do
         if #addresses < 64 then addresses[#addresses + 1] = window.address end
     end
     atmosCanvas.tellLines(bars)
     local found, done = pcall(bars.zoom, steps, table.unpack(addresses))
     return found and done == true
+end
+-- The wheel on another screen's bare desktop, which the compositor says (the main one's page asks for itself).
+function atmosCanvas.wheel()
+    if bareElsewhere() then atmosCanvas.zoom(1) end
 end
 -- Super held for the wheel or a drag isn't a tap of it: the launcher stays shut as it's let go (superTap counts keys,
 -- and these are none; 12 Nov).
@@ -2230,7 +2237,7 @@ hl.bind("SUPER + mouse_up", function() superUsed() atmosCanvas.zoom(-1) end)
 -- Zoomed out, a window dragged is moved among the others; a click on it still comes back in to it (zoom.cpp).
 local function canvasAddresses()
     local addresses = {}
-    for _, window in ipairs(atmosCanvas.windows()) do
+    for _, window in ipairs(atmosCanvas.windows(true)) do
         if #addresses < 64 then addresses[#addresses + 1] = window.address end
     end
     return addresses
