@@ -51,6 +51,7 @@
 #include "../desktop/state/FadingOutState.hpp"
 #include "../event/EventBus.hpp"
 #include "../helpers/Drm.hpp"
+#include "../atmos/modes.hpp"
 #include "MonitorFrameScheduler.hpp"
 #include "OutputCommitCoordinator.hpp"
 #include <aquamarine/output/Output.hpp>
@@ -720,8 +721,12 @@ bool CMonitor::applyMonitorRule(Config::CMonitorRule&& pMonitorRule) {
             requestedModes.erase(requestedModes.begin() + 3, requestedModes.end());
         std::ranges::reverse(requestedModes.begin(), requestedModes.end());
 
-        if (m_output->preferredMode())
+        if (m_output->preferredMode()) {
             requestedModes.push_back(m_output->preferredMode());
+            // Atmos: the same size at the fastest the screen offers, tried first (atmos/modes.hpp).
+            requestedModes.append_range(AtmosBars::fasterModes(m_output->modes, m_output->preferredMode(),
+                                                               [](const auto& mode) { return mode->modeInfo.has_value() && (mode->modeInfo->flags & DRM_MODE_FLAG_INTERLACE); }));
+        }
     } else if (RULE->m_resolution == Vector2D(-1, -1)) {
         requestedStr = "highrr";
 
