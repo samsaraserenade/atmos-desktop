@@ -394,9 +394,10 @@ test('two plugins with one name: the text means the one whose row completed it',
 });
 
 test('Atmos\'s own commands without a key: the wallpaper, reloading', async () => {
-  const { suggest, CORE_COMMANDS } = await load();
+  const { suggest, commandList } = await load();
   const frames = require('../plugins/plugin-frames.cjs');
-  assert.deepEqual(CORE_COMMANDS.flatMap(command => [command.name, ...(command.aliases || [])]), [...frames.CORE_COMMAND_NAMES], 'plugins can\'t take any of them');
+  const all = commandList([], { power: true, terminal: true, files: true, screenshot: true, scale: true, restack: true, audio: true });
+  assert.deepEqual(all.flatMap(command => [command.name, ...(command.aliases || [])]), [...frames.CORE_COMMAND_NAMES], 'plugins can\'t take any of them');
   assert.deepEqual(suggest('rev/reload').rows[0].enter, { run: { command: 'reload', target: null } });
   const wallpaper = suggest('rev/wallpaper ');
   assert.deepEqual(titles(wallpaper), ['Wallpaper: Choose', 'Wallpaper: Next', 'Wallpaper: Paste']);

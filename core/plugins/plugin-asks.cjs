@@ -121,7 +121,7 @@ function createPluginAsks({
     const type = typeof options?.type === 'string' ? options.type.slice(0, 100) : '';
     const name = _saveName(options?.name, type);
     const extension = name.includes('.') ? name.split('.').pop() : '';
-    const shown = String(entry.manifest?.displayName || entry.id).replace(/[\u0000-\u001f]/g, '').slice(0, 60);
+    const shown = _shownName(entry);
     const win = BrowserWindow.fromWebContents(event.sender);
     const dialogOptions = {
       title: `Save a file from ${shown}`, buttonLabel: 'Save', defaultPath: path.join(_saveFolder(type), name),
@@ -293,7 +293,7 @@ function createPluginAsks({
     if (decision === 'refuse') return false;
     _linkQuestions.add(ref);
     try {
-      const name = entry.manifest?.displayName || entry.id;
+      const name = _shownName(entry);
       // Asked over the desktop window when a background frame asks (its own is never shown).
       const win = _roles.of(event)?.role === ROLE.background ? _desktopWindow() : BrowserWindow.fromWebContents(event.sender);
       const question = {

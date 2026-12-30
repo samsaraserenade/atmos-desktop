@@ -327,7 +327,7 @@ test('commands come from the manifest as plain text, never Atmos\'s own names, a
   ]);
   assert.deepEqual(aliased.map(command => command.aliases), [['pause', 'resume', 'toggle'], undefined],
     'its own and other commands\' names, Atmos\'s, bad ones and repeats dropped; at most 3');
-  assert.deepEqual(frames.CORE_COMMAND_NAMES, ['settings', 'plugins', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload']);
+  assert.deepEqual(declared(frames.CORE_COMMAND_NAMES.map(name => ({ name }))), [], 'none of Atmos\'s');
 });
 
 test('bridge: a frame\'s calls to a main.cjs say which frame; Core hears when it goes (R17)', async () => {
@@ -392,4 +392,11 @@ test('a slot and nothing else: sandboxed, with no panel or command; settings of 
   assert.equal(of({ taskbar: true, boot: true, commands: [{ name: 'sky', label: 'Sky' }] }), false);
   assert.equal(of({ boot: true }), false);
   assert.equal(of({ taskbar: true, boot: true }, ['boot.js'], { access: 'full' }), false);
+});
+
+test('a taskbar box is never called Atmos', () => {
+  const label = (taskbar, displayName) => frames.describeSlot({ kind: 'plugin', id: 'my-box', manifest: { displayName, contributes: { taskbar } } }, []).label;
+  assert.equal(label({ label: 'Atmos' }, 'Boxes'), 'Boxes');
+  assert.equal(label(true, 'ATMOS'), 'My Box');
+  assert.equal(label({ label: 'Atmos Weather' }), 'Atmos Weather');
 });

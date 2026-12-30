@@ -22,8 +22,11 @@
  * only its address, cc, bcc, subject, body and in-reply-to (safeMailto).
  */
 
+const { withoutInvisibles } = require('./plugin-frames.cjs');
+
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 const MAX_URL = 8192;
+const NOT_SHOWN = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g; // line breaks, control and direction characters
 const CLICK_MS = 5000; // Chrome's transient user activation
 
 // The fields of a mailto: link handed on (RFC 6068's, and a reply's); any
@@ -72,10 +75,14 @@ function linkDecision({ access, focused = false, actedAt = 0, now = Date.now(), 
   return asking ? 'refuse' : 'ask';
 }
 
-/** What the question says: where the link goes, in a few words. */
+/** What the question says: where the link goes, in a few words on one line. */
 function describeLink(href) {
   const parsed = new URL(href);
-  if (parsed.protocol === 'mailto:') return `an email to ${decodeURIComponent(parsed.pathname).slice(0, 120) || 'someone'}`;
+  if (parsed.protocol === 'mailto:') {
+    let to = parsed.pathname;
+    try { to = decodeURIComponent(to); } catch { /* as written */ }
+    return `an email to ${withoutInvisibles(to.replace(NOT_SHOWN, ' ')).replace(/\s+/g, ' ').trim().slice(0, 120) || 'someone'}`;
+  }
   return parsed.host;
 }
 

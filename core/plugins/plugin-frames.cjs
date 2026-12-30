@@ -34,6 +34,7 @@
 
 const crypto = require('crypto');
 const path = require('path');
+const { isAtmos } = require('./atmos-name.cjs');
 const { normalizePermissions } = require('./plugin-permissions.cjs');
 const { windowWishes } = require('./plugin-windows.cjs');
 const { IGNORED_NAMES } = require('./plugin-integrity.cjs');
@@ -262,8 +263,14 @@ function describeContributions(entry, files) {
 // "contributes.commands" so Atmos can list them while the plugin's frames
 // are away and show them before a sandboxed plugin is approved. Core's
 // own names can't be taken.
-// command-list.js CORE_COMMANDS' names (command-list.test.cjs checks they agree).
-const CORE_COMMAND_NAMES = Object.freeze(['settings', 'plugins', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload']);
+// Every name and alias of command-list.js's own commands, whether they're
+// listed on this computer or not (command-list.test.cjs checks they agree).
+const CORE_COMMAND_NAMES = Object.freeze([
+  'settings', 'plugins', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload',
+  'output', 'audio', 'sound', 'volume', 'scale', 'terminal', 'files', 'find', 'locate',
+  'screenshot', 'snip', 'record', 'recording', 'video', 'order', 'restack', 'reset-windows', 'intro',
+  'power', 'lock', 'sleep', 'suspend', 'logout', 'log-out', 'reboot', 'restart', 'shutdown', 'poweroff', 'power-off',
+]);
 const COMMAND_NAME = /^[a-z][a-z0-9-]{0,29}$/;
 const MAX_COMMANDS = 30;
 
@@ -337,7 +344,8 @@ function describeSlot(entry, files) {
   const icon = safeRelative(def.icon);
   const popup = safeRelative(def.popup);
   return {
-    label: plainLabel(def.label, plainLabel(manifest.displayName, titleCase(entry.id))),
+    // Never Atmos's own name: its button is on the same bar.
+    label: [def.label, manifest.displayName].map(name => plainLabel(name, '')).find(name => name && !isAtmos(name)) || titleCase(entry.id),
     icon: icon && icon.endsWith('.svg') && files.includes(icon) ? icon : null,
     click: def.click === true,
     popup: def.click !== true && popup && popup.endsWith('.js') && files.includes(popup)

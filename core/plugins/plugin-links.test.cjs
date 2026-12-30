@@ -41,3 +41,10 @@ test('a mailto: keeps only its address, cc, bcc, subject, body and in-reply-to: 
   assert.equal(safeMailto('mailto:a@b'), 'mailto:a@b');
   assert.equal(safeMailto('https://example.com/?attach=x'), 'https://example.com/?attach=x', 'only mailto: is touched');
 });
+
+test('the question is one line, whatever the address holds', () => {
+  const { describeLink } = require('./plugin-links.cjs');
+  assert.equal(describeLink('mailto:a@example.com%0Asecond%20line'), 'an email to a@example.com second line');
+  assert.equal(describeLink('mailto:%E2%80%AEa@example.com'), 'an email to a@example.com');
+  assert.equal(describeLink('mailto:%E0%A4%A'), 'an email to %E0%A4%A', 'not an address anyone can read: as written');
+});

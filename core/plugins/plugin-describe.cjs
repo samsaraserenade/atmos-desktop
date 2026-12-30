@@ -9,6 +9,7 @@
  *     trust(), dependencyState(), dependents(), extensionPreferences(),
  *     devFolders()   main.js's own, as they are now
  */
+const { isAtmos } = require('./atmos-name.cjs');
 const { exportDetails, describeExports, sharingRisk, SYSTEM_INVOKES } = require('./plugin-permissions.cjs');
 const { normalizeDependencies, refOf } = require('./plugin-dependencies.cjs');
 const { createInvokeAuthorizer } = require('./invoke-authorizer.cjs');
@@ -140,7 +141,7 @@ function createPluginDescribe({
   /** Who it says made it. Anyone can write a name; only Atmos's own files and keys get to be Atmos. */
   function _creatorOf(entry, trust) {
     const said = typeof entry.manifest?.publisher === 'string' ? entry.manifest.publisher.trim() : '';
-    if (said.toLowerCase() !== 'atmos') return said || null;
+    if (!isAtmos(said)) return said || null;
     return entry.source === 'bundled' || entry.source === 'core' || trust?.authorSignature?.known === true ? said : null;
   }
 
