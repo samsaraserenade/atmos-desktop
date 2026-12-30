@@ -2317,6 +2317,11 @@ rules = {}; atmosScreens.settle(); print('SCREENS again: ' .. tostring(next(rule
 atmosScreens.set({ main = 'DP-2' }); say('chosen')
 screens = { a }; atmosScreens.settle(); say('gone')
 screens = { b, a }; b.active_workspace = { id = 2 }; atmosScreens.settle(); say('back')
+-- Another size: Atmos told, once each.
+local told = {}
+atmosTell = function(word) told[#told + 1] = word end
+b.width = 1280; atmosScreens.settle(); atmosScreens.settle(); print('SCREENS sized: ' .. table.concat(told, ' '))
+b.width = 1920; atmosScreens.settle()
 -- Your own: the main one is the one put at 0x0, though another came first; another chosen, they keep their places to each other.
 atmosScreens.chosen, atmosScreens.first, atmosScreens.told = nil, nil, {}
 atmosScreens.own = { ['DP-1'] = { position = '-1440x0', scale = 1.25 }, ['DP-2'] = { position = '0x0' } }
@@ -2339,6 +2344,7 @@ screens = {}; atmosScreens.settle(); print('SCREENS none: main ' .. atmosScreens
     'chosen: main DP-2 | DP-1 auto auto 0 ws2 | DP-2 0x0 1 54 ws1',
     'gone: main DP-1 | DP-1 0x0 1 54 ws1',
     'back: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 auto auto 0 ws2',
+    'sized: screens',
     'own: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 -1440x0 1.25 0 ws2',
     'edges: nil nil left right top',
     'own-chosen: main DP-1 | DP-2 1440x0 auto 0 ws2 | DP-1 0x0 1.25 54 ws1',

@@ -170,7 +170,7 @@ hl.monitor({
 -- What your own config (atmos-local.lua) says of a screen stands, its place counted from the main one.
 -- (atmosScreens is a global so Atmos's `hyprctl eval` and linux/tests/hyprland.test.cjs can reach it.)
 atmosScreens = { scale = DISPLAY.scale, autohide = DISPLAY.autohide, chosen = DISPLAY.mainScreen,
-    main = nil, first = nil, own = {}, told = {}, shown = {}, strays = {}, count = 0 }
+    main = nil, first = nil, own = {}, told = {}, shown = {}, strays = {}, sizes = {}, count = 0 }
 function atmosScreens.list()
     local list = {}
     local found, monitors = pcall(function() return hl.get_monitors() end)
@@ -337,6 +337,19 @@ function atmosScreens.settle()
     atmosScreens.first = atmosScreens.first or main.name
     local mainX, mainY = placeOf(ownRule(main))
     for _, monitor in ipairs(list) do sayScreen(monitor, main, mainX or 0, mainY or 0) end
+    -- A size changed (the resolution, a scale): Atmos lays the main one out again, its windows on another are fitted here.
+    local sizes = {}
+    for _, monitor in ipairs(list) do
+        local size = string.format("%.0fx%.0f", monitor.width / monitor.scale, monitor.height / monitor.scale)
+        sizes[monitor.name] = size
+        if monitor.name == main.name then
+            if atmosScreens.mainSize and atmosScreens.mainSize ~= size then atmosTell("screens") end
+            atmosScreens.mainSize = size
+        elseif atmosScreens.sizes[monitor.name] and atmosScreens.sizes[monitor.name] ~= size then
+            atmosScreens.refit(monitor)
+        end
+    end
+    atmosScreens.sizes = sizes
     if #list == 1 and atmosScreens.count <= 1 then atmosScreens.count = 1 return end
     hl.workspace_rule({ workspace = "1", monitor = main.name, default = true })
     hl.workspace_rule({ workspace = "3", monitor = main.name })
@@ -1069,6 +1082,20 @@ function atmosSnap.follow(before, area)
             if snapped.rect then placeAt(window, snapped.rect) end
         else
             atmosSnap.snapped[address] = nil
+        end
+    end
+end
+-- Another screen than the main one has a new size: what fills it, or a part of it, does again.
+function atmosScreens.refit(monitor)
+    local area = atmosMax.areaOn(monitor)
+    for _, window in ipairs(hl.get_windows()) do
+        if window.monitor and window.monitor.name == monitor.name then
+            local snapped = atmosSnap.snapped[window.address]
+            if atmosMax.max[window.address] then placeAt(window, area)
+            elseif snapped then
+                snapped.rect, snapped.part = atmosSnap.rect(snapped.zone, area), nil
+                if snapped.rect then placeAt(window, snapped.rect) end
+            end
         end
     end
 end

@@ -365,6 +365,7 @@ function createWindow() {
       // A window's corners went square or round in Hyprland (maximised, snapped, back: hypr.cjs squareSignal):
       // the window list read again, so its page draws its edge for it (_windowLook.tellSquare).
       else if (command === 'square') void _windows?.resync();
+      else if (command === 'screens') _layOut();
       // Super+V: clipboard history, opened or closed (with the shell's windows only: it's drawn in one).
       else if (command === 'clipboard') _toggleClipboard();
       // Super+O: Order Windows, or back as they were.
@@ -775,6 +776,9 @@ async function _hyprEvalOk(lua) {
   if (answer !== 'ok') throw new Error(answer || 'Hyprland refused it');
 }
 
+/** The shell and the work area for the main screen as it is now: its scale, its size, or another one chosen. */
+function _layOut() { void _shell?.relayout().then(() => _windowLook.tellWorkArea()); }
+
 /** `hyprctl monitors -j`'s text, on the same socket: starting hyprctl for it held this process 3 ms (23 Dec) as the launcher opened. */
 async function _hyprMonitors() {
   try {
@@ -1150,7 +1154,7 @@ createRecordingMain({ electron: { app }, page: _page, roles: _roles, ROLE, runPr
 // The screen's scale, the pointer, the keyboard, sound, Wi-Fi, Bluetooth, power and brightness.
 const _devices = createDevicesMain({
   electron: { app }, page: _page, ROLE, runProgram: _runProgram, hyprMonitors: _hyprMonitors,
-  runInTerminal: line => _runInTerminal(line), onScale: () => { void _shell?.relayout().then(_windowLook.tellWorkArea); },
+  runInTerminal: line => _runInTerminal(line), onScale: _layOut,
 });
 const { display: _display } = _devices;
 
