@@ -43,9 +43,6 @@ hyphens. It needs git and Node 22 or later, and nothing else. You get a panel wi
 **Step 2:** Run it. In Settings → Plugins → Sources, choose **Develop from
 a folder** and pick yours.
 
-Until 2.0.30 is out, rename `plugin.json` to `extension.json` for this:
-2.0.29 and earlier only read that name.
-
 It reloads every time you save. Adding or removing a surface (a new
 `boot.js`, say) needs a restart.
 
