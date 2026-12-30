@@ -157,7 +157,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     const conversion = () => (subject.convert ? [(convert = createConvert({ ...subject.convert, onEscape })).element] : []);
     switch (subject.kind) {
       case 'none':
-        body.append(note('Choose a file to see it here'));
+        tools.append(note('Choose a file to see it here'));
         return;
       case 'drive':
         cleanup = createCleanup({ api, path: subject.path, ...drive });

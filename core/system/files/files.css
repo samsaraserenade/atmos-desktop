@@ -613,6 +613,10 @@ video.files-preview-picture { width:100%; background:#000; }
 .files-preview-tools .files-text-state { flex:none; }
 .files-preview-tools .files-text-state:empty { display:none; }
 .files-preview-titles { flex:2 1 0; }
+/* Nothing chosen: what the panel's for, where those would be; the folder's name first, and alone in a narrow one. */
+.files-preview-tools > .files-preview-note { flex:0 9999 auto; padding:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.files-preview-titles:has(+ .files-preview-tools > .files-preview-note) { flex:1 1 auto; }
+@container files-preview (max-width: 340px) { .files-preview-tools > .files-preview-note { display:none; } }
 .files-preview-tools .files-history { flex:0 1 auto; max-width:42%; }
 @container files-preview (max-width: 620px) {
   .files-preview-head:has(.files-history:not([hidden])) { flex-wrap:wrap; row-gap:2px; padding-bottom:4px; }

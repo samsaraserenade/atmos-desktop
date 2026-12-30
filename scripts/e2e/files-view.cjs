@@ -730,13 +730,11 @@ function plantHome(home) {
       const item = files.locator('.files-menu [role="menuitem"], .files-menu button, .files-menu .ctx-item').filter({ hasText: label }).first();
       await item.click();
     };
-    await menuPick('Pictures', 'Move up');
-    const moved = await waitFor(placeNames, list => list.indexOf('Pictures') < list.indexOf('Documents'), 40, 100);
     await menuPick('Videos', 'Remove from Places');
     const removed = await waitFor(placeNames, list => !list.includes('Videos'), 40, 100);
     const file = fs.readFileSync(path.join(xdg.XDG_CONFIG_HOME, 'gtk-3.0', 'bookmarks'), 'utf8');
-    check('Places: Home and Downloads fixed, then yours, then the Trash; Move up and Remove from Places, written to GTK\'s bookmarks', startPlaces[0] === 'Home' && startPlaces.at(-1) === 'Trash' && !startPlaces.includes('Music')
-      && moved.indexOf('Pictures') < moved.indexOf('Documents') && !removed.includes('Videos') && file.indexOf('Pictures') < file.indexOf('Documents') && !file.includes('Videos'), { startPlaces, moved, removed, file });
+    check('Places: Home and Downloads, then yours, then the Trash, until they\'re dragged (files.cjs); Remove from Places, written to GTK\'s bookmarks', startPlaces[0] === 'Home' && startPlaces.at(-1) === 'Trash' && !startPlaces.includes('Music')
+      && !removed.includes('Videos') && !file.includes('Videos') && file.includes('Pictures'), { startPlaces, removed, file });
 
     current = 'Closing with text not saved';
     await place('Documents').click();
