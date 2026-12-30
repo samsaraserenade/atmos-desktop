@@ -238,7 +238,7 @@ function takeTaskbarApps(payload) {
   render();
 }
 // ── The shutdown animation (intro.js; main.js _outBeforePower, shell:intro) ───
-// The main screen's taskbar alone plays it.
+// Every screen's taskbar draws its part of it; the main one's alone says how it goes.
 let introMade = null;
 let wallpaperTone = null; // the wallpaper's average colour (core/system/wallpaper/tone.js)
 function introSays(said) {
@@ -248,9 +248,11 @@ function introSays(said) {
   introMade ||= import('./intro.js').then(({ createIntro }) => createIntro({
     bar,
     tone: wallpaperTone,
-    done: stats => { introMade = null; void core?.taskbar?.introDone(stats); },
-    atSplash: stats => { void core?.taskbar?.introAtSplash(stats); },
-  })).catch(error => { console.warn('[intro]', error.message); void core?.taskbar?.introDone(null); return null; });
+    screen,
+    screens: Array.isArray(said?.screens) ? said.screens : [],
+    done: stats => { introMade = null; if (!screen) void core?.taskbar?.introDone(stats); },
+    atSplash: stats => { if (!screen) void core?.taskbar?.introAtSplash(stats); },
+  })).catch(error => { console.warn('[intro]', error.message); if (!screen) void core?.taskbar?.introDone(null); return null; });
   if (said?.play) void introMade.then(intro => intro?.play({ run: said.run }));
 }
 let stateIn = false;
@@ -258,7 +260,7 @@ let windowsIn = false;
 function knownNow() { if (stateIn && windowsIn) known = true; }
 link?.onMessage((topic, payload) => {
   if (topic === 'bar-join') joinBar(payload?.screen === screen ? payload.join : null);
-  if (topic === 'intro' && !screen) introSays(payload);
+  if (topic === 'intro') introSays(payload);
   if (topic === 'wallpaper-tone') wallpaperTone = payload?.rgb ?? null;
   if (topic === 'apps') { apps = Array.isArray(payload?.list) ? payload.list : []; render(); }
   if (topic === 'taskbar-apps') takeTaskbarApps(payload);
@@ -268,7 +270,7 @@ link?.onMessage((topic, payload) => {
 void link?.state().then(state => {
   if (state?.['bar-join']?.screen === screen) joinBar(state['bar-join'].join);
   if (state?.['wallpaper-tone']) wallpaperTone = state['wallpaper-tone'].rgb ?? null;
-  if (state?.intro && !screen) introSays(state.intro);
+  if (state?.intro) introSays(state.intro);
   if (Array.isArray(state?.apps?.list)) { apps = state.apps.list; render(); }
   if (state?.asks) takeAsks(state.asks);
   if (state?.['taskbar-apps']) takeTaskbarApps(state['taskbar-apps']);

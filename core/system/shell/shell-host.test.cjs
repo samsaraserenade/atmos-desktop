@@ -220,6 +220,15 @@ test('another screen: a taskbar and a wallpaper of its own, placed there; the la
   assert.equal(kept('0xd'), "1920, 666, 1280, 54, 'DP-2'");
   assert.equal(kept('0xe'), "1920, 0, 1280, 720, 'DP-2'");
   assert.equal(named('Atmos Taskbar @DP-2').title, 'Atmos Taskbar', 'titled as the main one from then on');
+  // The shutdown animation: every screen's taskbar over all of its own, unblurred, and back.
+  assert.deepEqual(host.layout(), [{ name: null, x: 0, y: 0, width: 1920, height: 1080 }, { name: 'DP-2', x: 1920, y: 0, width: 1280, height: 720 }]);
+  host.taskbar({ fill: true });
+  assert.equal(kept('0xa'), '0, 0, 1920, 1080');
+  assert.equal(kept('0xd'), "1920, 0, 1280, 720, 'DP-2'");
+  assert.ok(['0xa', '0xd'].every(address => evals.includes(lua.noBlurWindow(address))));
+  host.taskbar({ fill: false });
+  assert.equal(kept('0xd'), "1920, 666, 1280, 54, 'DP-2'");
+  assert.ok(evals.includes(lua.blurWindow('0xd')));
   list = list.map(window => (window.address === '0xd' ? { ...window, title: 'Atmos Taskbar' } : window));
   const page = named('Atmos Taskbar @DP-2').webContents;
   assert.deepEqual(host.screens(), ['DP-2']);

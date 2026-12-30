@@ -43,7 +43,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   const asked = new Map();     // `${address} ${kind}` -> { what, at }: the last of each kind asked of a window (place, float, pin…)
   const shownOn = new Map(); // address -> the workspace a window was last on, where it comes back to from minimised
   const state = { autohide: false, revealed: false, fullscreen: false, grow: 0, fill: false };
-  let taskbarUnblurred = false; // told Hyprland not to blur its window (the shutdown animation: all of it's clear)
+  const unblurred = new Set(); // the taskbars Hyprland's told not to blur (the shutdown animation: all of it's clear)
   const bar = { shown: false, on: null, height: BAR_SIZE.height, standing: 0, tall: 0 }; // the command bar's window; how tall its page draws
   let switcherShown = false;                   // Alt+Tab's window
   let switcherSize = { width: 160, height: 160 }; // what its page draws
@@ -202,7 +202,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const area = areaOf(screenOf(surface));
       if (!area.name) return null;
       if (kindOf(surface) === 'wallpaper') return place(area, { x: 0, y: 0, width: area.width, height: area.height });
-      return place(area, taskbarPlace(area, { autohide: state.autohide, revealed: revealed.has(area.name), fullscreen: fullscreenOn(area) }));
+      return place(area, taskbarPlace(area, { autohide: state.autohide, revealed: revealed.has(area.name), fullscreen: fullscreenOn(area), fill: state.fill }));
     }
     if (surface === 'taskbar') return taskbarPlace(screen, state);
     if (surface === 'bar') { const area = areaOf(bar.on); return place(area, barPlace(area, { shown: bar.shown, height: bar.height })); }
@@ -274,8 +274,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       // Pinned by address here, as no rule pins them.
       } else if (!window.pinned) ask(window.address, 'pin', lua.pinWindow(window.address));
       // Covering the screen for the shutdown animation: Hyprland would blur all that's behind it.
-      if (surface === 'taskbar' && taskbarUnblurred !== state.fill) {
-        taskbarUnblurred = state.fill;
+      if (kindOf(surface) === 'taskbar' && unblurred.has(window.address) !== state.fill) {
+        unblurred[state.fill ? 'add' : 'delete'](window.address);
         void hyprEval(state.fill ? lua.noBlurWindow(window.address) : lua.blurWindow(window.address)).catch(() => {});
       }
       const target = targetFor(surface);
@@ -349,7 +349,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   function placeNow(window, target, extra = '') {
     fixSize(surfaceOf(window), target);
     asked.set(`${window.address} place`, { what: placeSaid(target), at: Date.now() });
-    void hyprEval(`${lua.placeWindow(window.address, target)}${extra ? `; ${extra}` : ''}; ${lua.keepWindow(window.address, target)}`).catch(error => warn(`[shell] place failed: ${error.message}`));
+    return hyprEval(`${lua.placeWindow(window.address, target)}${extra ? `; ${extra}` : ''}; ${lua.keepWindow(window.address, target)}`).catch(error => warn(`[shell] place failed: ${error.message}`));
   }
 
   /**
@@ -390,7 +390,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
         keyboard.take(surface);
         state.shown = true;
         state.on = on;
-        placeNow(window, targetFor(surface), join(lua.focusWindow(window.address), lua.raiseWindow(window.address), also(true)));
+        placeNow(window, targetFor(surface), join(lua.focusWindow(window.address), lua.raiseWindow(window.address), also(true)))
+          .then(() => hyprEval(lua.pointerAgain())).catch(() => {}); // once it's there: with the move itself it's still what was beneath
         return true;
       },
       /** Going, still on the screen: the keyboard's back with the window that had it already, not once it's gone. */
@@ -546,6 +547,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const part = (at - over.x) / over.width;
       return { screen: over.name, side: part < 1 / 3 ? 'left' : part > 2 / 3 ? 'right' : 'centre', own: over.name === own.name };
     },
+    /** Every screen, the main one first (name null), from its corner: { name, x, y, width, height }. */
+    layout() { return [null, ...this.screens()].map(areaOf).map(({ name, x, y, width, height }) => ({ name, x, y, width, height })); },
     /** The screen the launcher opens on next, by name (the one you're on). */
     barOn(name) { if (!bar.shown) bar.on = areaOf(name).name; },
     /** The screen a window is on, by name, or null for the main one; minimised, the one it was on. */

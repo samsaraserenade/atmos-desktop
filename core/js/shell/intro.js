@@ -14,6 +14,9 @@
  * taskbar, each thing on it appearing as the wave reaches it, while the painting
  * spreads from the same point.
  *
+ * Several screens are one picture (`screens`): each one's taskbar window draws its own part, by where it is from the
+ * main one, which has the mark. The dark comes in from the farthest screen towards it.
+ *
  * Anything going wrong here ends it, and main.js ends it regardless after a
  * while: never a dark screen.
  */
@@ -57,9 +60,9 @@ void main() { v = a * .5 + .5; gl_Position = vec4(a, 0., 1.); }`;
 const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v; out vec4 o;
-uniform vec2 impact, lamp;
+uniform vec2 impact, lamp, size, from;
 uniform vec3 glow;
-uniform float ratio, front, lampPower, lampReach, rimPower;
+uniform float front, lampPower, lampReach, rimPower;
 const vec3 GROUND = vec3(.0196, .0196, .0235);
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -73,15 +76,16 @@ float fbm(vec2 p) {
   return sum;
 }
 void main() {
-  vec2 p = v * vec2(ratio, 1.);
+  vec2 p = v * size; // in the main screen's heights
   // The mark's light, in the dark: what you can just make out before it all comes up.
-  float lampDistance = length(p - lamp * vec2(ratio, 1.));
+  float lampDistance = length(p - lamp * size);
   float lit = lampPower * exp(-(lampDistance * lampDistance) / (lampReach * lampReach));
   float covered = 0., developed = 0., rim = 0.;
   if (front > -.55) {
     // How far the paint has come: a distance from the impact made uneven, so its edge creeps and fingers.
-    float coarse = fbm(p * 2.6 + 3.1), fine = fbm(p * 11. + 8.7);
-    float past = front - (length(p - impact * vec2(ratio, 1.)) + (coarse - .5) * .7 + (fine - .5) * .13);
+    vec2 q = p + from; // one unevenness across every screen
+    float coarse = fbm(q * 2.6 + 3.1), fine = fbm(q * 11. + 8.7);
+    float past = front - (length(p - impact * size) + (coarse - .5) * .7 + (fine - .5) * .13);
     covered = smoothstep(-.012, .13, past);
     developed = smoothstep(.02, .75, past);
     rim = exp(-pow((past - .025) / .036, 2.)) * rimPower * (.4 + .9 * fine);
@@ -117,7 +121,7 @@ function startPaint(canvas) {
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
   gl.clearColor(0, 0, 0, 0);
-  const at = Object.fromEntries(['impact', 'lamp', 'glow', 'ratio', 'front', 'lampPower', 'lampReach', 'rimPower'].map(name => [name, gl.getUniformLocation(program, name)]));
+  const at = Object.fromEntries(['impact', 'lamp', 'glow', 'size', 'from', 'front', 'lampPower', 'lampReach', 'rimPower'].map(name => [name, gl.getUniformLocation(program, name)]));
   return { gl, at };
 }
 
@@ -127,8 +131,9 @@ function startPaint(canvas) {
  * a preview's over or it failed. stats: { frames, slowest, slow }. `tone`: the
  * wallpaper's average colour (wallpaper-tone.js), whose hue its light is; with
  * none, or grey, the tint set in Settings'; with that grey too, a soft white.
+ * `screen`: this one's name (null: the main one); `screens`: all of them, { name, x, y, width, height } from the main one's corner.
  */
-export function createIntro({ bar, tone = null, done = () => {}, atSplash = () => {} }) {
+export function createIntro({ bar, tone = null, screen = null, screens = [], done = () => {}, atSplash = () => {} }) {
   clearInterval(letGoTimer); // another straight after one: this one's holding the taskbar now
   const root = document.documentElement;
   const tint = name => colourOf(getComputedStyle(root).getPropertyValue(name));
@@ -163,6 +168,10 @@ export function createIntro({ bar, tone = null, done = () => {}, atSplash = () =
   if (!paint) paintCanvas.style.background = '#050506';
 
   let W = 1, H = 1, ratio = 1;
+  let main = { x: 0, y: 0, width: 1, height: 1 }; // the main screen, from this one's corner
+  let farX = 1;        // how far the wave goes
+  let far = 1;         // and the painting, in the main screen's heights
+  let toLeft = false;  // a screen on the left of the main one: a wave that way too
   let landing = { x: 25.5, y: 0 };
   let direction = 0;   // which way the clock's running; 0: resting on the splash
   function fit() {
@@ -174,19 +183,27 @@ export function createIntro({ bar, tone = null, done = () => {}, atSplash = () =
     const paintRatio = Math.min(ratio, SMALLEST_PAINT / W);
     paintCanvas.width = Math.round(W * paintRatio);
     paintCanvas.height = Math.round(H * paintRatio);
+    const own = screen === null ? null : screens.find(item => item.name === screen);
+    const from = own || { x: 0, y: 0 };
+    const all = (screens.length > 1 && (screen === null || own) ? screens : [{ name: null, x: 0, y: 0, width: W, height: H }])
+      .map(item => ({ ...item, x: item.x - from.x, y: item.y - from.y }));
+    main = all.find(item => item.name === null) || { x: 0, y: 0, width: W, height: H };
     // It lands exactly on the taskbar's own mark.
-    const box = bar.querySelector('.sidebar-footer-name')?.getBoundingClientRect();
-    landing = box && box.width ? { x: box.left + box.width / 2, y: box.top + box.height / 2, height: box.height } : { x: 25.5, y: H - 27, height: 20 };
+    const box = screen === null && bar.querySelector('.sidebar-footer-name')?.getBoundingClientRect();
+    landing = box && box.width ? { x: box.left + box.width / 2, y: box.top + box.height / 2, height: box.height } : { x: main.x + 25.5, y: main.y + main.height - 27, height: 20 };
+    farX = Math.max(...all.flatMap(item => [landing.x - item.x, item.x + item.width - landing.x])) + 60;
+    toLeft = all.some(item => item.x < main.x);
+    const across = Math.hypot(main.width / main.height, 1);
+    const corners = all.flatMap(item => [item.x, item.x + item.width].flatMap(x => [item.y, item.y + item.height].map(y => Math.hypot(x - landing.x, y - landing.y) / main.height)));
+    far = Math.max(across, ...corners);
+    far += (far - across) * 0.15 + 1.35;
   }
 
-  const centre = () => ({ x: W / 2, y: H / 2 });
+  const centre = () => ({ x: main.x + main.width / 2, y: main.y + main.height / 2 });
 
-  // The wave: its head fast from the corner, easing out past the far edge.
-  const arrival = x => {
-    const far = W + 60 - landing.x;
-    return LANDS + WAVE * (1 - Math.cbrt(1 - clamp((x - landing.x) / far)));
-  };
-  const headAt = t => landing.x + (W + 60 - landing.x) * (1 - (1 - clamp((t - LANDS) / WAVE)) ** 3);
+  // The wave: its head fast from the corner, easing out past the farthest edge.
+  const arrival = x => LANDS + WAVE * (1 - Math.cbrt(1 - clamp(Math.abs(x - landing.x) / farX)));
+  const gone = t => farX * (1 - (1 - clamp((t - LANDS) / WAVE)) ** 3);
   /** The taskbar's top edge at `x`: rising from the screen's bottom as the wave passes, overshooting, settling. */
   const edgeAt = (x, t) => H - BAR * spring((t - arrival(x)) / SWELL, 0.5);
 
@@ -199,8 +216,8 @@ export function createIntro({ bar, tone = null, done = () => {}, atSplash = () =
     const start = { x: a.x + (back.x / size) * drawBack, y: a.y + (back.y / size) * drawBack };
     const u = clamp((t - GATHER * 0.75) / (LANDS - GATHER * 0.75));
     const s = u ** 2.3;
-    const c1 = { x: start.x + W * 0.03, y: start.y - H * 0.16 };
-    const c2 = { x: b.x + W * 0.2, y: b.y - H * 0.62 };
+    const c1 = { x: start.x + main.width * 0.03, y: start.y - main.height * 0.16 };
+    const c2 = { x: b.x + main.width * 0.2, y: b.y - main.height * 0.62 };
     const i = 1 - s;
     return {
       s,
@@ -216,7 +233,7 @@ export function createIntro({ bar, tone = null, done = () => {}, atSplash = () =
       paintCanvas.style.opacity = String(1 - clamp((t - LANDS) / 1200));
       return;
     }
-    const front = t < LANDS ? -0.6 : mix(-0.25, Math.hypot(W / H, 1) + 1.35, 1 - (1 - u) ** 2.6);
+    const front = t < LANDS ? -0.6 : mix(-0.25, far, 1 - (1 - u) ** 2.6);
     const rim = clamp((t - LANDS) / 120) * (1 - clamp((t - LANDS - BLOOM * 0.45) / (BLOOM * 0.5)));
     const { gl, at } = paint;
     gl.viewport(0, 0, paintCanvas.width, paintCanvas.height);
@@ -224,7 +241,8 @@ export function createIntro({ bar, tone = null, done = () => {}, atSplash = () =
     gl.uniform2f(at.impact, landing.x / W, 1 - landing.y / H);
     gl.uniform2f(at.lamp, lamp.x / W, 1 - lamp.y / H);
     gl.uniform3f(at.glow, glow[0] / 255, glow[1] / 255, glow[2] / 255);
-    gl.uniform1f(at.ratio, W / H);
+    gl.uniform2f(at.size, W / main.height, H / main.height);
+    gl.uniform2f(at.from, -main.x / main.height, (main.y + main.height - H) / main.height);
     gl.uniform1f(at.front, front);
     gl.uniform1f(at.lampPower, power);
     gl.uniform1f(at.lampReach, reach);
@@ -253,21 +271,20 @@ export function createIntro({ bar, tone = null, done = () => {}, atSplash = () =
   function drawWave(t) {
     if (t < LANDS) return;
     const top = H - BAR;
-    const head = headAt(t);
     const step = 4;
     // Where it swells past the taskbar's own height: the same glass.
     pen.fillStyle = getComputedStyle(bar).getPropertyValue('--tb-glass') || 'rgba(22,22,24,.88)';
     pen.beginPath();
     pen.moveTo(0, top);
-    for (let x = 0; x <= Math.min(head, W) + step; x += step) pen.lineTo(x, Math.min(edgeAt(x, t), top));
-    pen.lineTo(Math.min(head, W) + step, top);
+    for (let x = 0; x <= W + step; x += step) pen.lineTo(x, Math.min(edgeAt(x, t), top));
+    pen.lineTo(W + step, top);
     pen.closePath();
     pen.fill();
     // The line: bright where the wave just passed, dying back into the taskbar's own.
     pen.lineCap = 'butt';
-    for (let x = 0; x < Math.min(head, W); x += step) {
+    for (let x = 0; x < W; x += step) {
       const age = t - arrival(x);
-      if (age < 0) break;
+      if (age < 0) continue;
       const fresh = Math.exp(-age / 380);
       if (fresh < 0.012) continue;
       const y0 = edgeAt(x, t), y1 = edgeAt(x + step, t);
@@ -281,7 +298,8 @@ export function createIntro({ bar, tone = null, done = () => {}, atSplash = () =
       }
     }
     // The head, a spark running along the bottom of the screen.
-    if (head < W + 40) {
+    for (const head of toLeft ? [landing.x + gone(t), landing.x - gone(t)] : [landing.x + gone(t)]) {
+      if (head < -46 || head > W + 40) continue;
       const glow = pen.createRadialGradient(head, H - 3, 0, head, H - 3, 46);
       glow.addColorStop(0, 'rgba(255,255,255,.95)');
       glow.addColorStop(0.18, `rgba(${GLOW},.6)`);
@@ -309,7 +327,7 @@ export function createIntro({ bar, tone = null, done = () => {}, atSplash = () =
   /** The mark, its light, and the streak behind it as it flies. */
   function drawMark(t, breath) {
     const { x, y, s } = flight(t);
-    const big = H / 9;
+    const big = main.height / 9;
     const gather = clamp(t / GATHER);
     const flying = clamp((t - GATHER * 0.75) / (LANDS - GATHER * 0.75));
     const height = mix(mix(big, big * 0.9, Math.sin(gather * Math.PI / 2)), landing.height || 20, s);

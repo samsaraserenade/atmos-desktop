@@ -157,6 +157,8 @@ const cursorVisible = visible => (visible === true
 const luaReport = () => 'local a = atmosLua; error(string.format("atmos-lua %d %s %s", a.contract, a.sum and string.format("%d", a.sum) or "-", a.path or "-"), 0)';
 // ── Windows (the window model, the shell) ───────────────────────────────────
 
+/** The pointer looked at again where it is: a window come under it while it's still hears the next press, not the one beneath. */
+const pointerAgain = () => 'local at = hl.get_cursor_pos(); if at then hl.dispatch(hl.dsp.cursor.move({ x = at.x, y = at.y })) end';
 const focusWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.focus({ window = w }))');
 /**
  * The desktop as a canvas: a press on the bare desktop, still held. hyprland.lua (atmosCanvas.grab) says which windows
@@ -447,5 +449,5 @@ function windowGrid(points) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, GAMES_WORKSPACE, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { underAll, squareWindow, noBlurWindow, blurWindow, snapWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
+  lua: { underAll, squareWindow, noBlurWindow, blurWindow, snapWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, pointerAgain, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
 };
