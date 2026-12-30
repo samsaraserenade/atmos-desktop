@@ -227,7 +227,11 @@ function createPluginTrust({
     if (!approval) return { status: 'pending', reason: 'Needs your approval before it can load', fingerprint: digest, newPermissions: newlyRequested(permissions, null) };
     if (approval.fingerprint === digest) return { status: 'approved', reason: null, fingerprint: digest, approvedAt: approval.approvedAt };
     const added = newlyRequested(permissions, approval.permissions);
-    const moreAccess = entry.access === 'full' && approval.access !== 'full';
+    const asked = approval.permissions || {};
+    // Approvals from before webOnly was kept: "web" and nothing else that needs full access may have been only that.
+    const wasWebOnly = approval.webOnly ?? (asked.web === true && !['node', 'electron', 'provides'].some(key => asked[key]?.length) && asked.ipc !== true);
+    const webOnly = _webOnly(entry, fs.existsSync(path.join(entry.path, 'main.cjs')));
+    const moreAccess = entry.access === 'full' && (approval.access !== 'full' || (wasWebOnly && !webOnly));
     const sameKey = author?.status === 'signed' && !!approval.keyFingerprint && author.keyFingerprint === approval.keyFingerprint;
     if (sameKey && !added.length && !moreAccess) return { status: 'approved', reason: null, fingerprint: digest, approvedAt: approval.approvedAt, sameKey: true };
     return {
@@ -374,6 +378,7 @@ function createPluginTrust({
       fingerprint,
       permissions: entry.manifest.permissions || {},
       access: entry.access,
+      webOnly: fresh.webOnly === true,
       ...(fresh.authorSignature?.status === 'signed' ? { keyFingerprint: fresh.authorSignature.keyFingerprint } : {}),
       approvedAt: new Date().toISOString(),
     };

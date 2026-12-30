@@ -14,4 +14,11 @@ function manifestFile(dir) {
   return files.find(file => fs.existsSync(file)) || files[0];
 }
 
-module.exports = { MANIFEST_FILES, manifestFile };
+/** Why the manifests in `dir` can't be read as one, or null: both there and not the same bytes. */
+function manifestClash(dir) {
+  const there = MANIFEST_FILES.map(name => path.join(dir, name)).filter(file => fs.existsSync(file));
+  if (there.length < 2) return null;
+  return fs.readFileSync(there[0]).equals(fs.readFileSync(there[1])) ? null : 'plugin.json and extension.json say different things';
+}
+
+module.exports = { manifestClash, MANIFEST_FILES, manifestFile };

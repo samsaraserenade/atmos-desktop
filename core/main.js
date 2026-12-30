@@ -715,7 +715,11 @@ function _askingPlugin(event, kind, id) {
   const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
   return entry && _isActive(entry) ? entry : null;
 }
-function _shownName(entry) { return String(entry.manifest?.displayName || entry.id).replace(/[\u0000-\u001f]/g, '').slice(0, 60); }
+/** A plugin's name in a sentence of Atmos's own: one short line, nothing in it unseen or turning the text round. */
+function _shownName(entry) {
+  const text = frames.withoutInvisibles(String(entry.manifest?.displayName || entry.id).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, ' '));
+  return text.replace(/\s+/g, ' ').trim().slice(0, 60) || entry.id;
+}
 
 // ── Atmos's own saved state (shell-state.cjs) ─────────────────────────────────
 // persist.js's blob: appearance, panels, the taskbar. Kept here,
@@ -1387,7 +1391,7 @@ if (_starts) app.whenReady().then(async () => {
   const removedNow = [];
   for (const change of _manager.applyPending()) {
     console.log(`[extensions] ${change.action === 'install' ? 'installed' : 'removed'} ${change.kind} '${change.id}'${change.version ? ` ${change.version}` : ''}${change.dataReset ? ' (from someone else: its folder under this id is in _archive, what its pages saved is deleted)' : ''}`);
-    if (change.action === 'remove' || change.dataReset) removedNow.push({ kind: change.kind, id: change.id });
+    if (change.action === 'remove' || change.dataReset || change.afterRemoval) removedNow.push({ kind: change.kind, id: change.id });
   }
   _catalog.refresh(); // what was listed above (to plan installs) may have changed
   _pluginPreferences = createPluginPreferences(_PREFERENCES_FILE);

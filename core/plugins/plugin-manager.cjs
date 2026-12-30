@@ -64,8 +64,9 @@ const { normalizeDependencies } = require('./plugin-dependencies.cjs');
 const { checkCompatibility } = require('./plugin-host.cjs');
 const { describePermissions } = require('./plugin-permissions.cjs');
 const { readIndexStore, mediaType, LIMITS: STORE_LIMITS } = require('../sdk/store.cjs');
-const { MANIFEST_FILES, manifestFile } = require('./manifest-file.cjs');
+const { MANIFEST_FILES, manifestFile, manifestClash } = require('./manifest-file.cjs');
 const { keptRef } = require('../sdk/plugin-refs.mjs');
+const { isAtmos } = require('./atmos-name.cjs');
 
 const KIND_FOLDER = { plugin: 'plugins', service: 'services' };
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -246,11 +247,14 @@ function createPluginManager({
     return { source: binding.source, repo: binding.repo || null, keyId: binding.keyId || null };
   }
 
-  /** Two owners are one: both official, or the same repository (the same author's key, for files). */
+  /**
+   * Two owners are one: both official, or the same repository (the same author's key, for files). An unsigned one that's
+   * signed now is the same author's; a signed one that isn't any more may be anybody's.
+   */
   function sameOwner(a, b) {
     if (a.official || b.official) return a.official === true && b.official === true;
     if (a.source !== b.source) return false;
-    return a.source !== 'file' || !a.keyId || !b.keyId || a.keyId === b.keyId;
+    return a.source !== 'file' || !a.keyId || a.keyId === b.keyId;
   }
 
   function ownerName(owner) {
@@ -360,7 +364,7 @@ function createPluginManager({
       // check: an unsigned time proves nothing, and a far-future one would
       // stop every later index.
       const packages = index.packages.map(readIndexEntry).filter(Boolean)
-        .map(item => ({ ...item, source: source.location, community: true, repo: source.repo }));
+        .map(item => ({ ...item, publisher: isAtmos(item.publisher) ? null : item.publisher, source: source.location, community: true, repo: source.repo }));
       return { name: source.repo, packages, core: null };
     }
     const signature = checkIndexSignature(index, trustedKeys);
@@ -507,6 +511,7 @@ function createPluginManager({
       if (official.has(item.id) || builtIn('plugin', item.id) || builtIn('service', item.id)) why = 'Atmos\'s own source has this id';
       else if ([...present.values()].some(entry => entry.id === item.id && entry.kind !== item.kind)) why = `another installed plugin has this id`;
       else if (bindings[key] && bindings[key].source !== item.source) why = `already installed from ${bindings[key].repo || (bindings[key].source === 'file' ? 'a file' : 'another source')}`;
+      else if (keptRef(key) !== key) why = 'Atmos keeps this id for a plugin of its own'; // "plugin:location" is service:location
       else if (owner.has(key) && owner.get(key) !== item.source) why = 'another repository you added has this id';
       if (why) {
         if (!refused.has(item.source)) refused.set(item.source, []);
@@ -771,12 +776,12 @@ function createPluginManager({
     // object has ("__proto__"): a package has none.
     const hidden = listAll(dir).find(rel => rel.split('/').some(part => part.startsWith('.') || IGNORED_NAMES.has(part)) || OBJECT_NAMES.has(rel.split('/').at(-1)));
     if (hidden) throw new Error(`${item.file} contains ${hidden}, which a package can't have`);
-    const problem = installProblem({ manifest });
+    const problem = manifestClash(dir) || installProblem({ manifest });
     if (problem) throw new Error(`${item.displayName || item.id} can't be installed: ${problem}`);
     const author = verifyAuthorSignature(dir, { kind: item.kind, id: item.id, manifest, hasher, trustedKeys });
     if (author.status === 'invalid') throw new Error(`${item.file}'s signature doesn't match its files: ${author.reason}`);
     // However it's written ("Atmos", " ATMOS "): only Atmos's own keys can say so.
-    if (typeof manifest.publisher === 'string' && manifest.publisher.trim().toLowerCase() === 'atmos' && !(author.status === 'signed' && author.known)) {
+    if (typeof manifest.publisher === 'string' && isAtmos(manifest.publisher) && !(author.status === 'signed' && author.known)) {
       throw new Error(`${item.file} says its publisher is Atmos, and it isn't signed with one of Atmos's keys`);
     }
     const keyId = author.status === 'signed' ? author.keyId : null;
@@ -952,6 +957,7 @@ function createPluginManager({
     const official = new Set(knownOfficialIds());
     for (const entry of present.values()) if (atmosOwn(entry)) official.add(entry.id);
     if (!own && (official.has(id) || builtIn('plugin', id) || builtIn('service', id))) throw new Error(`Atmos's own source has the id ${id}`);
+    if (!own && keptRef(ref(kind, id)) !== ref(kind, id)) throw new Error(`Atmos keeps the id ${id} for a plugin of its own`);
     const other = [...present.values()].find(entry => entry.id === id && entry.kind !== kind);
     if (other) throw new Error(`Another installed plugin (a ${other.kind}) has the id ${id}: remove it first`);
     const bound = repoBindings()[ref(kind, id)];
@@ -972,15 +978,23 @@ function createPluginManager({
     } finally { fs.rmSync(opened.temp, { recursive: true, force: true }); }
   }
 
+  /** What a removal still waiting for the next start asked for, for the install that takes its place: it's a new one then. */
+  function removedFirst(changes, kind, id) {
+    const before = changes.find(change => change.kind === kind && change.id === id);
+    if (before?.action !== 'remove' && !before?.afterRemoval) return {};
+    return { afterRemoval: true, ...(before.deleteData === true ? { deleteData: true } : {}) };
+  }
+
   function stageOpened(opened, wanted = new Set()) {
     const { file, temp, unpacked } = opened;
     const { item, own } = identify(opened, wanted);
     const { kind, id } = item;
     const { dir, community } = finishStaging(item, temp, unpacked.files);
-    const changes = pendingChanges().filter(change => !(change.kind === kind && change.id === id));
+    const pending = pendingChanges();
+    const changes = pending.filter(change => !(change.kind === kind && change.id === id));
     changes.push({
       action: 'install', kind, id, version: item.version, reason: 'file', displayName: item.displayName,
-      staged: path.relative(userData, dir), requestedAt: new Date().toISOString(), ...(own ? {} : { community: { ...community, file } }),
+      staged: path.relative(userData, dir), requestedAt: new Date().toISOString(), ...removedFirst(pending, kind, id), ...(own ? {} : { community: { ...community, file } }),
     });
     writePending(changes);
     return [{ kind, id, version: item.version, reason: 'file', displayName: item.displayName, ...(own ? {} : { community: { ...community, file } }) }];
@@ -1065,12 +1079,13 @@ function createPluginManager({
   async function stageSteps(steps) {
     const staged = [];
     for (const item of steps) staged.push({ item, ...(await stage(item)) });
-    const changes = pendingChanges().filter(change => !staged.some(({ item }) => change.kind === item.kind && change.id === item.id));
+    const pending = pendingChanges();
+    const changes = pending.filter(change => !staged.some(({ item }) => change.kind === item.kind && change.id === item.id));
     for (const { item, dir, community } of staged) {
       changes.push({
         action: 'install', kind: item.kind, id: item.id, version: item.version, reason: item.reason,
         displayName: item.displayName, staged: path.relative(userData, dir), requestedAt: new Date().toISOString(),
-        ...(community ? { community } : {}),
+        ...removedFirst(pending, item.kind, item.id), ...(community ? { community } : {}),
       });
     }
     writePending(changes);
@@ -1232,6 +1247,34 @@ function createPluginManager({
     return names.includes(id) && fs.statSync(path.join(userData, id)).isDirectory() ? path.join(userData, id) : null;
   }
 
+  /** Whose the data under this id is now: recorded, else the repository the installed copy came from, else (installed and bound to none) official. */
+  function ownerNow(kind, id, owners = dataOwners(), bindings = repoBindings()) {
+    const key = ref(kind, id);
+    if (owners[key]) return owners[key];
+    if (bindings[key]) return ownerOfBinding(bindings[key]);
+    return fs.existsSync(path.join(installedRoot(KIND_FOLDER[kind]), id)) || fs.existsSync(previousFolder(kind, id)) ? { official: true } : null;
+  }
+
+  /** Whose it is once `change` (an install) is applied. */
+  function ownerOfChange(change) {
+    return typeof change.community?.source === 'string' ? ownerOfBinding(change.community) : { official: true };
+  }
+
+  /**
+   * Why a staged install waits for the next start, or null when it may be put in place while Atmos runs: what the copy
+   * before it kept (saved data, folders you gave it) isn't its to have, and that's only cleared as Atmos starts.
+   */
+  function waitsBecause(change, owners, bindings) {
+    if (change.action !== 'install') return null;
+    if (change.afterRemoval) return 'the copy before it was removed first';
+    const before = ownerNow(change.kind, change.id, owners, bindings);
+    return before && !sameOwner(before, ownerOfChange(change)) ? 'it\u2019s from someone else than the copy before it' : null;
+  }
+  function installWaits(kind, id) {
+    const change = pendingChanges().find(item => item.kind === kind && item.id === id);
+    return change ? waitsBecause(change) : null;
+  }
+
   /**
    * Apply pending changes. Call once at startup, before the catalog lists
    * anything. Returns what was done.
@@ -1281,7 +1324,7 @@ function createPluginManager({
     for (const [index, change] of changes.entries()) {
       const { kind, id } = change;
       if (!KIND_FOLDER[kind] || !VALID_ID.test(id || '')) continue;
-      if (only && !only.has(ref(kind, id))) { remaining.push(change); continue; }
+      if (only && (!only.has(ref(kind, id)) || waitsBecause(change, owners, bindings))) { remaining.push(change); continue; }
       const target = path.join(installedRoot(KIND_FOLDER[kind]), id);
       const key = ref(kind, id);
       try {
@@ -1297,8 +1340,7 @@ function createPluginManager({
           // Whose the data under this id is now: recorded, else the
           // repository the installed copy came from, else (installed and
           // bound to none) official.
-          const before = resumed ? (change.before || null) : owners[key]
-            || (bindings[key] ? ownerOfBinding(bindings[key]) : (fs.existsSync(target) || fs.existsSync(previous) ? { official: true } : null));
+          const before = resumed ? (change.before || null) : ownerNow(kind, id, owners, bindings);
           if (!resumed) {
             // Kept aside by an attempt that stopped before the new copy was in
             // place: it is still the installed one, so it goes back first.
@@ -1330,9 +1372,10 @@ function createPluginManager({
           const community = change.community && typeof change.community.source === 'string' ? change.community : null;
           // Someone else's now (another repository, or official over a
           // repository's copy): what the one before kept isn't theirs to read.
-          const owner = community ? ownerOfBinding(community) : { official: true };
+          const owner = ownerOfChange(change);
           const dataReset = before ? !sameOwner(before, owner) : false;
-          if (dataReset) {
+          if (change.deleteData === true) deleteDataOf(kind, id);
+          else if (dataReset) {
             deleteDataOf(kind, id, { aside: true });
             warn(`[extensions] ${kind} '${id}' is installed from ${ownerName(owner)}; the data kept from ${ownerName(before)}'s is put aside`);
           }
@@ -1348,7 +1391,7 @@ function createPluginManager({
           const record = { kind, id, version: change.version, previous: fs.existsSync(previous), appliedAt: new Date().toISOString() };
           // (fellBack: what's kept is from before the failed update, still.)
           applied.splice(0, applied.length, ...applied.filter(item => !(item.kind === kind && item.id === id)), record);
-          done.push({ action: 'install', kind, id, version: change.version, ...(dataReset ? { dataReset: true } : {}) });
+          done.push({ action: 'install', kind, id, version: change.version, ...(dataReset ? { dataReset: true } : {}), ...(change.afterRemoval ? { afterRemoval: true } : {}) });
         } else if (change.action === 'remove') {
           fs.rmSync(target, { recursive: true, force: true });
           fs.rmSync(previousFolder(kind, id), { recursive: true, force: true });
@@ -1606,7 +1649,7 @@ function createPluginManager({
   return {
     media,
     sources, addSource, removeSource, checkForUpdates, status, plan, install, installFromFile, installFromFiles, withPackage, remove, cancel, repoOrigin, installBuiltInRecommendations,
-    applyPending, stagedFolder, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
+    applyPending, installWaits, stagedFolder, confirmApplied, markStarting, startFailed, failedUpdate, dataCleanup, dataCleanupFailed, finishDataCleanup,
     setupDone, setupPending, finishSetup, seedPackages, installFromSeed,
     previousRoot: kind => path.join(dirs.previous, kind),
   };

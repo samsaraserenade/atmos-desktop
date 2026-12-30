@@ -285,6 +285,8 @@ function createPluginInstalls({
     if (!entry || entry.source !== 'installed' || entry.standIn) return 'it isn\u2019t an installed copy';
     if (!staged) return 'its update isn\u2019t staged';
     if (_removedNow.has(refOf(entry)) || _stoppedNow.has(refOf(entry))) return 'it was stopped this session';
+    const waits = _manager.installWaits(entry.kind, entry.id);
+    if (waits) return waits;
     const next = _catalog.peek(`${entry.kind}s`, entry.id, staged);
     for (const item of [entry, next]) {
       if (item.access !== 'sandboxed' || fs.existsSync(path.join(item.path, 'main.cjs')) || frames.resolveRuntime(item) !== 'frame') return 'it has main-process code';

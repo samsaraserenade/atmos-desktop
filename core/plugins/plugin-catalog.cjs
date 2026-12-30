@@ -65,7 +65,7 @@ const { compareVersions, isValidVersion } = require('./plugin-version.cjs');
 const { withoutInvisibles } = require('./plugin-frames.cjs');
 const { normalizePermissions, permissionsAdded } = require('./plugin-permissions.cjs');
 const { ACCESS_LEVELS, declaresFullAccess } = require('../sdk/plugin-access.mjs');
-const { manifestFile } = require('./manifest-file.cjs');
+const { manifestFile, manifestClash } = require('./manifest-file.cjs');
 
 const KINDS = Object.freeze({ plugins: 'plugin', services: 'service' });
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -179,7 +179,8 @@ function createPluginCatalog({
   const cache = new Map();
 
   function candidateFor(kind, id, source, extensionPath) {
-    const manifest = readManifest(extensionPath);
+    const clash = source === 'installed' || source === 'previous' ? manifestClash(extensionPath) : null;
+    const manifest = clash ? { invalid: true, error: clash } : readManifest(extensionPath);
     if (manifest?.invalid) warn(`[extensions] ${KINDS[kind]} '${id}' has invalid plugin.json: ${manifest.error}`);
     // "system" is where a plugin lives (core/system), not a claim a manifest can make.
     const access = source === 'core' ? 'system'
