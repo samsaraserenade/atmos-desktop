@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readStoreManifest, storeForIndex, readIndexStore, mediaType } = require('./store.cjs');
 
-test('store fields are read, checked and kept inside the extension', () => {
+test('store fields are read, checked and kept inside the plugin', () => {
   const { fields, problems } = readStoreManifest({
     banner: 'store/banner.webp', screenshots: ['store/1.png', 'store/2.jpg'], about: '  Two\n\nparagraphs  ',
     links: { website: 'https://example.com', source: 'https://github.com/a/b' },

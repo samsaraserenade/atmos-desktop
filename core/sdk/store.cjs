@@ -60,7 +60,7 @@ function readStoreManifest(manifest) {
   const problems = [];
   const picture = (value, role, label) => {
     if (value === undefined || value === null) return null;
-    if (!isInsidePath(value)) { problems.push(`"${label}" must be a path inside the extension`); return null; }
+    if (!isInsidePath(value)) { problems.push(`"${label}" must be a path inside the plugin`); return null; }
     if (!typeOf(value, role)) { problems.push(`"${label}" must be ${role === 'icon' ? 'a PNG, JPEG, WebP, GIF or SVG' : 'a PNG, JPEG, WebP or GIF'} file`); return null; }
     return value;
   };

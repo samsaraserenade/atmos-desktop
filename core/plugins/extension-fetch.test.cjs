@@ -169,7 +169,7 @@ test('sizes, time and concurrency are bounded; a request can be aborted', async 
 
   const results = await Promise.all(Array.from({ length: 5 }, () => get('https://api.test.example/slow')));
   assert.deepEqual(results.map(text), ['ok', 'ok', 'ok', 'ok', 'ok']);
-  assert.equal(most, 2, 'at most two at once for one extension');
+  assert.equal(most, 2, 'at most two at once for one plugin');
 });
 
 test('a redirect\'s body is closed, not drained, so a server can\'t stream past the limits', async t => {

@@ -28,14 +28,14 @@ test('system messages and malformed ones never pass', async () => {
 // of an extension declaring "midi" gets it: not the whole atmos-app origin
 // (every window of Atmos's). permissions-main.cjs's handler, which has no
 // seam of its own: the window's role (window-roles.cjs) says whom it holds.
-test('MIDI is granted to the windows that hold a frame of an extension declaring it, never the whole page origin', () => {
+test('MIDI is granted to the windows that hold a frame of a plugin declaring it, never the whole page origin', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'system', 'web', 'permissions-main.cjs'), 'utf8');
   // The one place that answers for Atmos's own session: main.js sets no permission handler beside it.
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8'), /setPermission(?:Request|Check)Handler|\.add\('midi(?:Sysex)?'\)/);
   assert.doesNotMatch(main, /\.add\('midi'\)|\.add\('midiSysex'\)/, 'never in the page origin\'s permissions');
   assert.ok(main.includes("if (name === 'midi') { midiRefs.add(refOf(entry)); continue; }"), 'its frame\'s origin doesn\'t get it either');
   assert.ok(main.includes("const record = midiRefs.size ? _roles.ofContents(contents, _isAppUrl) : null;"));
-  assert.ok(main.includes("return !!record && (record.extensions === '*' || [...record.extensions].some(ref => midiRefs.has(ref)));"), 'the desktop window, or one speaking for such an extension');
+  assert.ok(main.includes("return !!record && (record.extensions === '*' || [...record.extensions].some(ref => midiRefs.has(ref)));"), 'the desktop window, or one speaking for such a plugin');
   assert.ok(main.includes("? _originOf(url) === _APP_ORIGIN && midiWindow(contents)"), 'the page itself, in such a window');
   assert.ok(main.includes('const ok = granted(permission, url, contents);') && main.includes('granted(permission, asking(contents, details, requestingOrigin || contents?.getURL?.()), contents)'), 'asked and checked alike');
 });

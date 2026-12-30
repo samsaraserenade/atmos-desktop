@@ -37,7 +37,7 @@ test('no engine: no web page, no <webview>, links to the system\'s browser, no p
   assert.deepEqual({ ...web.atmosPointerDown(), at: 0 }, { x: 10, y: 20, at: 0 });
 });
 
-test('an extension\'s engine: given Atmos\'s modules and options, asked for everything, its one page file served and no other', t => {
+test('a plugin\'s engine: given Atmos\'s modules and options, asked for everything, its one page file served and no other', t => {
   const root = extension(t, `module.exports = (core, options) => { const calls = []; options.calls = calls; calls.push(core('x')); return { routeShell: () => calls.push('route'),
     isWebSession: s => s === 'web', applyPolicy: c => calls.push(c), attachWebview: (...a) => calls.push(a.length), openLink: u => u === 'mine', setWindow: () => calls.push('window'), addWindow() {}, closePages() {}, forgetExtensionData() {} }; };`);
   const options = {}, web = createWebSeat({ requireCore: name => `core ${name}`, options });
@@ -55,7 +55,7 @@ test('an extension\'s engine: given Atmos\'s modules and options, asked for ever
   for (const other of ['/system/web/web-host.cjs', '/system/web/../web/web-layer.js', '/web-layer.js']) assert.equal(web.pageFile(other), null, other);
 });
 
-test('removed with its data, by the time its engine is gone: Atmos clears it, and only for the extension whose it was', async t => {
+test('removed with its data, by the time its engine is gone: Atmos clears it, and only for the plugin whose it was', async t => {
   const userData = extension(t, null), at = (...parts) => path.join(userData, ...parts);
   fs.mkdirSync(at('browser')); fs.mkdirSync(at('Partitions', 'atmos-browser'), { recursive: true }); fs.mkdirSync(at('Partitions', 'other'));
   const web = createWebSeat({ requireCore: require, options: { userData } });

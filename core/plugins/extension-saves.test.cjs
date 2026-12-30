@@ -28,7 +28,7 @@ test('a file chosen: its size, then that many bytes, once', async () => {
   assert.deepEqual(await saves.ready(SONG, saves.add(SONG, '/home/me/Empty.txt'), 0), { ready: true }, 'an empty file is a file');
 });
 
-test('a token nobody was given, or another extension\'s, is refused before any bytes are read', async () => {
+test('a token nobody was given, or another plugin\'s, is refused before any bytes are read', async () => {
   const saves = createSaveTargets();
   const token = saves.add(SONG, '/home/me/Music/Song.wav');
   for (const [ref, asked] of [[SONG, 'f'.repeat(32)], [SONG, ''], [SONG, null], [SONG, 42], ['plugin:other', token]]) {
@@ -67,13 +67,13 @@ test('chosen too long ago: refused', async () => {
   assert.match((await saves.ready(SONG, token, 1)).refused, /chosen too long ago/);
 });
 
-test('one write in flight for each extension: the next is answered once it\'s written', async () => {
+test('one write in flight for each plugin: the next is answered once it\'s written', async () => {
   const saves = createSaveTargets();
   const first = saves.add(SONG, '/a'), second = saves.add(SONG, '/b'), theirs = saves.add('plugin:other', '/c');
   assert.deepEqual(await saves.ready(SONG, first, 1), { ready: true });
   const waiting = saves.ready(SONG, second, 1);
   assert.equal(await pending(waiting), true, 'its bytes aren\'t asked for yet');
-  assert.deepEqual(await saves.ready('plugin:other', theirs, 1), { ready: true }, 'another extension\'s isn\'t held up');
+  assert.deepEqual(await saves.ready('plugin:other', theirs, 1), { ready: true }, 'another plugin\'s isn\'t held up');
   assert.match((await saves.ready(SONG, first, 1)).refused, /written already/, 'one token, one write');
   const target = saves.take(SONG, first, bytes(1));
   assert.equal(await pending(waiting), true, 'still being written');

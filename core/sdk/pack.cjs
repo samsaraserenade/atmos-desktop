@@ -150,7 +150,7 @@ function writeZip(files) {
 
 function newKey(file, root) {
   const target = path.resolve(file);
-  if (!path.relative(path.resolve(root), target).startsWith('..')) fail('keep the key outside the extension\'s folder (it must never be committed or packaged)');
+  if (!path.relative(path.resolve(root), target).startsWith('..')) fail('keep the key outside the plugin\'s folder (it must never be committed or packaged)');
   if (fs.existsSync(target)) fail(`${target} already exists; not overwriting a key`);
   const { privateKey } = crypto.generateKeyPairSync('ed25519');
   const passphrase = process.env.ATMOS_SIGNING_PASSPHRASE;

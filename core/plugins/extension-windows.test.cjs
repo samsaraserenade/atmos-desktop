@@ -8,7 +8,7 @@ const { describeContributions } = require('./extension-frames.cjs');
 
 const entry = (contributes, { id = 'hello', access = 'full' } = {}) => ({ kind: 'plugin', id, access, manifest: { contributes } });
 
-test('what a manifest says: a title bar for any extension, where its boot frame runs with full access only', () => {
+test('what a manifest says: a title bar for any plugin, where its boot frame runs with full access only', () => {
   const says = { panel: { titleBar: true }, boot: { runsIn: 'window' } };
   assert.deepEqual(windowWishes(entry(says)), { titleBar: true, runsIn: 'window' });
   assert.deepEqual(windowWishes(entry(says, { access: 'sandboxed' })), { titleBar: true, runsIn: null });
@@ -32,7 +32,7 @@ test('copies made before SDK 1.23 stay as they were; one that says is taken at i
   assert.deepEqual(windowWishes({ ...entry({}, { id: 'music' }), kind: 'service' }), { titleBar: false, runsIn: null });
 });
 
-test('main.js, and every part moved out of it, knows no extension by name', () => {
+test('main.js, and every part moved out of it, knows no plugin by name', () => {
   const main = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
   assert.deepEqual(main.match(/['"`](plugin|service):[a-z][a-z0-9-]*['"`]/g), null);
   const system = path.join(__dirname, '..');

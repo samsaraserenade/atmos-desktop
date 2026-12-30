@@ -69,8 +69,8 @@ function webRefusal(state, platform = process.platform) {
   const fix = platform === 'linux'
     ? 'On Linux the sandbox needs unprivileged user namespaces, and without them Atmos starts with --no-sandbox. Run atmos-setup in a terminal: it checks them and says how to turn them on. Then log out and back in.'
     : `Start Atmos without ${state.why === 'ELECTRON_DISABLE_SANDBOX' ? 'ELECTRON_DISABLE_SANDBOX' : state.why}.`;
-  const detail = `Atmos was started ${started}, so a bug in a web page could run programs as you. Until the sandbox runs, Atmos Browser opens no pages, links go to your system’s browser, and sandboxed extensions don’t load. ${fix}`;
-  const log = `[main] Chromium's sandbox is off (${state.why}): Atmos Browser opens no web pages, links go to the system's browser, and sandboxed extensions don't load. ${platform === 'linux' ? 'It needs unprivileged user namespaces: run atmos-setup to check them.' : fix}`;
+  const detail = `Atmos was started ${started}, so a bug in a web page could run programs as you. Until the sandbox runs, Atmos Browser opens no pages, links go to your system’s browser, and sandboxed plugins don’t load. ${fix}`;
+  const log = `[main] Chromium's sandbox is off (${state.why}): Atmos Browser opens no web pages, links go to the system's browser, and sandboxed plugins don't load. ${platform === 'linux' ? 'It needs unprivileged user namespaces: run atmos-setup to check them.' : fix}`;
   return { title, detail, log };
 }
 
@@ -80,7 +80,7 @@ function webRefusal(state, platform = process.platform) {
  * nor do sandboxed extensions' frames. Atmos's own extensions still load.
  */
 function communityRefusal(state) {
-  return state?.off && state.refuseWeb ? 'Chromium’s sandbox isn’t running, so sandboxed extensions don’t load' : null;
+  return state?.off && state.refuseWeb ? 'Chromium’s sandbox isn’t running, so sandboxed plugins don’t load' : null;
 }
 
 module.exports = { OFF_SWITCHES, TEST_OVERRIDE, sandboxState, webRefusal, communityRefusal };

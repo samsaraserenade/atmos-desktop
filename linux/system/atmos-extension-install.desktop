@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Install in Atmos
-Comment=Install an Atmos extension
+Comment=Install an Atmos plugin
 Exec=atmos-control install %f
 MimeType=application/x-atmos-extension;
 NoDisplay=true

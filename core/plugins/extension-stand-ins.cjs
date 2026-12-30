@@ -63,7 +63,7 @@ function createExtensionStandIns({
         + `It is unsigned: Atmos doesn\u2019t check it, and it reloads whenever its files change.${base.source === 'installed' ? ' It runs only while the installed copy is approved.' : ''}`
         + (hasMain ? ` It has main-process code (main.cjs), which runs inside Atmos with full access to your files and computer.` : '')
         + `\n\nAnything that can write to this folder can change what ${name} does. Allow it only for a folder you are developing yourself.`
-        + `\n\nIt takes effect when Atmos restarts. To stop, use Settings \u2192 Extensions; the ${copy} runs again after a restart.`,
+        + `\n\nIt takes effect when Atmos restarts. To stop, use Settings \u2192 Plugins; the ${copy} runs again after a restart.`,
     };
     const { response } = win ? await dialog.showMessageBox(win, question) : await dialog.showMessageBox(question);
     if (response !== 1) return null;

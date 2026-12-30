@@ -177,8 +177,8 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   const checks = {
     'copied in by hand, both are off and wait for approval': r.before.skyloom === 'pending/off' && r.before['sky-reader'] === 'pending/off',
     'the Atmos button and Settings say so': r.dotBefore?.state === 'attention' && /Skyloom/.test(r.managerWaiting || '') && /Sky Reader/.test(r.managerWaiting || ''),
-    'Review opens its page': r.reviewOpened?.highlighted === true && r.reviewOpened.page === 'Extensions',
-    'it says it can know the location, and shares with any extension': /Know your location/.test(r.skyloomPrompt || '') && /Any extension can call snapshot\(\)/.test(r.skyloomPrompt || '') && /could pass that on/.test(r.skyloomCaution || ''),
+    'Review opens its page': r.reviewOpened?.highlighted === true && r.reviewOpened.page === 'Plugins',
+    'it says it can know the location, and shares with any extension': /Know your location/.test(r.skyloomPrompt || '') && /Any plugin can call snapshot\(\)/.test(r.skyloomPrompt || '') && /could pass that on/.test(r.skyloomCaution || ''),
     'web pages only is warned about as that, full access as full access': r.webWarningsRight,
     'one approved before what it needs stays off': /Approved/.test(r.readerAlone || '') && /off$/.test(r.afterReaderAlone?.['sky-reader'] || ''),
     'approving Skyloom starts it at once, and Sky Reader with it': both(r.afterSkyloom) && !!r.panels && r.bootFrame,

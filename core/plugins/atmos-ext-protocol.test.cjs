@@ -25,7 +25,7 @@ write('plugins/matrix/panel.js', 'export const matrix = 1;');
 write('plugins/calls/page.html', '<!doctype html><script src="call.js"></script>');
 write('plugins/calls/icon.svg', '<svg/>');
 write('services/charting/chart.js', 'export const chart = 1;');
-write('outside.txt', 'not an extension file');
+write('outside.txt', 'not a plugin file');
 write('sdk/atmos-sdk.js', '// sdk');
 write('sdk/frame.js', '// frame');
 write('sdk/frame.css', '/* frame */');
@@ -89,14 +89,14 @@ const MX = 'atmos-ext://first-party-plugin-matrix';
 const CL = 'atmos-ext://plugin-calls';
 const GUARD = '<script src="/__atmos/no-webrtc.js"></script>';
 
-test('the hosts are what Core gives each extension', () => {
+test('the hosts are what Core gives each plugin', () => {
   assert.equal(frames.frameOrigin(weather), W);
   assert.equal(frames.frameOrigin(finance), FP);
   assert.equal(frames.frameOrigin(matrix), MX);
   assert.equal(frames.frameOrigin(charting), FP);
 });
 
-test('an extension’s files from its own origin, typed, never sniffed', async () => {
+test('a plugin’s files from its own origin, typed, never sniffed', async () => {
   const js = await get(`${W}/plugins/weather/panel.js`);
   assert.equal(js.status, 200);
   assert.equal(js.body, 'export const weather = 1;');
@@ -109,12 +109,12 @@ test('an extension’s files from its own origin, typed, never sniffed', async (
   assert.equal((await get(`${MX}/plugins/matrix/panel.js`)).body, 'export const matrix = 1;');
 });
 
-test('nothing is cached: a developer folder changes, an installed extension updates live', async () => {
+test('nothing is cached: a developer folder changes, an installed plugin updates live', async () => {
   assert.equal((await get(`${W}/plugins/weather/panel.js`)).headers.get('cache-control'), 'no-store');
   assert.equal((await get(`${FP}/plugins/finance/panel.js`)).headers.get('cache-control'), 'no-store');
 });
 
-test('another extension’s files are not served from an origin that isn’t theirs', async () => {
+test('another plugin’s files are not served from an origin that isn’t theirs', async () => {
   assert.equal((await get(`${W}/plugins/finance/panel.js`)).status, 404);
   assert.equal((await get(`${FP}/plugins/weather/panel.js`)).status, 404);
   assert.equal((await get(`${FP}/plugins/matrix/panel.js`)).status, 404); // isolated: its own origin only
@@ -122,12 +122,12 @@ test('another extension’s files are not served from an origin that isn’t the
   assert.equal((await get('atmos-ext://plugin-nobody/plugins/weather/panel.js')).status, 404);
 });
 
-test('an extension that isn’t running serves nothing', async () => {
+test('a plugin that isn’t running serves nothing', async () => {
   assert.equal((await get(`${W}/plugins/weather/panel.js`, { entries: [finance] })).status, 404);
   assert.equal((await get(`${W}/__atmos/sdk.js`, { entries: [finance] })).status, 404);
 });
 
-test('no way out of the extension’s folder, nor into what it keeps private', async () => {
+test('no way out of the plugin’s folder, nor into what it keeps private', async () => {
   for (const tail of [
     '%2e%2e%2f%2e%2e%2foutside.txt', '..%2f..%2foutside.txt', '..%5c..%5coutside.txt', '%2e%2e/%2e%2e/outside.txt',
     'data/secret.json', 'tests/a.test.js', '.env', 'styles/../data/secret.json', 'styles%2f..%2fdata%2fsecret.json',
@@ -136,14 +136,14 @@ test('no way out of the extension’s folder, nor into what it keeps private', a
   ]) {
     const response = await get(`${W}/plugins/weather/${tail}`);
     assert.equal(response.status, 404, tail);
-    assert.doesNotMatch(response.body, /not an extension file|token|SECRET/, tail);
+    assert.doesNotMatch(response.body, /not a plugin file|token|SECRET/, tail);
   }
   // A path the URL parser resolves first still has to land in the right folder.
   assert.equal((await get(`${W}/plugins/weather/../finance/panel.js`)).status, 404);
   assert.equal((await get(`${W}/plugins/weather/styles/../panel.js`)).status, 200);
 });
 
-test('a symbolic link out of the extension’s folder is not followed', { skip: !symlinked && 'no symlinks here' }, async () => {
+test('a symbolic link out of the plugin’s folder is not followed', { skip: !symlinked && 'no symlinks here' }, async () => {
   assert.equal((await get(`${W}/plugins/weather/escape.js`)).status, 404);
   assert.equal((await get(`${W}/plugins/weather/finance-dir/panel.js`)).status, 404);
 });
@@ -154,7 +154,7 @@ test('a kind or an id Atmos doesn’t have is not found', async () => {
   }
 });
 
-test('a frame’s document carries its own extension’s policy, and only on its own origin', async () => {
+test('a frame’s document carries its own plugin’s policy, and only on its own origin', async () => {
   const doc = await get(`${W}/__atmos/frame.html?ext=plugin:weather`);
   assert.equal(doc.status, 200);
   assert.equal(doc.body, frames.frameDocument({ webrtc: false }));
@@ -171,7 +171,7 @@ test('a frame’s document carries its own extension’s policy, and only on its
   assert.doesNotMatch(financeCsp, /open-meteo/);
 });
 
-test('every file an extension serves carries its policy, so its own pages and workers are held to it too (R1)', async () => {
+test('every file a plugin serves carries its policy, so its own pages and workers are held to it too (R1)', async () => {
   const policy = (await get(`${W}/__atmos/frame.html?ext=plugin:weather`)).headers.get('content-security-policy');
   // A frame may navigate within its origin: its own HTML page, an SVG, or a
   // worker's script would otherwise run with no network limits.
@@ -201,7 +201,7 @@ test('every document and file says which hosts it may connect to, WebRTC only wh
   }
 });
 
-test('without "webrtc", every document starts with Core’s guard, before any of the extension’s scripts (V6)', async () => {
+test('without "webrtc", every document starts with Core’s guard, before any of the plugin’s scripts (V6)', async () => {
   // frame.html: the guard is its first script, ahead of the import map and the SDK.
   const doc = (await get(`${W}/__atmos/frame.html?ext=plugin:weather`)).body;
   assert.ok(doc.indexOf(GUARD) > 0);
@@ -223,7 +223,7 @@ test('without "webrtc", every document starts with Core’s guard, before any of
   assert.equal(guard.headers.get('content-type'), 'text/javascript; charset=utf-8');
 });
 
-test('an extension that declares "webrtc" keeps it: no guard, its pages as they are (V6)', async () => {
+test('a plugin that declares "webrtc" keeps it: no guard, its pages as they are (V6)', async () => {
   const doc = await get(`${CL}/__atmos/frame.html?ext=plugin:calls`);
   assert.equal(doc.body, frames.frameDocument({ webrtc: true }));
   assert.ok(!doc.body.includes('no-webrtc'));
@@ -231,7 +231,7 @@ test('an extension that declares "webrtc" keeps it: no guard, its pages as they 
   assert.doesNotMatch((await get(`${CL}/plugins/calls/icon.svg`)).headers.get('content-security-policy'), /script-src 'none'/);
 });
 
-test('an extension whose trust can’t be read gets the guard', async () => {
+test('a plugin whose trust can’t be read gets the guard', async () => {
   const unknown = ext('plugin', 'weather', 'sandboxed');
   const response = await createAtmosExtHandler({
     framedEntries: () => [unknown], trustOf: () => null,
@@ -241,7 +241,7 @@ test('an extension whose trust can’t be read gets the guard', async () => {
   assert.ok((await response.text()).includes(GUARD));
 });
 
-test('Core’s SDK files, to origins that have an extension', async () => {
+test('Core’s SDK files, to origins that have a plugin', async () => {
   for (const [rel, file] of Object.entries(SDK_FILES)) {
     const response = await get(`${W}${rel}`);
     assert.equal(response.status, 200, rel);
@@ -272,7 +272,7 @@ test('a library’s modules, cross-origin only to frames that declared it', asyn
   assert.equal((await get(`${FP}/services/missing/chart.js`, { origin: W })).status, 404);
 });
 
-test('the page that clears a removed extension’s storage exists only for the origin being cleared', async () => {
+test('the page that clears a removed plugin’s storage exists only for the origin being cleared', async () => {
   for (const file of ['storage-clear.html', 'storage-clear.js']) assert.equal((await get(`${W}/__atmos/${file}`)).status, 404, file);
   const page = await get(`${W}/__atmos/storage-clear.html`, { clearing: 'plugin-weather' });
   assert.equal(page.status, 200);

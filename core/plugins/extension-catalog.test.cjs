@@ -106,7 +106,7 @@ test('a developer folder handed over while Atmos runs: added as one given at the
     assert.equal(catalog.find('plugins', 'recall'), added.entry);
     assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'recall')).problem, /loaded already/);
     // An installed copy's id: its data is at that id's origin.
-    assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'reckon')).problem, /an installed extension has the id 'reckon'; remove it/);
+    assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'reckon')).problem, /an installed plugin has the id 'reckon'; remove it/);
     assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'browser')).problem, /comes with Atmos/);
     // A service can't take a plugin's id either.
     assert.match(catalog.addDeveloperFolder('services', path.join(dev, 'recall')).problem, /loaded already \(as a plugin\)/);
@@ -195,7 +195,7 @@ test('V41: a folder handed over is asked about with what it asks for, as the app
 
   // Two, one that won't load, and one refused.
   const both = developerFolderQuestion([...ready, { ...ready[0], folder: path.join(dev, 'engine'), entry: { ...ready[0].entry, id: 'engine', manifest: { displayName: 'Engine' } }, problem: 'Its permissions are invalid: nope' }], [{ path: `${dev}/x\r`, problem: 'it must be a folder whose name is its id' }]);
-  assert.equal(both.message, 'Load 2 extensions from folders?');
+  assert.equal(both.message, 'Load 2 plugins from folders?');
   assert.match(both.detail, /Engine \(plugin 'engine'\)\n[^\n]+\/engine\nIt won't load: Its permissions are invalid: nope\./);
   assert.match(both.detail, /Can't load [^\n]+\/x\\r: it must be a folder whose name is its id\./);
 });
@@ -331,7 +331,7 @@ test('a missing or wrong folder never stands in: the official copy loads and say
   const cases = [
     [{ standIns: { finance: '/nonexistent/atmos-stand-in/finance' } }, /isn.t there/],
     [{ standIns: { finance: 'relative/finance' } }, /isn.t there/],
-    [{ folderName: 'finance-dev' }, /folder's name must be the extension's id/],
+    [{ folderName: 'finance-dev' }, /folder's name must be the plugin's id/],
     [{ manifest: { ...FINANCE, id: 'other' } }, /says it is 'other'/],
     [{ manifest: null }, /no extension\.json/],
   ];

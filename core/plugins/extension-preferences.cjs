@@ -45,7 +45,7 @@ function createExtensionPreferences(filePath) {
 
   function setEnabled(kind, id, enabled) {
     if (!VALID_KINDS.has(kind) || !VALID_ID.test(id) || typeof enabled !== 'boolean') {
-      throw new Error('Invalid extension enablement request');
+      throw new Error('Invalid plugin enablement request');
     }
 
     const state = read();

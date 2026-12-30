@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const { mimeFor, readServableFile, readFileAtMost, MIME_BY_EXT } = require('./protocol-files.cjs');
 
-test('mimeFor: by extension, any case; unknown types are opaque bytes', () => {
+test('mimeFor: by plugin, any case; unknown types are opaque bytes', () => {
   assert.equal(mimeFor('a/panel.js'), 'text/javascript; charset=utf-8');
   assert.equal(mimeFor('A/STYLE.CSS'), 'text/css; charset=utf-8');
   assert.equal(mimeFor('x.wasm'), 'application/wasm');
@@ -55,7 +55,7 @@ test('readServableFile: a file’s bytes, or null for what isn’t one', async t
   }
 });
 
-test('V21: what a link inside an extension serves is what its fingerprint hashed under that name', async t => {
+test('V21: what a link inside a plugin serves is what its fingerprint hashed under that name', async t => {
   const { createHasher, listFiles, sha256 } = require('../../plugins/extension-integrity.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'protocol-files-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -18,7 +18,7 @@ function createExtensionRunning({
 }) {
   _page.handle('extensions:set-enabled', [ROLE.desktop], async (_event, kind, id, enabled) => {
     const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
-    if (entry?.access === 'system' && enabled === false) throw new Error(`'${id}' is a system extension and cannot be disabled`);
+    if (entry?.access === 'system' && enabled === false) throw new Error(`'${id}' is a system plugin and cannot be disabled`);
     const result = _extensionPreferences().setEnabled(kind, id, enabled);
     // One that's only a slot goes from the taskbar, or comes back, at once; off when Atmos started, it starts now.
     if (entry && frames.isSlotOnly(entry, _filesOf(entry))) {
@@ -167,7 +167,7 @@ function createExtensionRunning({
 
   _page.handle('extensions:revoke', [ROLE.desktop], async (_event, kind, id) => {
     const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
-    if (!entry || !['installed', 'previous'].includes(entry.source)) throw new Error('Only installed extensions have approvals');
+    if (!entry || !['installed', 'previous'].includes(entry.source)) throw new Error('Only installed plugins have approvals');
     _trust().revoke(entry);
     // Its main-process code can't be stopped while Atmos runs: it stops at the restart.
     if (entry.access === 'full') {

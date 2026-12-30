@@ -16,7 +16,7 @@ export const view = {
   appVersion: null,
   page: '__appearance__', // the page showing, kept from one open to the next
   searchTerm: '',        // every page's settings whose names have it are shown, while there's any
-  extensions: { Plugins: [], Services: [] }, // what's installed, read at every open
+  installed: [], // what's installed, read at every open
   // From settings-menu.js:
   open: null,
   goTo: null,

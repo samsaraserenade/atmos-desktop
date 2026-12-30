@@ -41,7 +41,7 @@ test('the role belongs to Atmos\'s page only: not a frame in it, not a page it w
   const roles = setup();
   const atmos = contents();
   roles.assign(atmos, { role: ROLE.desktop });
-  assert.equal(roles.allows(message(atmos, 'atmos-ext://first-party-plugin-browser/__atmos/frame.html'), [ROLE.desktop]), false, 'an extension\'s frame');
+  assert.equal(roles.allows(message(atmos, 'atmos-ext://first-party-plugin-browser/__atmos/frame.html'), [ROLE.desktop]), false, 'a plugin\'s frame');
   assert.equal(roles.allows(message(atmos, 'https://example.com/'), [ROLE.desktop]), false, 'a frame that navigated away');
   const tab = contents({ url: 'https://example.com/', session: webSession });
   assert.equal(roles.allows(message(tab, ATMOS), [ROLE.desktop]), false, 'a tab claiming Atmos\'s address');
@@ -62,7 +62,7 @@ test('a role is given once, from a known list; a page can\'t change it', () => {
   assert.throws(() => roles.assign({}, { role: ROLE.desktop }), /webContents/);
 });
 
-test('which extensions a window may speak for: any for desktop, or only those it was given', () => {
+test('which plugins a window may speak for: any for desktop, or only those it was given', () => {
   const roles = setup();
   const atmos = contents();
   roles.assign(atmos, { role: ROLE.desktop });
@@ -76,7 +76,7 @@ test('which extensions a window may speak for: any for desktop, or only those it
   assert.equal(roles.actsFor(message(narrow), 'plugin:finance'), true);
   assert.equal(roles.actsFor(message(narrow), 'plugin:weather'), false);
   assert.equal(roles.actsFor(message(contents()), 'plugin:finance'), false, 'a window with no role speaks for nobody');
-  assert.throws(() => roles.assign(contents(), { role: ROLE.desktop, extensions: ['finance'] }), /not an extension/);
+  assert.throws(() => roles.assign(contents(), { role: ROLE.desktop, extensions: ['finance'] }), /not a plugin/);
   assert.throws(() => roles.assign(contents(), { role: ROLE.desktop, extensions: 'plugin:finance' }), /must be/);
 });
 
@@ -90,7 +90,7 @@ test('a closed window is forgotten, and broadcasts reach only live windows of a 
   assert.deepEqual(roles.contentsOf([ROLE.desktop]).map(c => c.id), [b.id]);
 });
 
-test('step 5: a panel window names its panel and speaks for its own extension, never any', () => {
+test('step 5: a panel window names its panel and speaks for its own plugin, never any', () => {
   const roles = createWindowRoles({ fromAtmosPage: () => true });
   const contents = id => ({ id, once() {} });
   roles.assign(contents(1), { role: ROLE.panel, extensions: ['plugin:finance'], panel: 'finance' });
@@ -99,14 +99,14 @@ test('step 5: a panel window names its panel and speaks for its own extension, n
   assert.equal(roles.actsFor({ sender: contents(1) }, 'plugin:finance'), true);
   assert.equal(roles.actsFor({ sender: contents(1) }, 'plugin:browser'), false);
   assert.equal(roles.actsFor({ sender: contents(2) }, 'plugin:finance'), false, 'the Terminal\'s speaks for none');
-  assert.throws(() => roles.assign(contents(3), { role: ROLE.panel, panel: 'x' }), /own extension only/, 'never every extension');
+  assert.throws(() => roles.assign(contents(3), { role: ROLE.panel, panel: 'x' }), /own plugin only/, 'never every plugin');
   assert.throws(() => roles.assign(contents(4), { role: ROLE.panel, extensions: [] }), /names its panel/);
   assert.throws(() => roles.assign(contents(5), { role: ROLE.panel, extensions: [], panel: '../x' }), /names its panel/);
   assert.throws(() => roles.assign(contents(6), { role: ROLE.desktop, panel: 'terminal' }), /panel window/, 'only a panel window has a panel');
   assert.equal(roles.of({ sender: { id: 99 } }), null);
 });
 
-test('V42: a community extension\'s panel window is in a namespace of its own, never one of Core\'s; V15: as long as any panel id', () => {
+test('V42: a community plugin\'s panel window is in a namespace of its own, never one of Core\'s; V15: as long as any panel id', () => {
   const roles = createWindowRoles({ fromAtmosPage: () => true });
   const contents = id => ({ id, once() {} });
   roles.assign(contents(1), { role: ROLE.panel, extensions: ['plugin:terminal'], panel: 'community:terminal' });

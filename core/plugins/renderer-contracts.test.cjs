@@ -33,7 +33,7 @@ function tempModules(files) {
   };
 }
 
-test('capability contracts accept legacy extensions and reject unmet requirements', async () => {
+test('capability contracts accept legacy plugins and reject unmet requirements', async () => {
   const modules = tempModules(['plugins/capabilities.js']);
   const capabilities = await modules.import('plugins/capabilities.js');
   assert.equal(capabilities.checkExtensionCompatibility({}).compatible, true);
@@ -47,7 +47,7 @@ test('capability contracts accept legacy extensions and reject unmet requirement
   assert.equal(capabilities.checkExtensionCompatibility({ requires: ['missing.feature'] }).compatible, false);
 });
 
-test('namespaced events isolate extensions and abort with their lifecycle signal', async () => {
+test('namespaced events isolate plugins and abort with their lifecycle signal', async () => {
   const modules = tempModules(['shared/events.js']);
   const events = await modules.import('shared/events.js');
   const controller = new AbortController();
@@ -109,7 +109,7 @@ test('boot hooks run at most once', async () => {
   assert.equal(calls, 1);
 });
 
-test('namespaced persistence migrates active state and preserves unavailable extensions', async () => {
+test('namespaced persistence migrates active state and preserves unavailable plugins', async () => {
   const modules = tempModules(['shared/persist.js']);
   const saved = new Map();
   global.localStorage = {
@@ -219,7 +219,7 @@ test('plugin-specific player chrome does not become a Core panel convention', ()
   assert.match(guide, /What's inside the frame is yours\. Give your app its own\s+look/);
 });
 
-test('28 Oct fixes: a stopped extension gives its keys back; AMOLED Settings is black, its backdrop unblurred; the blocked count saved on quit', () => {
+test('28 Oct fixes: a stopped plugin gives its keys back; AMOLED Settings is black, its backdrop unblurred; the blocked count saved on quit', () => {
   const read = relativePath => fs.readFileSync(path.resolve(appDir, relativePath), 'utf8');
   const host = read('plugins/extension-frame-host.js');
   // One listener for a boot frame's keys, kept to be taken off; stopExtensions takes it off; none left inline.
@@ -232,13 +232,13 @@ test('28 Oct fixes: a stopped extension gives its keys back; AMOLED Settings is 
   assert.match(html, /html\[data-app-theme="amoled"\] #settings-menu-backdrop \{\s*backdrop-filter:none;/);
 });
 
-test('settings gives system capabilities their own destination; the rest are on Extensions', () => {
+test('settings gives system capabilities their own destination; the rest are on Plugins', () => {
   const settings = fs.readFileSync(path.resolve(appDir, 'settings/extensions.js'), 'utf8');
 
   // 6 Dec: what's built in (Wallpaper) isn't listed in the store at all.
   assert.doesNotMatch(settings, /_systemExtensions|>Built in</);
   // 29 Oct: apps, then the services no app needs (a search finds those too); 6 Dec: the store's Installed tab.
-  assert.match(settings, /\.\.\.view\.extensions\.Services\.filter\(item => item\.access !== 'system' && \(view\.searchTerm \|\| !needed\(item\)\)\)\]/);
+  assert.match(settings, /view\.installed\.filter\(item => item\.kind === 'plugin' \|\| \(item\.access !== 'system' && \(view\.searchTerm \|\| !needed\(item\)\)\)\)/);
   assert.doesNotMatch(settings, /_PLUGINS_PAGE_ID|_SERVICES_PAGE_ID/);
 });
 
@@ -449,7 +449,7 @@ test('a save from before 25 Dec: the copy you\'re on becomes its theme and your 
   assert.equal(appearance.getAppTheme(), 'atmos-dark');
 });
 
-test('Atmos\'s scrollbar is Core\'s: every extension frame and Atmos\'s page get the sidebar\'s', () => {
+test('Atmos\'s scrollbar is Core\'s: every plugin frame and Atmos\'s page get the sidebar\'s', () => {
   const frameCss = fs.readFileSync(path.join(__dirname, '../sdk/frame.css'), 'utf8');
   const page = pageWithStyles();
   for (const css of [frameCss, page]) {

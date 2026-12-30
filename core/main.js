@@ -1414,12 +1414,12 @@ if (_starts) app.whenReady().then(async () => {
   const trustStart = Date.now();
   // What was running as official before there was one rule for every extension keeps running.
   const adopted = _trust.adoptOnce(_catalog);
-  if (adopted) console.log(`[extensions] ${adopted} installed extension${adopted === 1 ? '' : 's'} signed with Atmos's key approved as they are, once`);
+  if (adopted) console.log(`[extensions] ${adopted} installed plugin${adopted === 1 ? '' : 's'} signed with Atmos's key approved as they are, once`);
   // An update that failed to start last time falls back to the version it replaced.
   _trust.assessAll(_catalog, { refuse: entry => _manager.failedUpdate(entry) });
   _resolveDependencyState();
   _extensionData.cleanUpRemoved();
-  console.log(`[main] checked extension integrity in ${Date.now() - trustStart}ms`);
+  console.log(`[main] checked plugin integrity in ${Date.now() - trustStart}ms`);
   const extensions = createExtensionHost({
     app, BrowserWindow, ipcMain, dialog, shell, protocol, safeStorage, webContents, authorizeInvoke: _described.authorizeInvoke, appVersion: app.getVersion(),
     // A main.cjs in a process of its own ("backend": "process"; extension-process.cjs).

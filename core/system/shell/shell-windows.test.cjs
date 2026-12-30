@@ -42,7 +42,7 @@ test('only the messages each side takes, each in its shape', () => {
   for (const rgb of [[1, 2], [1, 2, 3, 4], [1, 2, 256], [-1, 2, 3], [1.5, 2, 3], ['1', '2', '3'], 'red', undefined]) assert.equal(checkMessage(TO_SHELL, 'wallpaper-tone', { rgb }), null, JSON.stringify(rgb));
   assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'attention' }).payload.state, 'attention');
   assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'pwned' }), null);
-  assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'attention', said: 'Extensions: Dice didn\'t load' }).payload.said, 'Extensions: Dice didn\'t load');
+  assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'attention', said: 'Plugins: Dice didn\'t load' }).payload.said, 'Plugins: Dice didn\'t load');
   assert.equal(checkMessage(TO_SHELL, 'settings-dot', { state: 'attention', said: 7 }), null);
   const look = { theme: 'atmos-light', scheme: 'light', tokens: { ink: '15,15,18', surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252' }, font: "'JetBrains Mono', sans-serif", shellOpacity: 0.88, shellBlur: 30 };
   assert.deepEqual(checkMessage(TO_SHELL, 'appearance', look).payload, look);

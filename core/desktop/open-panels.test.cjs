@@ -28,7 +28,7 @@ test('closing: off the list; the showing one replaced by the most recent other',
   assert.deepEqual(open.close('nope', { active: 'music' }), { closed: false, next: null });
 });
 
-test('the last one open stays; removed extensions forgotten', async () => {
+test('the last one open stays; removed plugins forgotten', async () => {
   const { createOpenPanels } = await load();
   const open = createOpenPanels();
   open.shown('browser');

@@ -370,9 +370,9 @@ test('V42: a community panel called atmos-settings (or terminal) gets a window o
   // Settings opens, and is kept as Settings: placed, on the taskbar, its buttons its own.
   const settings = fakeWindow();
   settings.webContents = { id: 999, isDestroyed: () => false };
-  assert.equal(panelHost.adopt('atmos-settings', settings, { label: 'Settings', ref: null }), true, 'not taken by the extension\'s window');
-  assert.deepEqual(panelHost.apps().map(app => [app.id, app.label]), [['community:atmos-settings', 'Sly Settings'], ['atmos-settings', 'Settings']], 'the taskbar marks the extension\'s, never Settings\'');
-  assert.equal(panelHost.pageOf('atmos-settings').adopted, true, 'Settings\' page is the desktop page\'s, not the extension\'s');
+  assert.equal(panelHost.adopt('atmos-settings', settings, { label: 'Settings', ref: null }), true, 'not taken by the plugin\'s window');
+  assert.deepEqual(panelHost.apps().map(app => [app.id, app.label]), [['community:atmos-settings', 'Sly Settings'], ['atmos-settings', 'Settings']], 'the taskbar marks the plugin\'s, never Settings\'');
+  assert.equal(panelHost.pageOf('atmos-settings').adopted, true, 'Settings\' page is the desktop page\'s, not the plugin\'s');
   assert.equal(panelHost.panelOf('Sly Settings'), 'community:atmos-settings');
   // Where each was is its own: Settings' place isn't the extension's.
   mapped('0xa1', 'Sly Settings');
@@ -390,7 +390,7 @@ test('V42: a community panel called atmos-settings (or terminal) gets a window o
   assert.equal(roles.of({ sender: made.at(-1).webContents }).panel, 'terminal');
 });
 
-test('an extension\'s settings with no panel (28 Oct): a window of its own namespace for them alone, its extension\'s to the gate, its page told so', () => {
+test('a plugin\'s settings with no panel (28 Oct): a window of its own namespace for them alone, its plugin\'s to the gate, its page told so', () => {
   const specs = new Map([
     ['settings:service-location', { label: 'Location settings', ref: 'service:location', settingsOnly: true }],
   ]);
@@ -399,8 +399,8 @@ test('an extension\'s settings with no panel (28 Oct): a window of its own names
   const win = made.at(-1);
   assert.equal(win.url, 'atmos-app://local/panel.html?panel=settings%3Aservice-location');
   assert.equal(roles.of({ sender: win.webContents }).panel, 'settings:service-location');
-  assert.equal(roles.actsFor({ sender: win.webContents }, 'service:location'), true, 'its extension\'s, and no other\'s');
+  assert.equal(roles.actsFor({ sender: win.webContents }, 'service:location'), true, 'its plugin\'s, and no other\'s');
   assert.equal(roles.actsFor({ sender: win.webContents }, 'plugin:finance'), false);
   assert.deepEqual(panelHost.infoFor({ sender: win.webContents }), { id: 'settings:service-location', window: 'settings:service-location', label: 'Location settings', ref: 'service:location', icon: undefined, app: false, titleBar: false, web: false, settings: true });
-  assert.equal(panelHost.open('settings:service-weather'), false, 'none for an extension it wasn\'t made for');
+  assert.equal(panelHost.open('settings:service-weather'), false, 'none for a plugin it wasn\'t made for');
 });

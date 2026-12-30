@@ -180,7 +180,7 @@ test('4c: a service call goes to the window holding the boot frame that exposed 
   await assert.rejects(relay.request(from(background), { kind: 'call', caller: 'plugin:finance', target: 'plugin:finance', payload: { method: 'x', args: [] } }), /may not speak for/, 'the background window speaks only for its own');
 });
 
-test('4c: an extension\'s state, its own only, is the desktop window\'s; the Location service alone takes the location kept before', async () => {
+test('4c: a plugin\'s state, its own only, is the desktop window\'s; the Location service alone takes the location kept before', async () => {
   const { relay, desktop, background } = setup();
   const ask = (caller, target, payload) => relay.request(from(background), { kind: 'state', caller, target, payload });
   void ask('service:location', 'service:location', { op: 'get' });
@@ -240,7 +240,7 @@ test('4c: pushes: state from the desktop window to those that speak for it; even
   assert.equal(relay.push({ sender: desktop }, { topic: 'hub:location', payload: null }), 0, 'the Location hub is the background window\'s');
 });
 
-test('step 5: an extension\'s events reach only the windows that speak for it; a panel window says its own', () => {
+test('step 5: a plugin\'s events reach only the windows that speak for it; a panel window says its own', () => {
   const contents = id => ({ id, sent: [], once() {}, isDestroyed: () => false });
   const desktop = contents(1), background = contents(2), finance = contents(3), terminal = contents(4);
   const roles = createWindowRoles({ fromAtmosPage: () => true });
@@ -350,7 +350,7 @@ function shipped() {
   return { relay, ask, stopped, desktop, background, browser, music, finance, weather, hearth };
 }
 
-test('V5: a call to another extension is only one its window\'s bridge would make: running, declared, and a method shared with it', async () => {
+test('V5: a call to another plugin is only one its window\'s bridge would make: running, declared, and a method shared with it', async () => {
   const { ask, stopped, background, browser, music, finance, hearth } = shipped();
   const call = (sender, caller, target, method) => ask(sender, 'call', caller, target, { method, args: [] });
   // What the official extensions do: each app's window to its own boot frame.
@@ -371,7 +371,7 @@ test('V5: a call to another extension is only one its window\'s bridge would mak
   assert.equal(background.sent.length, 3, 'none of these sent');
 });
 
-test('V5: the location is read only by an extension that declares the Location service, and goes only where one is', async () => {
+test('V5: the location is read only by a plugin that declares the Location service, and goes only where one is', async () => {
   const { relay, ask, desktop, background, browser, music, finance, weather, hearth } = shipped();
   const get = (sender, caller) => ask(sender, 'hub', caller, 'hub:location', { op: 'get', args: { running: true } });
   void get(weather, 'plugin:weather');
@@ -388,7 +388,7 @@ test('V5: the location is read only by an extension that declares the Location s
   assert.equal(relay.push(from(background), { topic: 'host:ready', payload: null }), 6);
 });
 
-test('V5: what Atmos\'s page saved before is read only by an official extension, for the namespaces it declares', async () => {
+test('V5: what Atmos\'s page saved before is read only by an official plugin, for the namespaces it declares', async () => {
   const { ask, desktop, background, browser, finance, hearth } = shipped();
   const legacy = (sender, caller, namespace) => ask(sender, 'state', caller, caller, { op: 'legacy', namespace });
   void legacy(background, 'plugin:finance', 'portfolio-tracker');
@@ -396,21 +396,21 @@ test('V5: what Atmos\'s page saved before is read only by an official extension,
   assert.deepEqual(desktop.sent.map(message => message.payload.namespace), ['portfolio-tracker', 'watchlist']);
   await assert.rejects(legacy(finance, 'plugin:finance', 'matrix'), /plugin:finance may not read 'matrix'/, 'one it doesn\'t declare');
   await assert.rejects(legacy(browser, 'plugin:browser', 'portfolio-tracker'), /may not read/, 'another\'s');
-  await assert.rejects(legacy(hearth, 'plugin:hearth', 'matrix'), /may not read/, 'a community extension, whatever it declares');
+  await assert.rejects(legacy(hearth, 'plugin:hearth', 'matrix'), /may not read/, 'a community plugin, whatever it declares');
   assert.equal(desktop.sent.length, 2);
   // Its own state as before.
   void ask(hearth, 'state', 'plugin:hearth', 'plugin:hearth', { op: 'get' });
   assert.equal(desktop.sent.at(-1).payload.op, 'get');
 });
 
-test('V5: an extension\'s event comes only from a window that speaks for it', () => {
+test('V5: a plugin\'s event comes only from a window that speaks for it', () => {
   const { relay, desktop, background, browser, music, finance } = shipped();
   const event = (sender, name) => relay.push(from(sender), { topic: 'event', payload: { name, payload: { forged: false } } });
   // Each window says its own: Finance's engine from the background window, Music's album from its window.
   assert.equal(event(background, 'finance:engine'), 2, 'the desktop window, and Finance\'s');
   assert.equal(finance.sent.at(-1).payload.name, 'finance:engine');
   assert.equal(event(music, 'audio-player:album-selected'), 2, 'the desktop and background windows');
-  assert.equal(event(desktop, 'location:pick'), 1, 'the desktop window speaks for every extension');
+  assert.equal(event(desktop, 'location:pick'), 1, 'the desktop window speaks for every plugin');
   // A window taken over, saying another's.
   const before = [desktop, background, browser, music, finance].map(item => item.sent.length);
   assert.equal(event(browser, 'finance:engine'), 0, 'Finance\'s numbers from Browser\'s window');

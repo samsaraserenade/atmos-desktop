@@ -263,7 +263,7 @@ function describeContributions(entry, files) {
 // are away and show them before a sandboxed extension is approved. Core's
 // own names can't be taken.
 // command-list.js CORE_COMMANDS' names (command-list.test.cjs checks they agree).
-const CORE_COMMAND_NAMES = Object.freeze(['settings', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload']);
+const CORE_COMMAND_NAMES = Object.freeze(['settings', 'plugins', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload']);
 const COMMAND_NAME = /^[a-z][a-z0-9-]{0,29}$/;
 const MAX_COMMANDS = 30;
 

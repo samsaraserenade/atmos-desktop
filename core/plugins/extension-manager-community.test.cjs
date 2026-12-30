@@ -425,7 +425,7 @@ test('what the SDK\'s pack.cjs writes installs from a release: unsigned, then si
 
   // Signed, with a key made outside the folder.
   fs.writeFileSync(path.join(repoFolder, 'extension.json'), manifest('1.1.0'));
-  assert.match(pack('--new-key', path.join(repoFolder, 'key.pem')).stderr, /outside the extension's folder/);
+  assert.match(pack('--new-key', path.join(repoFolder, 'key.pem')).stderr, /outside the plugin's folder/);
   run = pack('--new-key', path.join(w.dir, 'author-key.pem'));
   assert.equal(run.status, 0, run.stderr);
   const keyId = /signed \(key ([0-9a-f]{16})\)/.exec(run.stdout)?.[1];
@@ -538,7 +538,7 @@ test('the security review\'s cases: ids across kinds, official ids remembered, f
   s = w.start();
   s.manager.addSource('github:someone/svc');
   status = await s.manager.checkForUpdates();
-  assert.deepEqual(status.sources.find(item => item.repo === 'someone/svc').refused, [{ kind: 'service', id: 'shared-id', reason: 'another installed extension has this id' }]);
+  assert.deepEqual(status.sources.find(item => item.repo === 'someone/svc').refused, [{ kind: 'service', id: 'shared-id', reason: 'another installed plugin has this id' }]);
 
   // A far-future time in an unsigned index doesn't stop later ones.
   w.release('someone/clock', 'plugin', 'clock', '1.0.0', w.build('plugin', 'clock', '1.0.0', { key: w.author.privateKey }), { generated: '9999-01-01T00:00:00.000Z' });
@@ -620,7 +620,7 @@ test('added from a file: checked as a repository\'s package, installed at the ne
   await refuses(path.join(downloads, 'junk-1.0.0.atmos'), /isn't an Atmos package/);
   await refuses(path.join(downloads, 'gone-1.0.0.atmos'), /can't be read/);
   await refuses(packed(w.build('plugin', 'engine', '1.0.0', { permissions: { network: 'everything' } }), 'engine-1.0.0.atmos'), /can't be installed/);
-  await refuses(packed(w.build('plugin', 'Bad Id', '1.0.0'), 'Bad Id-1.0.0.atmos'), /doesn't say which extension it is/);
+  await refuses(packed(w.build('plugin', 'Bad Id', '1.0.0'), 'Bad Id-1.0.0.atmos'), /doesn't say which plugin it is/);
   w.publishOfficial('plugin', 'clock', '1.0.0');
   s = w.start({ withOfficial: true });
   await s.manager.checkForUpdates();
@@ -689,7 +689,7 @@ test('V21: a package with a file called __proto__, constructor or prototype is r
   assert.equal(require('./extension-package.cjs').isSafeName('prototype/sketch.js'), true);
 });
 
-test('Add a source: ~/ is your home folder, a relative path is refused, an extension\'s folder points to Develop from a folder', t => {
+test('Add a source: ~/ is your home folder, a relative path is refused, a plugin\'s folder points to Develop from a folder', t => {
   const w = world(t);
   const s = w.start();
   const home = fs.mkdtempSync(path.join(os.homedir(), '.atmos-source-test-'));
@@ -702,7 +702,7 @@ test('Add a source: ~/ is your home folder, a relative path is refused, an exten
   const ext = path.join(home, 'my-extension');
   fs.mkdirSync(ext);
   fs.writeFileSync(path.join(ext, 'extension.json'), '{}');
-  assert.throws(() => s.manager.addSource(`~/${path.relative(os.homedir(), ext)}`), /an extension, not a source of them: to run it, use Develop from a folder/);
+  assert.throws(() => s.manager.addSource(`~/${path.relative(os.homedir(), ext)}`), /a plugin, not a source of them: to run it, use Develop from a folder/);
   assert.ok(!s.manager.sources().some(source => source.location === ext));
 });
 

@@ -16,12 +16,12 @@ function event({ url = ATMOS, frameUrl = url, session = atmosSession, noFrame = 
   return { sender: { session, getURL: () => url }, senderFrame: noFrame ? null : { url: frameUrl } };
 }
 
-test('only the Atmos page itself: not an extension\'s frame, not a web page, whatever it claims', () => {
+test('only the Atmos page itself: not a plugin\'s frame, not a web page, whatever it claims', () => {
   const allowed = e => fromAtmosPage(e, { isWebSession });
   assert.equal(allowed(event()), true);
   // The frame already gone: refused, whatever the window's address (an extension's frame shares it).
   assert.equal(allowed(event({ noFrame: true })), false);
-  assert.equal(allowed(event({ frameUrl: 'atmos-ext://first-party-plugin-browser/__atmos/frame.html' })), false, 'an extension\'s frame');
+  assert.equal(allowed(event({ frameUrl: 'atmos-ext://first-party-plugin-browser/__atmos/frame.html' })), false, 'a plugin\'s frame');
   assert.equal(allowed(event({ frameUrl: 'about:blank' })), false, 'a blank frame of the page');
   assert.equal(allowed(event({ url: 'https://example.com/', session: webSession })), false, 'a tab');
   // A page whose renderer was taken over can claim any frame address; its session it can't.
@@ -159,7 +159,7 @@ test('a developer stand-in is set only by the user: the page asks, main shows th
   // Both channels answer the Atmos page only (an extension's frame is refused: the first test).
   const handler = name => {
     const start = standIns.indexOf(`_page.handle('extensions:${name}', [ROLE.desktop], `);
-    assert.ok(start >= 0, `extensions:${name} goes through the gate, for the desktop window only (no background or panel window, where extensions' frames are)`);
+    assert.ok(start >= 0, `extensions:${name} goes through the gate, for the desktop window only (no background or panel window, where plugins' frames are)`);
     return standIns.slice(start, standIns.indexOf('\n  });', start));
   };
   const choose = handler('choose-stand-in');

@@ -9,8 +9,6 @@
 .sm-trust-note.sm-manager-confirm { margin: -4px 8px 10px 50px; display: flex; flex-direction: column; gap: 6px; }
 .sm-manager-choice { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .sm-manager-also { margin-top: 4px; color: rgba(var(--ink-rgb),.55); }
-.sm-manager-subheading { display:flex; align-items:center; gap:6px; margin:12px 0 6px; font-size:.6rem; color:rgba(var(--ink-rgb),.55); }
-.sm-manager-subheading span { font-size:.56rem; color:rgba(var(--ink-rgb),.45); font-variant-numeric:tabular-nums; }
 .sm-extension-card .sm-manager-actions { gap:10px; }
 .sm-manager-needs { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:5px; }
 .sm-manager-needs-label { font-size:.56rem; letter-spacing:.04em; color:rgba(var(--ink-rgb),.35); margin-right:1px; }

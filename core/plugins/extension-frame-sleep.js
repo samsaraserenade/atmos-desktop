@@ -103,7 +103,7 @@ export function createFrameSleepPolicy({
 
   function register({ key, extension, surface, visible = false, focused = false } = {}) {
     if (typeof key !== 'string' || !key) throw new TypeError('a frame needs a key');
-    if (typeof extension !== 'string' || !extension) throw new TypeError('a frame needs an extension');
+    if (typeof extension !== 'string' || !extension) throw new TypeError('a frame needs a plugin');
     if (frames.has(key)) throw new Error(`frame '${key}' is already registered`);
     const frame = {
       key,

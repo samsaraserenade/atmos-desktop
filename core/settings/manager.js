@@ -12,11 +12,11 @@ export async function refreshExtensions() {
       window.atmosCore?.listPlugins?.() ?? [],
       window.atmosCore?.listServices?.() ?? [],
     ]);
-    view.extensions = { Plugins: plugins, Services: services };
+    view.installed = [...plugins, ...services];
     if (!view.overlay?.classList.contains('open')) return;
     view.redraw();
   } catch (error) {
-    console.warn('[settings] failed to discover extensions:', error.message);
+    console.warn('[settings] failed to discover plugins:', error.message);
   }
 }
 
@@ -86,7 +86,7 @@ export async function loadManager() {
       void refreshExtensions();
     });
   }
-  try { _setManager(await api.status()); } catch (error) { console.warn('[settings] extension manager unavailable:', error.message); }
+  try { _setManager(await api.status()); } catch (error) { console.warn('[settings] plugin manager unavailable:', error.message); }
 }
 
 /** Run a manager request, showing it as busy and its error beside `key`. */
@@ -130,20 +130,8 @@ export function needsHtml({ dependencies = [], usedBy = [] } = {}) {
   return parts.length ? `<div class="sm-manager-needs">${parts.join('')}</div>` : '';
 }
 
-/** Rows split into Plugins and Services, each a list or grid of cards. */
-export function groupByKind(items, render) {
-  const out = [];
-  for (const [kind, label] of [['plugin', 'Plugins'], ['service', 'Services']]) {
-    const mine = items.filter(item => item.kind === kind);
-    if (!mine.length) continue;
-    out.push(`<div class="sm-manager-subheading">${label}<span>${mine.length}</span></div>`);
-    out.push(`<div class="sm-card-group">${mine.map(render).join('')}</div>`);
-  }
-  return out.join('');
-}
-
 export function managerRow({ key, name, detail, actions = '', extra = '', needs = '' }) {
-  const running = [...view.extensions.Plugins, ...view.extensions.Services].find(item => `${item.kind}:${item.id}` === key);
+  const running = view.installed.find(item => `${item.kind}:${item.id}` === key);
   return `
     <div class="sm-card sm-manager-row" data-key="${escapeHtml(key)}">
       <div class="sm-card-main sm-manager-main">

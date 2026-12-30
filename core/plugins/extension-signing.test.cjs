@@ -34,7 +34,7 @@ test('canonical JSON sorts keys at every level', () => {
   assert.equal(canonicalJson({ b: 1, a: { d: [2, { z: 1, y: 2 }], c: 'x' } }), '{"a":{"c":"x","d":[2,{"y":2,"z":1}]},"b":1}');
 });
 
-test('a signed extension verifies, and any change to its files or signature is caught', t => {
+test('a signed plugin verifies, and any change to its files or signature is caught', t => {
   const dir = tempDir(t);
   const ext = path.join(dir, 'ambient');
   writeTree(ext, {

@@ -80,7 +80,7 @@ function processLines({ metrics, names, nameOf, share = shareOf }) {
   const part = (title, own) => [`${title}: ${mib(own.reduce((sum, row) => sum + row.kib, 0))} MiB in ${own.length} process${own.length === 1 ? '' : 'es'}`,
     ...own.map(row => `${String(row.pid).padStart(7)} ${String(mib(row.kib)).padStart(6)} MiB  ${row.name}`)];
   const extensions = rows.filter(row => row.extension);
-  return [...part('Atmos', rows.filter(row => !row.extension)), ...(extensions.length ? part('Extensions', extensions) : [])];
+  return [...part('Atmos', rows.filter(row => !row.extension)), ...(extensions.length ? part('Plugins', extensions) : [])];
 }
 
 module.exports = { shareOf, pagesByProcess, processLines };

@@ -194,7 +194,7 @@ function describePermissions(permissions, { hasMain = false, everyHost = false }
   }
   lines.push(...p.invokes.filter(name => SYSTEM_INVOKES[name]).map(name => SYSTEM_INVOKES[name]));
   const others = p.invokes.filter(name => !SYSTEM_INVOKES[name]);
-  if (others.length) lines.push(`Use what ${others.map(name => name.split(':')[1]).join(', ')} share${others.length === 1 ? 's' : ''} with other extensions`);
+  if (others.length) lines.push(`Use what ${others.map(name => name.split(':')[1]).join(', ')} share${others.length === 1 ? 's' : ''} with other plugins`);
   if (!lines.length) lines.push('No special permissions');
   return [...new Set(lines)];
 }
@@ -335,7 +335,7 @@ function describeExports(exportsBlock) {
     for (const kind of ['methods', 'events', 'ipc']) {
       for (const [name, entry] of Object.entries(details[kind]).sort(([a], [b]) => a.localeCompare(b))) {
         if (entry.level !== level) continue;
-        const who = level === 'all' ? 'Any extension' : 'Extensions with full access';
+        const who = level === 'all' ? 'Any plugin' : 'Plugins with full access';
         const what = kind === 'methods' ? `can call ${name}()` : kind === 'events' ? `can hear its ${name} events` : `can use its ${name} handler`;
         lines.push(`${who} ${what}${entry.description ? `: ${entry.description}` : ''}`);
       }
@@ -367,7 +367,7 @@ function sharingRisk(permissions, exportsBlock) {
   const shared = EXPORT_KINDS.flatMap(kind => Object.entries(details[kind])
     .filter(([, entry]) => entry.level === 'all').map(([name]) => exportLabel(kind, name)));
   if (!holds.length || !shared.length) return null;
-  return `It can ${joinWords([...new Set(holds)])}, and shares ${joinWords(shared)} with any extension, so what it shares could pass that on.`;
+  return `It can ${joinWords([...new Set(holds)])}, and shares ${joinWords(shared)} with any plugin, so what it shares could pass that on.`;
 }
 
 /** Whether an extension of `access` may use something exported at `level`. */

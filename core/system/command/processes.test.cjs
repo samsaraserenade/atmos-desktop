@@ -10,7 +10,7 @@ const page = (title, url, pid, frames = []) => {
 };
 const frame = ref => `atmos-ext://plugin-x/__atmos/frame.html?ext=${encodeURIComponent(ref)}&surface=panel`;
 
-test('atmos processes: each by what it is, the most memory first; pages by their window or extension', () => {
+test('atmos processes: each by what it is, the most memory first; pages by their window or plugin', () => {
   const nameOf = ref => ({ 'plugin:weather': 'Weather', 'plugin:music': 'Music', 'plugin:finance': 'Sable' })[ref] || null;
   const names = pagesByProcess([
     page('ATMOS', 'atmos://app/index.html', 16),
@@ -38,7 +38,7 @@ test('atmos processes: each by what it is, the most memory first; pages by their
     '      3     10 MiB  Network',
     '     18      8 MiB  Blank page',
     '     20      6 MiB  Spare page',
-    'Extensions: 334 MiB in 8 processes',
+    'Plugins: 334 MiB in 8 processes',
     '     13    120 MiB  Music, Sable',
     '     11     90 MiB  Weather',
     '     15     50 MiB  A web page',

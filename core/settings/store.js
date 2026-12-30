@@ -28,7 +28,7 @@ function _hashOf(text) {
 }
 
 function _installedOf(key) {
-  return [...view.extensions.Plugins, ...view.extensions.Services].find(item => `${item.kind}:${item.id}` === key) || null;
+  return view.installed.find(item => `${item.kind}:${item.id}` === key) || null;
 }
 
 function _packageOf(key) {
@@ -267,7 +267,7 @@ export function storeDetailHtml(item, pendingByKey, controls) {
   const facts = [
     ['Version', ext && pkg?.action === 'update' ? `${ext.version || ''} → ${pkg.version}` : item.version],
     ['Size', pkg?.size ? formatSize(pkg.size) : ''],
-    ['Kind', ext && isSlotOnly(ext) ? 'Taskbar' : item.kind === 'plugin' ? 'App' : 'Service'],
+    ['Kind', ext && isSlotOnly(ext) ? 'Taskbar' : ''],
     ['From', _whereFrom(item)],
     ['Needs', _needsNames(item)],
   ].filter(([, value]) => value);
@@ -276,7 +276,7 @@ export function storeDetailHtml(item, pendingByKey, controls) {
     <div class="sx-detail">
       <div class="sx-hero">
         ${_bannerHtml(item, 'sx-hero-banner')}
-        <button type="button" class="sx-back" data-store-back>${_BACK_ICON}Extensions</button>
+        <button type="button" class="sx-back" data-store-back>${_BACK_ICON}Plugins</button>
         ${icon}
       </div>
       <div class="sx-detail-body">

@@ -189,7 +189,7 @@ export function commandCopyAllowed({ commandRunAt = null, now = Date.now() }) {
 
 function parseTarget(target) {
   const match = typeof target === 'string' && target.match(/^(plugin|service):([a-z0-9][a-z0-9-]*)$/);
-  if (!match) throw new BridgeError(`'${target}' is not an extension (use "plugin:<id>" or "service:<id>")`, 'TypeError');
+  if (!match) throw new BridgeError(`'${target}' is not a plugin (use "plugin:<id>" or "service:<id>")`, 'TypeError');
   return { kind: match[1], id: match[2] };
 }
 
@@ -289,7 +289,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     const list = reach[target]?.[kind] || [];
     return target === self || list.includes('*') || list.includes(name);
   };
-  const whom = extension.access === 'sandboxed' ? 'sandboxed extensions' : 'other extensions';
+  const whom = extension.access === 'sandboxed' ? 'sandboxed plugins' : 'other plugins';
   const NOUNS = { ipc: 'handler', events: 'events', methods: 'method' };
   const requireShared = (target, kind, name) => {
     if (!shares(target, kind, name)) {
@@ -322,7 +322,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     },
 
     'events.emit': (name, payload) => {
-      if (typeof name !== 'string' || name.includes(':')) throw new BridgeError('extensions emit only their own events (no "<id>:" prefix)', 'TypeError');
+      if (typeof name !== 'string' || name.includes(':')) throw new BridgeError('plugins emit only their own events (no "<id>:" prefix)', 'TypeError');
       deps.events.emit(fullEventName(name), payload);
     },
     'events.subscribe': name => {

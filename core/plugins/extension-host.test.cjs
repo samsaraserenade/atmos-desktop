@@ -45,7 +45,7 @@ test('capabilities Core still has do not prevent main-process activation', async
   }
 });
 
-test('extensions receive isolated IPC channels', async () => {
+test('plugins receive isolated IPC channels', async () => {
   const handlers = new Map();
   const sent = [];
   const ipcMain = { handle: (channel, handler) => handlers.set(channel, handler) };
@@ -108,7 +108,7 @@ test('incompatible plugins cannot suppress legacy services', () => {
   }
 });
 
-test('incompatible main-process extensions are rejected before require executes them', async () => {
+test('incompatible main-process plugins are rejected before require executes them', async () => {
   const host = createExtensionHost({ ipcMain: { handle() {} } });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extension-compat-'));
   const marker = `__atmos_incompatible_${Date.now()}`;
@@ -272,12 +272,12 @@ test('IPC handlers: every call carries its caller, and a refusal stops it before
   await host.activateRoot('service', root);
   const handler = handlers.get('atmos-extension:service:tags:read');
   assert.equal(await handler({}, null, 'a.mp3'), 'read a.mp3', 'the Atmos page itself');
-  assert.equal(await handler({}, 'plugin:player', 'b.mp3'), 'read b.mp3', 'an extension it shares with; the caller is not passed on');
+  assert.equal(await handler({}, 'plugin:player', 'b.mp3'), 'read b.mp3', 'a plugin it shares with; the caller is not passed on');
   assert.throws(() => handler({}, 'plugin:nosy', '/etc/passwd'), /doesn't share its 'read' handler/);
   assert.deepEqual(asked, [[null, 'service:tags', 'read'], ['plugin:player', 'service:tags', 'read'], ['plugin:nosy', 'service:tags', 'read']]);
 });
 
-test('compatibility: "engines.atmos" against this Atmos, then the extension API and capabilities', () => {
+test('compatibility: "engines.atmos" against this Atmos, then the plugin API and capabilities', () => {
   const { checkCompatibility, CORE_API_VERSION } = require('./extension-host.cjs');
   const at = (manifest, appVersion = '0.15.0') => checkCompatibility(manifest, { appVersion });
   assert.equal(CORE_API_VERSION, 4);

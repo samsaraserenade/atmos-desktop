@@ -202,7 +202,7 @@ function parseAtmosProcesses(text) {
   const names = new Map();
   let extension = false;
   for (const line of lines.slice(1)) {
-    if (line.startsWith('Extensions: ')) extension = true;
+    if (line.startsWith('Plugins: ')) extension = true;
     const match = line.match(/^\s*(\d+)\s+\d+ MiB\s+(.+)$/);
     if (match) names.set(Number(match[1]), { name: match[2], extension: extension ? match[2].replace(/ \([^()]*\)$/, '') : null });
   }
@@ -398,7 +398,7 @@ function createCollector({
     };
     const rows = new Map();
     for (const item of all.values()) {
-      const key = item.group === 'app' ? `${rootOf(item.pid)} ${item.program}` : item.group === 'extension' ? `extension ${item.name}` : String(item.pid);
+      const key = item.group === 'app' ? `${rootOf(item.pid)} ${item.program}` : item.group === 'extension' ? `plugin ${item.name}` : String(item.pid);
       if (!rows.has(key)) rows.set(key, []);
       rows.get(key).push(item);
     }

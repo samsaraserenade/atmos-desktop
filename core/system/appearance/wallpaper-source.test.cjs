@@ -44,7 +44,7 @@ test('only an absolute path to a regular image file is remembered; anything else
   assert.deepEqual(await source.next(), { error: 'Choose a wallpaper from a folder first (rev/wallpaper choose).' });
 });
 
-test('a pasted or an extension\'s wallpaper forgets the folder', async () => {
+test('a pasted or a plugin\'s wallpaper forgets the folder', async () => {
   const { folder, source } = setup();
   source.remember(path.join(folder, 'a1.png'));
   source.remember(null);

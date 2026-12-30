@@ -10,19 +10,19 @@ const entry = (access, extra = {}) => ({ id: 'hello', kind: 'plugin', access, ma
 test('runtime: system services in the page, first-party libraries in their consumers, everything else in frames', () => {
   assert.equal(frames.resolveRuntime(entry('system', { manifest: { runtime: 'frame' } })), 'page');
   assert.equal(frames.resolveRuntime(entry('sandboxed', { manifest: { runtime: 'page' } })), 'frame');
-  assert.equal(frames.resolveRuntime(entry('full')), 'frame', 'no page runtime for extensions any more');
+  assert.equal(frames.resolveRuntime(entry('full')), 'frame', 'no page runtime for plugins any more');
   assert.equal(frames.resolveRuntime(entry('full', { manifest: { runtime: 'page' } })), 'frame');
   assert.equal(frames.resolveRuntime(entry('full', { kind: 'service', manifest: { library: true } })), 'library');
   assert.equal(frames.resolveRuntime(entry('sandboxed', { kind: 'service', manifest: { library: true } })), 'frame');
 });
 
-test('origins: one per third-party extension, one shared by first-party', () => {
+test('origins: one per third-party plugin, one shared by first-party', () => {
   assert.equal(frames.frameOrigin(entry('sandboxed')), 'atmos-ext://plugin-hello');
   assert.equal(frames.frameOrigin(entry('sandboxed', { kind: 'service' })), 'atmos-ext://service-hello');
   assert.equal(frames.frameOrigin(entry('full')), 'atmos-ext://first-party');
 });
 
-test('isolation: a first-party extension may ask for an origin of its own', () => {
+test('isolation: a first-party plugin may ask for an origin of its own', () => {
   const isolated = entry('full', { manifest: { runtime: 'frame', isolation: 'origin' } });
   assert.equal(frames.frameOrigin(isolated), 'atmos-ext://first-party-plugin-hello');
   assert.equal(frames.frameOrigin(entry('full', { kind: 'service', manifest: { isolation: 'origin' } })), 'atmos-ext://first-party-service-hello');
@@ -53,7 +53,7 @@ test('the connections header allows the declared hosts and libraries, and WebRTC
   assert.equal(frames.frameConnections({ permissions: { network: ['*'], browser: ['webrtc'] } }), '(response-origin "*://*:*/*"); redirects=allow; webrtc=allow');
 });
 
-test('WebRTC: the guard comes first in a document, unless the extension declared "webrtc" (V6)', () => {
+test('WebRTC: the guard comes first in a document, unless the plugin declared "webrtc" (V6)', () => {
   const GUARD = '<script src="/__atmos/no-webrtc.js"></script>';
   const guarded = text => frames.guardDocument(Buffer.from(text, 'latin1')).toString('latin1');
   // After a doctype, so the page keeps its mode; whatever its quotes, a doctype ends at its first ">".
@@ -119,7 +119,7 @@ test('V40: a label has nothing in it that can\'t be seen, but what a name in any
   assert.equal(frames.withoutInvisibles('a\u{E0041}b'), 'ab');
 });
 
-test('settings show on the Appearance page, every extension\'s (Atmos Browser\'s are on its new tab since 1.4.0)', () => {
+test('settings show on the Appearance page, every plugin\'s (Atmos Browser\'s are on its new tab since 1.4.0)', () => {
   const files = ['settings.js'];
   const category = (access, permissions) => frames.describeContributions(entry(access, { manifest: { permissions } }), files)
     .find(c => c.surface === 'settings').category;
@@ -166,7 +166,7 @@ test('first-party surfaces may keep the id they had before frames', () => {
   const manifest = { contributes: { panel: { legacyId: 'old-panel' } } };
   const ids = access => frames.describeContributions(entry(access, { manifest }), files).map(c => c.id);
   assert.deepEqual(ids('full'), ['old-panel']);
-  assert.deepEqual(ids('sandboxed'), ['hello'], 'third-party ids always come from the extension');
+  assert.deepEqual(ids('sandboxed'), ['hello'], 'third-party ids always come from the plugin');
   const bad = frames.describeContributions(entry('full', { manifest: { contributes: { panel: { legacyId: 'Bad Id!' } } } }), files);
   assert.equal(bad[0].id, 'hello');
 });
@@ -180,7 +180,7 @@ test('a library service contributes no surfaces or boot frame, whatever it ships
   assert.equal(frames.isLibrary(entry('sandboxed', { manifest: { library: true } })), false);
 });
 
-test('paths outside the extension or in private folders are refused', () => {
+test('paths outside the plugin or in private folders are refused', () => {
   assert.equal(frames.safeRelative('src/panel.js'), 'src/panel.js');
   assert.equal(frames.safeRelative('../other/panel.js'), null);
   assert.equal(frames.safeRelative('/etc/passwd'), null);
@@ -242,10 +242,10 @@ test('bridge: state, events and permission checks', async () => {
 
   await assert.rejects(call('invoke', 'plugin:notes', 'x'), /not permitted to invoke plugin:notes/);
   assert.deepEqual(await call('invoke', 'plugin:hello', 'own', 1), { caller: 'plugin:hello', kind: 'plugin', id: 'hello', channel: 'own', args: [1] });
-  await assert.rejects(call('invoke', 'notes', 'x'), /is not an extension/);
+  await assert.rejects(call('invoke', 'notes', 'x'), /is not a plugin/);
   // Another extension's handlers: only those it shares, and the call says who's asking.
   assert.deepEqual(await call('invoke', 'service:helper', 'lookup', 2), { caller: 'plugin:hello', kind: 'service', id: 'helper', channel: 'lookup', args: [2] });
-  await assert.rejects(call('invoke', 'service:helper', 'read-any-file', '/etc/passwd'), /doesn't share its 'read-any-file' handler with sandboxed extensions/);
+  await assert.rejects(call('invoke', 'service:helper', 'read-any-file', '/etc/passwd'), /doesn't share its 'read-any-file' handler with sandboxed plugins/);
   await assert.rejects(call('invoke', 'service:plotting', 'x'), /doesn't share/);
 
   assert.equal(await call('library.url', 'service:plotting', 'api.js'), 'atmos-ext://first-party/services/plotting/api.js');
@@ -327,7 +327,7 @@ test('commands come from the manifest as plain text, never Atmos\'s own names, a
   ]);
   assert.deepEqual(aliased.map(command => command.aliases), [['pause', 'resume', 'toggle'], undefined],
     'its own and other commands\' names, Atmos\'s, bad ones and repeats dropped; at most 3');
-  assert.deepEqual(frames.CORE_COMMAND_NAMES, ['settings', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload']);
+  assert.deepEqual(frames.CORE_COMMAND_NAMES, ['settings', 'plugins', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload']);
 });
 
 test('bridge: a frame\'s calls to a main.cjs say which frame; Core hears when it goes (R17)', async () => {
@@ -358,13 +358,13 @@ test('bridge: a frame\'s calls to a main.cjs say which frame; Core hears when it
   assert.equal(closed.length, 1, 'a frame that never called a main.cjs: nothing to tell');
 });
 
-test('an effect (gone in SDK 1.24) is passed over; the rest of its extension is shown', () => {
+test('an effect (gone in SDK 1.24) is passed over; the rest of its plugin is shown', () => {
   const shown = manifest => frames.describeContributions(entry('sandboxed', { manifest }), ['effect.js', 'panel.js']).map(item => item.surface);
   assert.deepEqual(shown({ contributes: { effect: { label: 'Rain' }, panel: {} }, permissions: { overlay: true } }), ['panel']);
   assert.deepEqual(shown({ permissions: { overlay: true } }), ['panel'], 'by convention too');
 });
 
-test('inputs and outputs (gone in SDK 1.25) are passed over: an extension that declares and requires them loads', async () => {
+test('inputs and outputs (gone in SDK 1.25) are passed over: a plugin that declares and requires them loads', async () => {
   const manifest = { apiVersion: 3, requires: { 'settings.bindings': 1 }, contributes: { panel: {}, inputs: [{ id: 'accent', type: 'colour' }], outputs: [{ id: 'level', type: 'number' }] } };
   assert.deepEqual(frames.describeContributions(entry('sandboxed', { manifest }), ['panel.js']).map(item => item.surface), ['panel']);
   const { checkExtensionCompatibility } = await import('./capabilities.js').catch(() => import(`data:text/javascript,${encodeURIComponent(require('node:fs').readFileSync(require('node:path').join(__dirname, 'capabilities.js'), 'utf8'))}`));

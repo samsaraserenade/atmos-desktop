@@ -39,7 +39,7 @@ function harness(createExtensionBridge, { extension = {}, surface = { type: 'pan
   return { bridge, posted, request };
 }
 
-test('main-process events: own and declared extensions only, forwarded and cleaned up', async t => {
+test('main-process events: own and declared plugins only, forwarded and cleaned up', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   const listeners = new Map();
   const onMain = (kind, id, channel, fn) => {
@@ -54,7 +54,7 @@ test('main-process events: own and declared extensions only, forwarded and clean
 
   assert.equal((await request('main.subscribe', 'plugin:probe', 'progress')).error, undefined);
   assert.equal((await request('main.subscribe', 'service:other', 'ready')).error, undefined);
-  assert.match((await request('main.subscribe', 'service:other', 'private')).error.message, /doesn't share its 'private' events with other extensions/);
+  assert.match((await request('main.subscribe', 'service:other', 'private')).error.message, /doesn't share its 'private' events with other plugins/);
   const denied = await request('main.subscribe', 'plugin:notes', 'anything');
   assert.equal(denied.error.name, 'AtmosPermissionError');
   const badChannel = await request('main.subscribe', 'plugin:probe', '../x');
@@ -226,7 +226,7 @@ test('clipboard (V7): refused unless just after a choice in this frame\'s own me
   const copy = async text => (await request('clipboard.write', { text })).error;
 
   const refused = await copy('a timer');
-  assert.deepEqual([refused.name, refused.message], ['NotAllowedError', notNow], 'nothing chosen: refused, with the extension\'s name');
+  assert.deepEqual([refused.name, refused.message], ['NotAllowedError', notNow], 'nothing chosen: refused, with the plugin\'s name');
   await request('contextMenu.open', 0, 0, [{ id: 'copy', label: 'Copy' }]);
   assert.equal(await copy('chosen'), undefined, 'a choice in its menu');
   now += MENU_COPY_MS - 1;
@@ -342,7 +342,7 @@ test('notifications: need the declared permission and a title; options are trimm
   assert.deepEqual(shown, [{ title: 'x'.repeat(120), body: 'Hello', tag: 'room-1', silent: true }]);
 });
 
-test('SDK 1.28: a panel closes its own window; no other frame of an extension\'s can', async t => {
+test('SDK 1.28: a panel closes its own window; no other frame of a plugin\'s can', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   let closed = 0;
   const deps = { closeWindow: () => { closed += 1; } };
@@ -406,7 +406,7 @@ test('a service call waiting for its service to start is dropped if the frame go
   assert.match(reply?.error?.message || '', /went away/);
 });
 
-test('another extension\'s call to a service that never answers fails after a while; its own frame\'s calls wait', async t => {
+test('another plugin\'s call to a service that never answers fails after a while; its own frame\'s calls wait', async t => {
   const { createExtensionBridge, SERVICE_CALL_MS } = await loadBridge(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const services = new Map();
@@ -426,7 +426,7 @@ test('another extension\'s call to a service that never answers fails after a wh
   const reply = await pending;
   assert.equal(reply.error?.name, 'TimeoutError');
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(ownSettled, false, 'the extension\'s own call still waits');
+  assert.equal(ownSettled, false, 'the plugin\'s own call still waits');
   // A late answer to the timed-out call is dropped; the other is answered as ever.
   const [late, ownCall] = service.posted.filter(message => message.call).map(message => message.call);
   await service.bridge.receive({ callReply: late, result: 'too late' });
@@ -435,7 +435,7 @@ test('another extension\'s call to a service that never answers fails after a wh
   assert.equal(ownSettled, true);
 });
 
-test('a service\'s method hears who calls (this frame\'s extension, as Atmos knows it), never what the frame says', async t => {
+test('a service\'s method hears who calls (this frame\'s plugin, as Atmos knows it), never what the frame says', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   const calls = [];
   const service = { methods: ['showing'], call: (method, args, caller) => { calls.push({ method, args, caller }); return 'ok'; } };
@@ -444,7 +444,7 @@ test('a service\'s method hears who calls (this frame\'s extension, as Atmos kno
     deps: { services: new Map([['service:media-metadata', service]]) },
   });
   assert.equal((await request('call', 'service:media-metadata', 'showing', { caller: 'plugin:audio-player' })).result, 'ok');
-  assert.deepEqual(calls, [{ method: 'showing', args: [{ caller: 'plugin:audio-player' }], caller: 'plugin:probe' }], 'its own extension, whatever it passes');
+  assert.deepEqual(calls, [{ method: 'showing', args: [{ caller: 'plugin:audio-player' }], caller: 'plugin:probe' }], 'its own plugin, whatever it passes');
 });
 
 test('fetch: declared https hosts only, stamped with the caller, abortable, cleaned up with the frame', async t => {
@@ -546,7 +546,7 @@ test('location: read-only, only with "invokes": ["service:location"]', async t =
   assert.equal((await denied.request('location.subscribe')).error.name, 'AtmosPermissionError');
 });
 
-test('web pages: official extensions declaring "web" only; tab ids, commands and the surface checked', async t => {
+test('web pages: official plugins declaring "web" only; tab ids, commands and the surface checked', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   const calls = [];
   const web = new Proxy({}, { get: (_, name) => (...args) => { calls.push([name, ...args]); return name === 'subscribe' ? () => calls.push(['unsubscribe']) : true; } });
@@ -838,7 +838,7 @@ test('files.open: from a frame you use, types checked, Core’s answer passed on
   assert.equal((await boot.request('files.open', {})).error.name, 'NotAllowedError');
 });
 
-test('the taskbar slot: only an extension that declares one, words only, null for nothing', async t => {
+test('the taskbar slot: only a plugin that declares one, words only, null for nothing', async t => {
   const { createExtensionBridge } = await loadBridge(t);
   const said = [];
   const deps = { saySlot: value => said.push(value) };

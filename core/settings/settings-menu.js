@@ -296,7 +296,7 @@ const _PAGES = {
   [_DESKTOP_PAGE_ID]: { label: 'Desktop', icon: _DESKTOP_NAV_ICON, tile: 'desktop' },
   [_SYSTEM_PAGE_ID]: { label: 'System', icon: _SYSTEM_NAV_ICON, tile: 'system' },
   [_HOTKEYS_PAGE_ID]: { label: 'Keyboard & Mouse', icon: _HOTKEYS_NAV_ICON, tile: 'hotkeys' },
-  [EXTENSIONS_PAGE_ID]: { label: 'Extensions', icon: _PACKAGE_NAV_ICON, tile: 'extensions' },
+  [EXTENSIONS_PAGE_ID]: { label: 'Plugins', icon: _PACKAGE_NAV_ICON, tile: 'extensions' },
 };
 const _pageLabel = id => _PAGES[id]?.label || '';
 // Drawn again as it changes, in #settings-menu-list: the rest are drawn once (_renderPages).

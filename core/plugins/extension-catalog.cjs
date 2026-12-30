@@ -121,7 +121,7 @@ function standInProblem({ id, folder, manifest, base }) {
   if (!base || !['installed', 'bundled'].includes(base.source)) return `there is no copy of '${id}' here for it to stand in for: install it first`;
   if (base.kind !== 'plugin') return 'only plugins can have a stand-in';
   if (typeof folder !== 'string' || !path.isAbsolute(folder)) return 'its folder must be an absolute path';
-  if (path.basename(folder) !== id) return `the folder's name must be the extension's id ('${id}')`;
+  if (path.basename(folder) !== id) return `the folder's name must be the plugin's id ('${id}')`;
   if (!manifest) return 'it has no extension.json';
   if (manifest.invalid) return `its extension.json is invalid: ${manifest.error}`;
   if (manifest.id !== undefined && manifest.id !== id) return `its extension.json says it is '${manifest.id}'`;
@@ -249,7 +249,7 @@ function createExtensionCatalog({
     for (const item of candidates) {
       if (item === chosen || item === fallback || item.source === 'previous') continue;
       const why = item.signature?.status === 'invalid' ? `its signature is broken (${item.signature.reason})`
-        : item.source === 'developer' ? `${chosen.source === 'installed' ? 'an installed' : 'another'} extension has the id '${id}'; remove it (Settings → Extensions) or rename the folder`
+        : item.source === 'developer' ? `${chosen.source === 'installed' ? 'an installed' : 'another'} plugin has the id '${id}'; remove it (Settings → Plugins) or rename the folder`
         : chosen.access === 'system' ? 'it is part of Atmos'
           : `version ${chosen.version || '(none)'} from ${chosen.source === 'bundled' ? 'Atmos' : chosen.path} is loaded instead`;
       warn(`[extensions] ignoring ${item.source} ${label} (${item.path}): ${why}`);
@@ -263,7 +263,7 @@ function createExtensionCatalog({
   }
 
   function discover(kind) {
-    if (!KINDS[kind]) throw new TypeError(`Unknown extension kind: ${kind}`);
+    if (!KINDS[kind]) throw new TypeError(`Unknown plugin kind: ${kind}`);
     const byId = new Map();
     for (const [source, root] of [['core', coreRoot(kind)], ['bundled', bundledRoot(kind)], ['installed', installedRoot(kind)], ['previous', previousRoot(kind)]]) {
       for (const id of listFolders(root)) {
@@ -344,7 +344,7 @@ function createExtensionCatalog({
    * With `add: false`, only checked: { entry } is what it would add.
    */
   function addDeveloperFolder(kind, folder, { add = true } = {}) {
-    if (!KINDS[kind]) throw new TypeError(`Unknown extension kind: ${kind}`);
+    if (!KINDS[kind]) throw new TypeError(`Unknown plugin kind: ${kind}`);
     const resolved = path.resolve(String(folder || ''));
     const id = path.basename(resolved);
     let isFolder = false;
@@ -356,9 +356,9 @@ function createExtensionCatalog({
     }
     if (taken) {
       const whose = taken.source === 'developer' ? 'another developer folder'
-        : taken.source === 'installed' || taken.source === 'previous' ? 'an installed extension'
-          : 'an extension that comes with Atmos';
-      return { problem: `${whose} has the id '${id}'${taken.source === 'installed' ? '; remove it (Settings → Extensions) to develop it from a folder' : ''}` };
+        : taken.source === 'installed' || taken.source === 'previous' ? 'an installed plugin'
+          : 'a plugin that comes with Atmos';
+      return { problem: `${whose} has the id '${id}'${taken.source === 'installed' ? '; remove it (Settings → Plugins) to develop it from a folder' : ''}` };
     }
     const entry = candidateFor(kind, id, 'developer', resolved);
     if (!entry.manifest || entry.manifest.invalid) return { problem: `its extension.json can't be read (${entry.manifest?.error || 'missing'})` };
@@ -370,7 +370,7 @@ function createExtensionCatalog({
 
   /** A developer folder no longer developed: true when it was listed. */
   function removeDeveloperFolder(kind, folder) {
-    if (!KINDS[kind]) throw new TypeError(`Unknown extension kind: ${kind}`);
+    if (!KINDS[kind]) throw new TypeError(`Unknown plugin kind: ${kind}`);
     const resolved = path.resolve(String(folder || ''));
     const entries = list(kind);
     const at = entries.findIndex(entry => entry.source === 'developer' && path.resolve(entry.path) === resolved);
@@ -385,7 +385,7 @@ function createExtensionCatalog({
    * Returns its entry, or null when the id is taken (an update: next start).
    */
   function addInstalled(kind, id) {
-    if (!KINDS[kind]) throw new TypeError(`Unknown extension kind: ${kind}`);
+    if (!KINDS[kind]) throw new TypeError(`Unknown plugin kind: ${kind}`);
     if (!VALID_ID.test(String(id || ''))) return null;
     if ([...list('plugins'), ...list('services')].some(entry => entry.id === id)) return null;
     const folder = path.join(installedRoot(kind), id);
@@ -398,7 +398,7 @@ function createExtensionCatalog({
 
   /** What `folder` would be as installed copy `id` (an update looked at before it's applied), not listed. */
   function peek(kind, id, folder) {
-    if (!KINDS[kind]) throw new TypeError(`Unknown extension kind: ${kind}`);
+    if (!KINDS[kind]) throw new TypeError(`Unknown plugin kind: ${kind}`);
     return candidateFor(kind, id, 'installed', folder);
   }
 
@@ -443,7 +443,7 @@ function refusedFolders(refused) {
 function developerFolderQuestion(ready, refused = []) {
   const nameOf = entry => oneLine(String(entry.manifest?.displayName || entry.id).slice(0, 80));
   return {
-    message: ready.length === 1 ? `Load ${nameOf(ready[0].entry)} from a folder?` : `Load ${ready.length} extensions from folders?`,
+    message: ready.length === 1 ? `Load ${nameOf(ready[0].entry)} from a folder?` : `Load ${ready.length} plugins from folders?`,
     detail: [
       ...ready.map(({ kind, folder, entry, asks = [], problem = null }) => [
         `${nameOf(entry)} (${kind === 'services' ? 'service' : 'plugin'} '${entry.id}')`,

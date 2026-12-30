@@ -16,7 +16,7 @@ test('the rule: the catalog\'s levels; anything else is held to its sandbox', ()
   }
 });
 
-test('full access is what an extension declares, never who made it', () => {
+test('full access is what a plugin declares, never who made it', () => {
   const full = options => rule.declaresFullAccess({ kind: 'plugin', id: 'x', ...options });
   assert.equal(full({ manifest: {} }), false, 'the default is the sandbox');
   assert.equal(full({ manifest: { permissions: { network: ['a.example'], browser: ['midi'], invokes: ['service:x'] } } }), false, 'what its frames can be held to');
@@ -31,7 +31,7 @@ test('full access is what an extension declares, never who made it', () => {
   assert.equal(rule.declaresFullAccess({ kind: 'service', id: 'location', manifest: {} }), true, 'what Core gives by id');
   assert.equal(rule.declaresFullAccess({ kind: 'plugin', id: 'location', manifest: {} }), false, 'only that service');
   assert.equal(full({ manifest: { publisher: 'atmos', tier: 'first-party', isolation: 'origin' } }), false, 'nothing it says about itself');
-  assert.equal(full({ manifest: { invalid: true, library: true } }), false, 'an extension.json that can\'t be read');
+  assert.equal(full({ manifest: { invalid: true, library: true } }), false, 'a plugin.json that can\'t be read');
   // What can never be approved is only what can't be read.
   assert.match(installProblem({ manifest: null }), /no extension\.json/);
   assert.match(installProblem({ manifest: { invalid: true, error: 'x' } }), /invalid/);

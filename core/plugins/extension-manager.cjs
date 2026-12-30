@@ -299,7 +299,7 @@ function createExtensionManager({
     // An extension's own folder holds no packages: it's run with Develop from
     // a folder, which is what was meant (13 October: it was tried here).
     if (fs.existsSync(path.join(folder, 'extension.json'))) {
-      throw new Error('That folder is an extension, not a source of them: to run it, use Develop from a folder…');
+      throw new Error('That folder is a plugin, not a source of them: to run it, use Develop from a folder…');
     }
     return folder;
   }
@@ -386,7 +386,7 @@ function createExtensionManager({
     const ids = [...new Set([...(Array.isArray(stored[location]) ? stored[location] : []), ...packages.map(item => item.id)])].sort();
     if (JSON.stringify(stored[location] || []) === JSON.stringify(ids)) return;
     try { writeJson(files.officialIds, { format: 1, sources: { ...stored, [location]: ids } }, { backup: true }); } catch (error) {
-      warn(`[extensions] could not record ${location}'s extensions: ${error.message}`);
+      warn(`[extensions] could not record ${location}'s plugins: ${error.message}`);
     }
   }
 
@@ -503,7 +503,7 @@ function createExtensionManager({
       const key = ref(item.kind, item.id);
       let why = null;
       if (official.has(item.id) || builtIn('plugin', item.id) || builtIn('service', item.id)) why = 'Atmos\'s own source has this id';
-      else if ([...present.values()].some(entry => entry.id === item.id && entry.kind !== item.kind)) why = `another installed extension has this id`;
+      else if ([...present.values()].some(entry => entry.id === item.id && entry.kind !== item.kind)) why = `another installed plugin has this id`;
       else if (bindings[key] && bindings[key].source !== item.source) why = `already installed from ${bindings[key].repo || (bindings[key].source === 'file' ? 'a file' : 'another source')}`;
       else if (owner.has(key) && owner.get(key) !== item.source) why = 'another repository you added has this id';
       if (why) {
@@ -871,7 +871,7 @@ function createExtensionManager({
     let stat;
     try { stat = fs.statSync(filePath); } catch { throw new Error(`${file} can't be read`); }
     if (!stat.isFile()) throw new Error(`${file} isn't a file`);
-    if (stat.size > MAX_FILE_BYTES) throw new Error(`${file} is bigger than an extension can be (${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB)`);
+    if (stat.size > MAX_FILE_BYTES) throw new Error(`${file} is bigger than a plugin can be (${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB)`);
     fs.mkdirSync(dirs.staging, { recursive: true });
     const temp = path.join(dirs.staging, `.unpack-${process.pid}-${crypto.randomUUID()}`);
     try {
@@ -938,7 +938,7 @@ function createExtensionManager({
     const id = listed?.id || (typeof manifest.id === 'string' ? manifest.id
       : found.signedId && VALID_ID.test(found.signedId) ? found.signedId : fromName);
     if (!KIND_FOLDER[kind]) throw new Error(`${file}'s index.json gives a kind Atmos doesn't have`);
-    if (!VALID_ID.test(id)) throw new Error(`${file} doesn't say which extension it is: name it <id>-<version>${PACKAGE_EXTENSION} (npm run pack does)`);
+    if (!VALID_ID.test(id)) throw new Error(`${file} doesn't say which plugin it is: name it <id>-<version>${PACKAGE_EXTENSION} (npm run pack does)`);
     // Signed with one of Atmos's own keys, it's an update of Atmos's own copy,
     // from the repository that's now kept in: not someone else's taking its id.
     // Its data stays (no binding to a file: finishStaging's `community` below).
@@ -950,7 +950,7 @@ function createExtensionManager({
     for (const entry of present.values()) if (atmosOwn(entry)) official.add(entry.id);
     if (!own && (official.has(id) || builtIn('plugin', id) || builtIn('service', id))) throw new Error(`Atmos's own source has the id ${id}`);
     const other = [...present.values()].find(entry => entry.id === id && entry.kind !== kind);
-    if (other) throw new Error(`Another installed extension (a ${other.kind}) has the id ${id}: remove it first`);
+    if (other) throw new Error(`Another installed plugin (a ${other.kind}) has the id ${id}: remove it first`);
     const bound = repoBindings()[ref(kind, id)];
     if (!own && bound && bound.source !== 'file') throw new Error(`${manifest.displayName || id} is installed from ${bound.repo ? `github.com/${bound.repo}` : 'a source'}: remove it first to add it from a file`);
     return { own, item: { kind, id, version: manifest.version, file, displayName: typeof manifest.displayName === 'string' ? manifest.displayName : null, source: 'file', repo: null, community: true } };

@@ -87,15 +87,15 @@ function runChild(port, { load = file => require(file) } = {}) {
       kind, id, root, permissions,
       handle(name, handler) {
         if (!permissions.ipc) deny('register IPC handlers ("ipc": true)');
-        if (typeof handler !== 'function') throw new Error('Extension IPC handler must be a function');
-        if (handlers.has(name)) throw new Error(`Extension IPC handler already registered: ${name}`);
+        if (typeof handler !== 'function') throw new Error('Plugin IPC handler must be a function');
+        if (handlers.has(name)) throw new Error(`Plugin IPC handler already registered: ${name}`);
         handlers.set(name, handler);
         port.post({ t: 'handle', name });
       },
       send(target, name, ...args) {
         if (!permissions.ipc) deny('send IPC events ("ipc": true)');
         const sender = target && typeof target === 'object' ? target.id : target;
-        if (!Number.isInteger(sender)) throw new Error('Extension IPC target is unavailable');
+        if (!Number.isInteger(sender)) throw new Error('Plugin IPC target is unavailable');
         port.post({ t: 'send', sender, name, args });
       },
       provide(name) {

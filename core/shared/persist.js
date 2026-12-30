@@ -127,7 +127,7 @@ export function registerPersist(id, { serialize, hydrate }) {
     try {
       hydrate(_lastLoadedBlob);
     } catch (e) {
-      console.error(`[persist] hydrate() failed for late-registered extension '${id}':`, e);
+      console.error(`[persist] hydrate() failed for late-registered plugin '${id}':`, e);
     }
   }
 }
@@ -138,7 +138,7 @@ function _serializeExtensions() {
     try {
       Object.assign(out, serialize());
     } catch (e) {
-      console.error(`[persist] serialize() failed for extension '${id}':`, e);
+      console.error(`[persist] serialize() failed for plugin '${id}':`, e);
     }
   }
   return out;
@@ -149,7 +149,7 @@ function _hydrateExtensions(s) {
     try {
       hydrate(s);
     } catch (e) {
-      console.error(`[persist] hydrate() failed for extension '${id}':`, e);
+      console.error(`[persist] hydrate() failed for plugin '${id}':`, e);
     }
   }
 }

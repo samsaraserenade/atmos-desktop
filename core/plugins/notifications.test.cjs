@@ -63,14 +63,14 @@ test('title and body are cleaned and capped, and a title is required', () => {
   assert.equal(h.shown[0].tag, 'room-1');
 });
 
-test('one extension cannot show more than its share in the window', () => {
+test('one plugin cannot show more than its share in the window', () => {
   const h = harness();
   for (let i = 0; i < 5; i += 1) h.notifications.show('plugin', 'loud', { title: `n${i}` }, PLUGIN);
   assert.throws(() => h.notifications.show('plugin', 'loud', { title: 'sixth' }, PLUGIN), error => {
     assert.equal(error.name, 'AtmosRateLimitError');
     return true;
   });
-  h.notifications.show('plugin', 'quiet', { title: 'other extension' }, PLUGIN);
+  h.notifications.show('plugin', 'quiet', { title: 'other plugin' }, PLUGIN);
   h.advance(10001);
   h.notifications.show('plugin', 'loud', { title: 'next window' }, PLUGIN);
 });
@@ -89,7 +89,7 @@ test('they queue, and each gives its place to the next', () => {
   assert.equal(h.liveTimers().length, 1);
 });
 
-test('a click goes to the extension listeners, or its panel when it has none', () => {
+test('a click goes to the plugin listeners, or its panel when it has none', () => {
   let hasListener = true;
   const h = harness({ listening: () => hasListener });
   h.notifications.show('plugin', 'chat', { title: 'Message', tag: 'room-1' }, PLUGIN);
@@ -187,7 +187,7 @@ test('an app\'s notification: the same queue, its click and its leaving told', (
   const h = harness({ onAppClick: item => clicked.push(item.appId), onAppGone: (item, reason) => gone.push([item.appId, reason]) });
   const app = (appId, title, more) => h.notifications.showFromApp({ appId, title, from: 'Chat', pid: 7, ...more });
   assert.equal(app(1, 'one\nline'), true);
-  h.notifications.show('plugin', 'one', { title: 'an extension\'s' }, PLUGIN);
+  h.notifications.show('plugin', 'one', { title: 'a plugin\'s' }, PLUGIN);
   assert.equal(app(2, 'two'), true);
   assert.deepEqual([h.shown[0].title, h.shown[0].from], ['one line', 'Chat']);
   // Changed by its app, on screen or waiting: in its place, no second sound.
@@ -197,7 +197,7 @@ test('an app\'s notification: the same queue, its click and its leaving told', (
   assert.equal(h.shown.length, 2);
   assert.equal(h.notifications.click(), true);
   assert.deepEqual([clicked, gone], [[1], [[1, 'dismissed']]]);
-  assert.equal(h.shown.at(-1).title, 'an extension\'s');
+  assert.equal(h.shown.at(-1).title, 'a plugin\'s');
   h.fire(h.shown.length && [...h.timers.keys()].at(-1));
   assert.equal(h.shown.at(-1).title, 'two, changed');
   h.notifications.withdraw(2);

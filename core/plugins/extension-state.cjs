@@ -23,7 +23,7 @@ const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 
 function createExtensionStateStore({ dir, warn = message => console.warn(message) }) {
   const fileOf = (kind, id) => {
-    if (!VALID.test(kind) || !VALID_ID.test(id)) throw new TypeError(`not an extension: ${kind}:${id}`);
+    if (!VALID.test(kind) || !VALID_ID.test(id)) throw new TypeError(`not a plugin: ${kind}:${id}`);
     return path.join(dir, `${kind}-${id}.json`);
   };
 

@@ -31,7 +31,7 @@ function bus(players) {
   return w;
 }
 
-test('a player as an extension sees it: plain, in seconds, no bus name, path or address in it', async () => {
+test('a player as a plugin sees it: plain, in seconds, no bus name, path or address in it', async () => {
   const w = bus({ spotify: { app: 'Spotify', pid: 5, ...PLAYING } });
   const [player] = await w.now.players();
   assert.deepEqual(player, { id: 'p1', app: 'Spotify', title: 'Song', artist: 'A, B', album: 'Al', playing: true, position: 5, duration: 60, rate: 1, at: 1000, can: ['toggle', 'next', 'seek'], cover: 'cover of https://x/y.jpg' });

@@ -60,7 +60,7 @@ test('frameNavigationAllowed: Core moves frames anywhere in atmos-ext; a frame o
   assert.equal(nav.frameNavigationAllowed(null, null, main), false);
 });
 
-test('frameNavigationAllowed: a frame moves itself, a frame inside it or one of its own origin; never another extension\'s frame', () => {
+test('frameNavigationAllowed: a frame moves itself, a frame inside it or one of its own origin; never another plugin\'s frame', () => {
   const main = { origin: 'atmos-app://local', parent: null };
   const community = { origin: 'atmos-ext://plugin-x', parent: main };
   const official = { origin: 'atmos-ext://plugin-finance', parent: main };

@@ -56,12 +56,12 @@ function createWindowRoles({ fromAtmosPage }) {
     else if (Array.isArray(extensions) || extensions instanceof Set) {
       may = new Set();
       for (const ref of extensions) {
-        if (typeof ref !== 'string' || !EXTENSION_REF.test(ref)) throw new TypeError(`window-roles: '${ref}' is not an extension`);
+        if (typeof ref !== 'string' || !EXTENSION_REF.test(ref)) throw new TypeError(`window-roles: '${ref}' is not a plugin`);
         may.add(ref);
       }
-    } else throw new TypeError('window-roles: extensions must be \'*\' or a list');
+    } else throw new TypeError('window-roles: plugins must be \'*\' or a list');
     if (role === ROLE.panel ? typeof panel !== 'string' || !PANEL_ID.test(panel) || may === '*' : panel !== null) {
-      throw new TypeError('window-roles: a panel window names its panel, and speaks for its own extension only');
+      throw new TypeError('window-roles: a panel window names its panel, and speaks for its own plugin only');
     }
     windows.set(contents.id, { role, extensions: may, panel, contents });
     contents.once?.('destroyed', () => windows.delete(contents.id));

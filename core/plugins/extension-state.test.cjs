@@ -14,7 +14,7 @@ function store(t) {
   return { dir, warnings, state: createExtensionStateStore({ dir, warn: message => warnings.push(message) }) };
 }
 
-test('each extension saves to its own file, and loads back by kind:id', t => {
+test('each plugin saves to its own file, and loads back by kind:id', t => {
   const { dir, state } = store(t);
   assert.deepEqual(state.loadAll(), {});
   state.save('plugin', 'finance', { currency: 'EUR' });
@@ -37,8 +37,8 @@ test('only plain objects of at most 1 MB, for valid ids', t => {
   assert.throws(() => state.save('plugin', 'x', [1]), /must be an object/);
   assert.throws(() => state.save('plugin', 'x', null), /must be an object/);
   assert.throws(() => state.save('plugin', 'x', { big: 'x'.repeat(1024 * 1024 + 1) }), /larger than 1 MB/);
-  assert.throws(() => state.save('plugin', '../escape', {}), /not an extension/);
-  assert.throws(() => state.save('theme', 'x', {}), /not an extension/);
+  assert.throws(() => state.save('plugin', '../escape', {}), /not a plugin/);
+  assert.throws(() => state.save('theme', 'x', {}), /not a plugin/);
   assert.equal(state.has('plugin', 'x'), false, 'a refused save writes nothing');
 });
 

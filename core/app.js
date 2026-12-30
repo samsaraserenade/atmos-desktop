@@ -33,7 +33,7 @@ try {
   const removed = await window.atmosCore?.extensionManager?.takeDataCleanup?.() || [];
   if (removed.length) forgetStateNamespaces(removed.flatMap(({ kind, id }) => [id, `${kind}-${id}`]));
 } catch (error) {
-  console.warn('[app] could not clear removed extensions\' data:', error.message);
+  console.warn('[app] could not clear removed plugins\' data:', error.message);
 }
 
 // The system services' Appearance settings, once state is loaded, then their

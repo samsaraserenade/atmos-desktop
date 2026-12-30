@@ -52,7 +52,7 @@ function createExtensionInstalls({
     // first time it's seen, not at startup.
     if (!_keyringWarned) {
       _keyringWarned = true;
-      console.warn(`[main] no keyring (Chromium's "${backend}" store): cookies and what extensions seal are kept under a fixed key; start Atmos with a keyring unlocked at login (--password-store=gnome-libsecret)`);
+      console.warn(`[main] no keyring (Chromium's "${backend}" store): cookies and what plugins seal are kept under a fixed key; start Atmos with a keyring unlocked at login (--password-store=gnome-libsecret)`);
     }
     return { backend };
   }
@@ -128,7 +128,7 @@ function createExtensionInstalls({
         for (const win of _atmosWindows()) win.webContents.send('extensions:upgrade-downloaded', { changes });
       }
     } catch (error) {
-      console.warn(`[extensions] upgrade: can't download extensions yet (${error.message}); trying again next start`);
+      console.warn(`[extensions] upgrade: can't download plugins yet (${error.message}); trying again next start`);
     }
   }
 
@@ -152,7 +152,7 @@ function createExtensionInstalls({
           return [];
         });
         if (staged.length) {
-          console.log(`[extensions] staged ${staged.map(change => change.id).join(', ')}: recommended by an extension Atmos comes with, or used by one installed`);
+          console.log(`[extensions] staged ${staged.map(change => change.id).join(', ')}: recommended by a plugin Atmos comes with, or used by one installed`);
           status = _manager.status();
         }
       }
@@ -229,8 +229,8 @@ function createExtensionInstalls({
   // The page gets each file's name and outcome, and what's still missing.
   _page.handle('extensions:add-file', [ROLE.desktop], async event => {
     const { canceled, filePaths } = await _choose(event, {
-      title: 'Add extensions from files', buttonLabel: 'Add', properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Atmos extensions', extensions: ['atmos'] }],
+      title: 'Add plugins from files', buttonLabel: 'Add', properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Atmos plugins', extensions: ['atmos'] }],
     });
     if (canceled || !filePaths?.length) return { canceled: true };
     const result = await _manager.installFromFiles(filePaths);
@@ -314,7 +314,7 @@ function createExtensionInstalls({
     const name = oneLine(String(wanted.displayName || entry.manifest?.displayName || entry.id).slice(0, 80));
     const added = awaiting ? (preview.newPermissions || []) : [];
     const { response } = await show({
-      type: 'question', buttons: ['Update now', 'At the next start'], defaultId: 0, cancelId: 1, title: 'Extensions',
+      type: 'question', buttons: ['Update now', 'At the next start'], defaultId: 0, cancelId: 1, title: 'Plugins',
       message: `Update ${name} to ${oneLine(wanted.version)}?`,
       detail: [
         `${name} ${oneLine(entry.version || '')} \u2192 ${oneLine(wanted.version)}`,
@@ -417,7 +417,7 @@ function createExtensionInstalls({
   // … → Develop from a folder: a developer folder for this session, as
   // --dev-extension's. You chose it here, so nothing asks again.
   _page.handle('extensions:develop-folder', [ROLE.desktop], async event => {
-    const { canceled, filePaths } = await _choose(event, { title: 'Develop an extension from a folder', buttonLabel: 'Develop', properties: ['openDirectory'] });
+    const { canceled, filePaths } = await _choose(event, { title: 'Develop a plugin from a folder', buttonLabel: 'Develop', properties: ['openDirectory'] });
     if (canceled || !filePaths?.length) return { canceled: true };
     const result = await _devFolders().offer({ plugins: [filePaths[0]] }, { ask: false });
     if (!result.loaded.length && result.refused.length) throw new Error(`${path.basename(filePaths[0])}: ${result.refused[0].problem}`);

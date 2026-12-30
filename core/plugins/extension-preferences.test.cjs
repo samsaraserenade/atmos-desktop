@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createExtensionPreferences } = require('./extension-preferences.cjs');
 
-test('extensions default enabled and explicit disablement survives reload', () => {
+test('plugins default enabled and explicit disablement survives reload', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extension-preferences-'));
   try {
     const file = path.join(root, 'preferences.json');
@@ -22,7 +22,7 @@ test('extensions default enabled and explicit disablement survives reload', () =
   }
 });
 
-test('extension enablement rejects invalid kinds and ids', () => {
+test('plugin enablement rejects invalid kinds and ids', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extension-preferences-'));
   try {
     const preferences = createExtensionPreferences(path.join(root, 'preferences.json'));
@@ -81,7 +81,7 @@ test('a notification\'s sound is off by default, and on stays on across reloads'
   }
 });
 
-test('extension notifications are on by default, and off stays off across reloads', () => {
+test('plugin notifications are on by default, and off stays off across reloads', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-extension-preferences-'));
   try {
     const file = path.join(root, 'preferences.json');

@@ -149,7 +149,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   const webPages = new Map(); // tabId -> { url, title, private, zoom, muted, back: [], forward: [], blocked }
   const webRecord = { calls: [], surface: null, shown: null, options: { openLinks: false, askWhereToSave: true, blockAds: true }, adsAllowed: [] };
   const webAllowed = () => extension.access !== 'sandboxed' && permissions.web === true;
-  const webRefusal = () => refuse(`${self} may not show web pages; that takes "web": true in its permissions, for extensions with full access`);
+  const webRefusal = () => refuse(`${self} may not show web pages; that takes "web": true in its permissions, for plugins with full access`);
   const siteOfUrl = url => { try { const parsed = new URL(url); return /^https?:$/.test(parsed.protocol) ? parsed.origin : ''; } catch { return ''; } };
   const shieldOf = page => {
     const origin = siteOfUrl(page.url);
@@ -510,7 +510,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     },
     events: {
       emit: async (name, payload) => {
-        if (typeof name !== 'string' || name.includes(':')) throw new TypeError('extensions emit only their own events (no "<id>:" prefix)');
+        if (typeof name !== 'string' || name.includes(':')) throw new TypeError('plugins emit only their own events (no "<id>:" prefix)');
         fake.emitted.push({ name, payload: clone(payload) });
         deliver(`event:${name}`, payload);
       },
@@ -803,7 +803,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       onClick: fn => on('notificationClick', fn),
     },
     legacy: { readIndexedDB: async () => null, readState: async () => null, readLocalStorage: async () => ({}), deleteIndexedDB: async () => [] },
-    background: async () => { throw new Error('background() is for extensions with full access'); },
+    background: async () => { throw new Error('background() is for plugins with full access'); },
     web: fakeWeb(),
     fake,
   };

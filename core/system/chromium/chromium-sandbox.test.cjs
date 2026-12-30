@@ -48,7 +48,7 @@ test('what it says: the title, why and the fix (on Linux, user namespaces and at
   const linux = webRefusal({ off: true, why: '--no-sandbox', refuseWeb: true }, 'linux');
   assert.equal(linux.title, 'Atmos can’t safely open web pages here: Chromium’s sandbox isn’t running');
   assert.match(linux.detail, /^Atmos was started with --no-sandbox, so a bug in a web page could run programs as you\./);
-  assert.match(linux.detail, /Atmos Browser opens no pages, links go to your system’s browser, and sandboxed extensions don’t load/);
+  assert.match(linux.detail, /Atmos Browser opens no pages, links go to your system’s browser, and sandboxed plugins don’t load/);
   assert.match(linux.detail, /unprivileged user namespaces.*Run atmos-setup in a terminal: it checks them and says how to turn them on\. Then log out and back in\.$/);
   assert.match(linux.log, /^\[main\] Chromium's sandbox is off \(--no-sandbox\): .*run atmos-setup/);
   assert.doesNotMatch(linux.log, /\n/);
@@ -59,10 +59,10 @@ test('what it says: the title, why and the fix (on Linux, user namespaces and at
   assert.match(webRefusal({ off: true, why: '--single-process', refuseWeb: true }, 'darwin').detail, /Start Atmos without --single-process\.$/);
 });
 
-test('sandboxed extensions don\'t load while web pages are refused for the sandbox; with it on, or allowed for a test, they do', () => {
+test('sandboxed plugins don\'t load while web pages are refused for the sandbox; with it on, or allowed for a test, they do', () => {
   assert.equal(communityRefusal({ off: false, why: null, refuseWeb: false }), null);
   assert.equal(communityRefusal({ off: true, why: '--no-sandbox', refuseWeb: false }), null, 'the test override lets them run, as pages');
   assert.equal(communityRefusal(null), null);
-  assert.match(communityRefusal({ off: true, why: '--no-sandbox', refuseWeb: true }), /sandbox isn’t running, so sandboxed extensions don’t load/);
-  assert.match(webRefusal({ off: true, why: '--no-sandbox', refuseWeb: true }, 'linux').log, /sandboxed extensions don't load/);
+  assert.match(communityRefusal({ off: true, why: '--no-sandbox', refuseWeb: true }), /sandbox isn’t running, so sandboxed plugins don’t load/);
+  assert.match(webRefusal({ off: true, why: '--no-sandbox', refuseWeb: true }, 'linux').log, /sandboxed plugins don't load/);
 });

@@ -50,7 +50,7 @@ test('one that\'s a slot and nothing else: there while it\'s switched on, new at
   assert.deepEqual(w.slots.drawn().map(item => [item.key, item.shows?.text ?? null]), [['plugin:clock', '13:38'], ['plugin:words', null]]);
   w.known = [{ ...clock, on: false }, { ...words, on: false }];
   assert.deepEqual(w.keys(), [], 'none, if you turn everything off');
-  assert.equal(w.slots.turn('plugin:clock', false), false, 'its switch is its extension\'s');
+  assert.equal(w.slots.turn('plugin:clock', false), false, 'its switch is its plugin\'s');
   assert.deepEqual(Object.keys(made({ known: [clock] }).slots.drawn()[0]).sort(), ['icon', 'key', 'label', 'opens', 'shows', 'side']);
 });
 
@@ -145,7 +145,7 @@ test('the apps\' icons: one of the places too, at the left until you move them, 
   assert.deepEqual(made({ file: w.file }).slots.drawn().map(item => item.side), ['left'], 'the clock where it was');
 });
 
-test('only an extension with a slot says something, or is turned on', () => {
+test('only a plugin with a slot says something, or is turned on', () => {
   const w = made();
   assert.equal(w.slots.say('plugin:other', { text: 'x' }), false);
   assert.equal(w.slots.turn('plugin:other', true), false);
@@ -177,7 +177,7 @@ test('a notification: at the right, first there, until you move it; drawn only w
   assert.deepEqual(notice(w), { key: 'notice', label: 'Notification', icon: null, opens: true, popup: false, click: true, side: 'right', shows: { text: 'Banana', sub: 'Discord', title: 'Banana \u00b7 Discord', read: false, image: picture, dim: false } });
   w.slots.notify({ text: 'Banana', sub: 'word '.repeat(40), read: true });
   assert.equal([...notice(w).shows.sub].length, 90, 'what it says, once it\'s read: longer');
-  assert.equal(w.slots.say('notice', { text: 'x' }), false, 'no extension\'s');
+  assert.equal(w.slots.say('notice', { text: 'x' }), false, 'no plugin\'s');
   assert.equal(w.slots.arrange(['plugin:clock', 'notice'], { notice: 'centre' }), true);
   w.slots.notify(null);
   assert.deepEqual([notice(w).side, notice(w).shows, notice(made({ file: w.file })).side], ['centre', null, 'centre']);

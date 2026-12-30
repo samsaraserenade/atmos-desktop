@@ -48,11 +48,11 @@ const idOf = (store, root, rel) => {
 };
 
 // ── Facts ─────────────────────────────────────────────────────────────────
-test('facts: a type from the extension only (unverified), size buckets, year and month, ages from one table', () => {
+test('facts: a type from the plugin only (unverified), size buckets, year and month, ages from one table', () => {
   assert.equal(F.typeOf('Photo.JPG'), 'image');
   assert.equal(F.typeOf('song.flac'), 'audio');
   assert.equal(F.typeOf('main.ts'), 'code', 'TypeScript, not a video stream');
-  assert.equal(F.typeOf('.bashrc'), 'other', 'a dot file has no extension');
+  assert.equal(F.typeOf('.bashrc'), 'other', 'a dot file has no plugin');
   assert.equal(F.typeOf('README'), 'other');
   assert.equal(F.typeOf('archive.tar.gz'), 'archive');
   for (const [kind, type] of [['images', 'image'], ['videos', 'video'], ['audio', 'audio'], ['documents', 'document']]) {

@@ -24,7 +24,7 @@ export const PLACEHOLDER = 'Search apps and commands';
 /** Atmos's own commands, in the order the bar lists them. */
 export const CORE_COMMANDS = Object.freeze([
   { name: 'settings', label: 'Settings', glyph: 'settings', args: 'page', about: 'Open Settings, or one of its pages', optionalArgs: true },
-  { name: 'extensions', label: 'Extensions', glyph: 'package', about: 'Install, update and remove extensions' },
+  { name: 'plugins', label: 'Plugins', glyph: 'package', about: 'Install, update and remove plugins', aliases: ['extensions'] },
   { name: 'switch', label: 'Switch to a panel', glyph: 'panel', args: 'panel', about: 'Show another panel', takesArgs: true },
   // These change a setting (Settings' own setters, saved as Settings saves
   // them): `settings` rows are never chosen for you from an extension's text
@@ -186,16 +186,16 @@ export const SETTINGS_PAGES = Object.freeze([
   { id: 'desktop', label: 'Desktop', about: 'The taskbar, the clipboard, the screen' },
   { id: 'system', label: 'System', about: 'Wi-Fi, Bluetooth, sound, power, default apps, storage and this PC' },
   { id: 'keyboard', label: 'Keyboard & Mouse', about: 'Layout, shortcuts, mouse and cursor' },
-  { id: 'extensions', label: 'Extensions' },
+  { id: 'extensions', label: 'Plugins' },
 ].map(Object.freeze));
 
 /** What Settings used to have that's elsewhere now: `rev/settings <name>` says where. */
 const SETTINGS_ELSEWHERE = Object.freeze([
-  { id: 'browser', label: 'Browser', note: 'Atmos Browser (an extension of its own, when it’s installed) has its settings on its new tab (the “Browser settings” card).' },
+  { id: 'browser', label: 'Browser', note: 'Atmos Browser (a plugin of its own, when it’s installed) has its settings on its new tab (the “Browser settings” card).' },
   { id: 'wiring', label: 'Wiring', note: 'The look is changed where you see it: hold Super and right-click anything on the screen. Settings → Appearance lists what you’ve changed.' },
   // Their names until 28 Oct.
   { id: 'hotkeys', label: 'Hotkeys', note: 'Every shortcut is on Settings → Keyboard.' },
-  { id: 'system', label: 'System', note: 'What’s built in is at the foot of Settings → Extensions.' },
+  { id: 'system', label: 'System', note: 'What’s built in is at the foot of Settings → Plugins.' },
   { id: 'display', label: 'Display', note: 'The screen’s scale is on Settings → Desktop.' },
 ].map(Object.freeze));
 
@@ -650,7 +650,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const ask = { source: command.source, name: command.name, args };
     // Its last answer for this command stands until the next arrives.
     const answer = fetched && fetched.source === command.source && fetched.name === command.name ? fetched : null;
-    if (!answer) return { parsed, rows: [{ note: `Asking ${command.sourceLabel || 'the extension'}…` }], ask, options: [] };
+    if (!answer) return { parsed, rows: [{ note: `Asking ${command.sourceLabel || 'the plugin'}…` }], ask, options: [] };
     // An answer for what was typed before shows until this one's comes; Enter waits for it.
     const stale = answer.args !== args;
     // Whose these are, when another extension has a command of this name too.

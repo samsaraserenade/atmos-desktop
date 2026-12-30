@@ -8,7 +8,7 @@ const path = require('path');
 
 const load = () => import('./taskbar-model.js');
 
-test('the taskbar is Atmos\'s own: an extension says a few words in its slot (22 Dec 2026), and nothing else of it is reached', () => {
+test('the taskbar is Atmos\'s own: a plugin says a few words in its slot (22 Dec 2026), and nothing else of it is reached', () => {
   const core = path.join(__dirname, '..');
   const read = file => fs.readFileSync(path.join(core, file), 'utf8');
   assert.deepEqual([...read('plugins/extension-bridge.js').matchAll(/'(taskbar\.[^']+)'/g)].map(match => match[1]), ['taskbar.set'], 'one request');
@@ -57,7 +57,7 @@ test('the shell taskbar groups an app\'s windows under one entry, as Windows doe
   assert.deepEqual(groups.map(group => group.community), [false, false], 'none marked');
 });
 
-test('Q22: a community extension\'s panel window\'s entry is marked, from the window model\'s record; another program\'s window never', async () => {
+test('Q22: a community plugin\'s panel window\'s entry is marked, from the window model\'s record; another program\'s window never', async () => {
   const { groupWindows } = await load();
   const at = { workspace: { id: 1, name: '1' } };
   const wallet = { kind: 'panel', panel: 'community:wallet', address: '0x1', class: 'atmos', title: 'Atmos Wallet?', community: true, ...at };

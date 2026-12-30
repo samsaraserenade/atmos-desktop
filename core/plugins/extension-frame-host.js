@@ -510,15 +510,15 @@ window.atmosCore?.onExtensionsLoaded?.(list => {
   if (_awayFromDesktop) return;
   import('./extension-list.js').then(module => module.forgetInstalledLists()).catch(() => {});
   loadApprovedExtensions(Array.isArray(list) ? list : [])
-    .then(count => console.log(`[extension-frames] ${count} approved extension${count === 1 ? '' : 's'} loaded`))
-    .catch(error => console.error('[extension-frames] approved extensions failed to load:', error));
+    .then(count => console.log(`[extension-frames] ${count} approved plugin${count === 1 ? '' : 's'} loaded`))
+    .catch(error => console.error('[extension-frames] approved plugins failed to load:', error));
 });
 
 // Sandboxed extensions whose approval was just removed (main.js _stopNow).
 window.atmosCore?.onExtensionsStopped?.((refs, info) => {
   import('./extension-list.js').then(module => module.forgetInstalledLists()).catch(() => {});
   const count = stopExtensions(Array.isArray(refs) ? refs : [], { reason: info?.reason });
-  console.log(`[extension-frames] ${count} extension${count === 1 ? '' : 's'} stopped`);
+  console.log(`[extension-frames] ${count} plugin${count === 1 ? '' : 's'} stopped`);
 });
 
 // A click on a notification a frame showed goes to every frame of its extension.
@@ -552,7 +552,7 @@ const _stateApi = _awayFromDesktop ? null : window.atmosCore?.extensionState ?? 
 let _savedStates = {};
 const _stateReady = (async () => {
   try { _savedStates = (await _stateApi?.loadAll?.()) || {}; }
-  catch (error) { console.warn('[extensions] saved extension state could not be read:', error.message); }
+  catch (error) { console.warn('[extensions] saved plugin state could not be read:', error.message); }
 })();
 const _stateTimers = new Map(); // "kind:id" -> timer
 

@@ -107,7 +107,7 @@ test('a paste carries no control characters but tab and the line ends', async ()
   assert.equal([...panel.matchAll(/\.paste\(/g)].length, 4, 'api.paste(), the two term.paste() above and a drop\'s (droppedText: no control characters), nothing else');
 });
 
-test('the shells are Atmos\'s own: no extension, frame or web page reaches them', () => {
+test('the shells are Atmos\'s own: no plugin, frame or web page reaches them', () => {
   const core = path.join(__dirname, '..', '..');
   const read = file => fs.readFileSync(path.join(core, file), 'utf8');
   // Only the Atmos page's preload offers them, and only Core's terminal panel uses them.

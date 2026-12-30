@@ -305,7 +305,7 @@ export async function useFromMain(reply) {
  * user had. `owner` is "plugin:<id>", `name` what Settings calls it.
  */
 async function setWallpaperFor(owner, name, file) {
-  if (typeof owner !== 'string' || !owner) throw new TypeError('wallpaper: an extension wallpaper needs its owner');
+  if (typeof owner !== 'string' || !owner) throw new TypeError('wallpaper: a plugin wallpaper needs its owner');
   checkImage(file);
   let previous = wallpaperState.previous;
   if (!wallpaperState.setBy || !previous) {

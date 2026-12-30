@@ -40,17 +40,17 @@ test('exports: its own card says what it shares, with whom and what for', () => 
     events: { sky: 'all' },
     ipc: { 'read-tags': 'full' },
   }), [
-    'Any extension can call snapshot(): The sky now',
-    'Any extension can hear its sky events',
-    'Extensions with full access can call paint()',
-    'Extensions with full access can use its read-tags handler',
+    'Any plugin can call snapshot(): The sky now',
+    'Any plugin can hear its sky events',
+    'Plugins with full access can call paint()',
+    'Plugins with full access can use its read-tags handler',
   ]);
 });
 
-test('exports: holding something sensitive and sharing with every extension is flagged', () => {
+test('exports: holding something sensitive and sharing with every plugin is flagged', () => {
   const shares = { methods: { snapshot: 'all' }, events: { sky: 'all' } };
   assert.equal(sharingRisk({ invokes: ['service:location'] }, shares),
-    'It can know your location, and shares sky events and snapshot() with any extension, so what it shares could pass that on.');
+    'It can know your location, and shares sky events and snapshot() with any plugin, so what it shares could pass that on.');
   assert.match(sharingRisk({ browser: ['media', 'clipboard-read'] }, { methods: { a: 'all' } }), /^It can read the clipboard and use your camera or microphone, and shares a\(\)/);
   // Nothing sensitive, shared with official extensions only, or nothing shared: no flag.
   assert.equal(sharingRisk({ network: ['api.example.com'] }, shares), null);
@@ -59,7 +59,7 @@ test('exports: holding something sensitive and sharing with every extension is f
   assert.equal(sharingRisk({ invokes: ['service:location'] }, { methods: 'bad' }), null);
 });
 
-test('exports: "full" reaches system and full-access extensions, "all" sandboxed ones too', () => {
+test('exports: "full" reaches system and full-access plugins, "all" sandboxed ones too', () => {
   assert.equal(levelAllows('full', 'system'), true);
   assert.equal(levelAllows('full', 'full'), true);
   assert.equal(levelAllows('full', 'sandboxed'), false);
@@ -67,7 +67,7 @@ test('exports: "full" reaches system and full-access extensions, "all" sandboxed
   assert.equal(levelAllows(undefined, 'full'), false);
 });
 
-test('reach: own extension everything, undeclared nothing, declared what is shared with its access', () => {
+test('reach: own plugin everything, undeclared nothing, declared what is shared with its access', () => {
   const target = {
     kind: 'service', id: 'media-metadata',
     exports: { ipc: { 'read-file-bytes': 'full', 'read-tags': 'all' }, events: { changed: 'all' } },
@@ -88,11 +88,11 @@ test('reach: own extension everything, undeclared nothing, declared what is shar
   assert.deepEqual(reachOf(official, malformed), { ipc: [], events: [], methods: [] });
 });
 
-test('the approval text says an extension uses what others share, not that it can call them', () => {
-  assert.ok(describePermissions({ invokes: ['service:media-metadata'] }).includes('Use what media-metadata shares with other extensions'));
+test('the approval text says a plugin uses what others share, not that it can call them', () => {
+  assert.ok(describePermissions({ invokes: ['service:media-metadata'] }).includes('Use what media-metadata shares with other plugins'));
 });
 
-test('reach: an official extension with no "exports" yet shares everything with official ones, nothing with community ones', () => {
+test('reach: an official plugin with no "exports" yet shares everything with official ones, nothing with community ones', () => {
   const { reaches } = require('./extension-permissions.cjs');
   const legacy = { kind: 'service', id: 'market-data', exports: undefined };
   const finance = { kind: 'plugin', id: 'finance', access: 'full', invokes: ['service:market-data'] };

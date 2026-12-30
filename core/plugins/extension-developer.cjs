@@ -205,7 +205,7 @@ function createDeveloperFolders({
     const refusedText = refusedFolders(refused);
     if (!ready.length) {
       for (const item of refused) console.warn(`[extensions] not developing ${item.path}: ${item.problem}`);
-      if (ask && refused.length) await show({ type: 'info', buttons: ['OK'], noLink: true, title: 'Developer extensions', message: 'Atmos can\u2019t load that folder as an extension', detail: refusedText });
+      if (ask && refused.length) await show({ type: 'info', buttons: ['OK'], noLink: true, title: 'Developer plugins', message: 'Atmos can\u2019t load that folder as a plugin', detail: refusedText });
       return { loaded: [], refused, declined: false };
     }
     if (ask) {
@@ -222,7 +222,7 @@ function createDeveloperFolders({
       const { message, detail } = developerFolderQuestion(asked, refused);
       const { response } = await show({
         type: 'question', buttons: ['Load', 'Don\u2019t load'], defaultId: 1, cancelId: 1, noLink: true,
-        title: 'Developer extensions', message, detail,
+        title: 'Developer plugins', message, detail,
       });
       if (response !== 0) {
         console.log(`[extensions] developer folders not loaded (declined): ${ready.map(item => item.folder).join(', ')}`);

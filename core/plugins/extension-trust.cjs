@@ -66,7 +66,7 @@ function _accessLine(entry, hasMain) {
   // Full access only for web pages (extension-access.mjs): not to your computer.
   if (_webOnly(entry, hasMain)) return 'Outside the sandbox only to show web pages: its own code stays in a sandboxed frame';
   return entry.manifest?.library === true
-    ? 'Full access to your computer: its code runs inside the extensions that use it, with what they can do'
+    ? 'Full access to your computer: its code runs inside the plugins that use it, with what they can do'
     : 'Full access to your computer: it runs outside the sandbox';
 }
 
@@ -212,7 +212,7 @@ function createExtensionTrust({
     try { basePermissions = normalizePermissions(base.manifest && !base.manifest.invalid ? base.manifest.permissions : undefined); } catch { /* none */ }
     const author = authorOf(base);
     const approval = basePermissions && !author.invalid ? approvalOf(base, basePermissions, author) : { status: 'blocked' };
-    if (approval.status !== 'approved') return { status: 'pending', reason: 'Approve its installed copy first (Settings → Extensions): the developer folder runs on that approval' };
+    if (approval.status !== 'approved') return { status: 'pending', reason: 'Approve its installed copy first (Settings → Plugins): the developer folder runs on that approval' };
     return { status: 'stand-in', reason: null };
   }
 
@@ -358,7 +358,7 @@ function createExtensionTrust({
    * The key it's signed with, and its access, are what an update is held to.
    */
   function approve(kind, entry, fingerprint) {
-    if (!entry || entry.source === 'core' || entry.source === 'bundled') throw new Error('Only installed extensions need approval');
+    if (!entry || entry.source === 'core' || entry.source === 'bundled') throw new Error('Only installed plugins need approval');
     if (entry.source === 'developer') throw new Error('A developer folder loads without approval');
     // Its author signature and fingerprint hash the same files: once.
     trees = new Map();
@@ -367,7 +367,7 @@ function createExtensionTrust({
     hasher.save();
     if (fresh.status === 'blocked') throw new Error(fresh.reason);
     if (!fingerprint || fresh.fingerprint !== fingerprint) {
-      throw new Error('The extension changed while you were reviewing it. Review it again.');
+      throw new Error('The plugin changed while you were reviewing it. Review it again.');
     }
     const stored = approvals();
     stored[`${entry.kind}:${entry.id}`] = {

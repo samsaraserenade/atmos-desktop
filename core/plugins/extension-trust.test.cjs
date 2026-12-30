@@ -37,7 +37,7 @@ function fixture(trustedKeys = new Map()) {
   return { dir, write, setup };
 }
 
-test('bundled extensions are unverified without integrity.json, verified with it, tampered when changed', () => {
+test('bundled plugins are unverified without integrity.json, verified with it, tampered when changed', () => {
   const { dir, write, setup } = fixture();
   write('bundled/plugins/alpha/extension.json', { apiVersion: 3, permissions: {} });
   write('bundled/plugins/alpha/boot.js', 'export default 1;');
@@ -66,7 +66,7 @@ test('bundled extensions are unverified without integrity.json, verified with it
   assert.match(beta.reason, /added extra\.js/);
 });
 
-test('installed extensions need approval, and changes need it again', () => {
+test('installed plugins need approval, and changes need it again', () => {
   const { write, setup } = fixture();
   write('installed/plugins/gamma/extension.json', { apiVersion: 3, permissions: { network: ['api.example.net'] } });
   write('installed/plugins/gamma/boot.js', 'export default 1;');
@@ -130,7 +130,7 @@ test('full access is approved like anything else, and its approval says what it 
     assert.equal(status(id).loadable, false, id);
     assert.match(status(id).permissionSummary[0], /full access to your computer/i, id);
   }
-  assert.match(status('lib').permissionSummary[0], /inside the extensions that use it/);
+  assert.match(status('lib').permissionSummary[0], /inside the plugins that use it/);
   for (const id of ['delta', 'epsilon', 'lib']) assert.equal(status(id).webOnly, false, id);
   assert.match(status('zeta').reason, /no extension\.json/);
   assert.equal(status('zeta').status, 'blocked');
@@ -156,7 +156,7 @@ test('web pages ("web": true) are full access: on its approval, as anything else
   assert.equal(trust.get(catalog.find('plugins', 'plain')).status, 'pending');
 });
 
-test('an installed copy of a bundled extension is ignored, not approvable', () => {
+test('an installed copy of a bundled plugin is ignored, not approvable', () => {
   const { write, setup } = fixture();
   write('bundled/plugins/alpha/extension.json', { apiVersion: 3, permissions: {} });
   write('installed/plugins/alpha/extension.json', { apiVersion: 3, permissions: {} });
@@ -398,7 +398,7 @@ test('a broken signature loses to any other copy, and with none it shows, not lo
   assert.match(trust.get(notes).reason, /unreadable/);
 });
 
-test('a bundled extension without integrity.json is checked against its own signature', () => {
+test('a bundled plugin without integrity.json is checked against its own signature', () => {
   const { write, setup, sign } = signedFixture();
   write('bundled/plugins/sounds/extension.json', { version: '1.0.0', publisher: 'atmos', permissions: {} });
   write('bundled/plugins/sounds/boot.js', '1');
@@ -410,7 +410,7 @@ test('a bundled extension without integrity.json is checked against its own sign
   assert.equal(trust.get(catalog.find('plugins', 'sounds')).status, 'tampered');
 });
 
-test('an extension made for another Atmos is incompatible, and an update that is falls back', () => {
+test('a plugin made for another Atmos is incompatible, and an update that is falls back', () => {
   const { checkCompatibility } = require('./extension-host.cjs');
   const { write, setup, sign } = signedFixture();
   const compatibility = manifest => checkCompatibility(manifest, { appVersion: '0.15.0' });
@@ -429,8 +429,8 @@ test('an extension made for another Atmos is incompatible, and an update that is
   assert.equal(later.loadable, false);
   assert.equal(later.reason, 'Needs Atmos 0.16.0 or later; this is 0.15.0');
   assert.equal(later.fingerprint, undefined, 'nothing to approve');
-  assert.equal(trust.get(catalog.find('plugins', 'fine')).status, 'pending', 'a compatible extension still needs approval');
-  assert.match(trust.get(catalog.find('plugins', 'future-api')).reason, /Needs a newer Atmos \(extension API 5/);
+  assert.equal(trust.get(catalog.find('plugins', 'fine')).status, 'pending', 'a compatible plugin still needs approval');
+  assert.match(trust.get(catalog.find('plugins', 'future-api')).reason, /Needs a newer Atmos \(plugin API 5/);
 
   const sounds = catalog.find('plugins', 'sounds');
   assert.equal(sounds.source, 'bundled', 'the update needs Atmos 0.16, so the bundled 1.0.0 runs');

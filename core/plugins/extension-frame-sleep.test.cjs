@@ -103,7 +103,7 @@ test('a busy frame stays awake with every reason, and the timer restarts once it
   assert.deepEqual(slept, ['panel:a']);
 });
 
-test('a request in flight on one frame keeps every frame of that extension awake', async () => {
+test('a request in flight on one frame keeps every frame of that plugin awake', async () => {
   const { createFrameSleepPolicy } = await loadPolicy();
   const clock = fakeClock();
   const slept = [];
@@ -115,7 +115,7 @@ test('a request in flight on one frame keeps every frame of that extension awake
 
   policy.beginRequest('panel:a');
   clock.advance(1000);
-  assert.deepEqual(slept, ['boot:b'], 'the other extension still sleeps');
+  assert.deepEqual(slept, ['boot:b'], 'the other plugin still sleeps');
   assert.equal(policy.get('boot:a').sleeping, false);
 
   policy.endRequest('panel:a');
@@ -125,7 +125,7 @@ test('a request in flight on one frame keeps every frame of that extension awake
   assert.deepEqual(slept.sort(), ['boot:a', 'boot:b', 'panel:a']);
 });
 
-test('a visible panel keeps its extension background frame awake too', async () => {
+test('a visible panel keeps its plugin background frame awake too', async () => {
   const { createFrameSleepPolicy } = await loadPolicy();
   const clock = fakeClock();
   const slept = [];

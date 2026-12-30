@@ -674,11 +674,11 @@ function run({ command, target }, go = false) {
     catch (error) { console.warn('[commands] switch failed:', error.message); }
     return;
   }
-  if (command === 'settings' || command === 'extensions') {
+  if (command === 'settings' || command === 'plugins') {
     // Settings' own window (step 7b) comes forward itself; else it's drawn in Atmos's.
     closeBar({ restoreFocus: false, focus: surfaceWindowsHere() ? 'none' : 'desktop' });
     settingsMenu()
-      .then(menu => (command === 'extensions' ? menu.openExtensionManager() : target ? menu.openSettingsPage(target) : menu.openSettingsMenu()))
+      .then(menu => (command === 'plugins' ? menu.openExtensionManager() : target ? menu.openSettingsPage(target) : menu.openSettingsMenu()))
       .catch(error => console.warn('[commands] settings failed to load:', error.message));
   }
 }
@@ -937,7 +937,7 @@ async function runTyped(text) {
     run(step.run, undefined);
     return { ok: true, text: [row.title, row.sub].filter(Boolean).join(' · ') };
   }
-  if (step.run?.source) return { ok: false, text: `${row.title} is an extension’s command: run it from the launcher` };
+  if (step.run?.source) return { ok: false, text: `${row.title} is a plugin’s command: run it from the launcher` };
   // It wants a choice: what it offers, so the next try can name one.
   const offers = result.rows.filter(item => item !== row && item.enter?.run).map(item => item.title).slice(0, 20);
   const choices = offers.length ? offers : suggest(`${String(text).trim()} `, { themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices, audio, power: true, apps: null, panels: panels() })

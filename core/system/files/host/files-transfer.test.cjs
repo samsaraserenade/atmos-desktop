@@ -29,7 +29,7 @@ function setup({ fsp = fs.promises, spawnFn = spawn, procIo = () => null } = {})
   return { root, home, src: path.join(home, 'src'), dest: path.join(home, 'dest'), transfers, trash };
 }
 
-test('numbered names: before the extension for a file, at the end for a folder or a dotfile', () => {
+test('numbered names: before the plugin for a file, at the end for a folder or a dotfile', () => {
   assert.equal(numbered('photo.jpg', 2, false), 'photo (2).jpg');
   assert.equal(numbered('archive.tar.gz', 3, false), 'archive.tar (3).gz');
   assert.equal(numbered('my.folder', 2, true), 'my.folder (2)');

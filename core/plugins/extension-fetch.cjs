@@ -174,7 +174,7 @@ function createExtensionFetch({
       if (error) return callback(error);
       const allowed = (addresses || []).filter(item => !blockAddress(item.address));
       if (!allowed.length) {
-        const refused = new Error(`${hostname} is on a private or local network, which extensions can't reach`);
+        const refused = new Error(`${hostname} is on a private or local network, which plugins can't reach`);
         refused.code = 'ATMOS_PRIVATE_ADDRESS';
         return callback(refused);
       }
@@ -193,10 +193,10 @@ function createExtensionFetch({
     const test = testHost(hostname);
     if (url.port && url.port !== '443' && !test) throw new FetchError(`atmos.fetch() only reaches the default https port (${url.host})`);
     if (!hostAllowed(hostname, network)) {
-      throw new FetchError(`${hostname} isn't in this extension's "permissions.network"`, 'AtmosPermissionError');
+      throw new FetchError(`${hostname} isn't in this plugin's "permissions.network"`, 'AtmosPermissionError');
     }
     if (net.isIP(hostname) && blockAddress(hostname) && !test) {
-      throw new FetchError(`${hostname} is on a private or local network, which extensions can't reach`);
+      throw new FetchError(`${hostname} is on a private or local network, which plugins can't reach`);
     }
     return { url, hostname, test };
   }

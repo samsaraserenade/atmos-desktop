@@ -370,7 +370,7 @@ test('an update while Atmos stops as it starts falls back; one switched off isn\
   assert.equal(fs.existsSync(previous), false, 'confirmed after a session it ran');
 });
 
-test('an update of a bundled extension goes into the installed folder and wins by version', async t => {
+test('an update of a bundled plugin goes into the installed folder and wins by version', async t => {
   const w = world(t);
   w.bundle('plugin', 'chimes', '1.0.0');
   w.publish('plugin', 'chimes', '1.0.0');
@@ -390,7 +390,7 @@ test('an update of a bundled extension goes into the installed folder and wins b
   assert.throws(() => s.manager.remove('plugin', 'chimes'), /comes with Atmos; switch it off instead/);
 });
 
-test('remove refuses while something needs it, and can delete the extension\'s data', async t => {
+test('remove refuses while something needs it, and can delete the plugin\'s data', async t => {
   const w = world(t);
   w.publish('service', 'charting', '1.2.0');
   w.publish('plugin', 'finance', '1.0.0', { dependencies: { charting: '^1.2.0' } });
@@ -768,7 +768,7 @@ test('what Atmos Browser recommends comes once: with the first start\'s choice, 
   assert.equal(su.find('service', 'visualizer'), null);
 });
 
-test('an extension that reads the location brings Location once, now that it is a package (0.21); removed, it stays removed', async t => {
+test('a plugin that reads the location brings Location once, now that it is a package (0.21); removed, it stays removed', async t => {
   const w = world(t);
   w.bundle('plugin', 'weather', '1.0.0', { permissions: { invokes: ['service:location'] } });
   w.bundle('plugin', 'clock', '1.0.0');

@@ -21,7 +21,7 @@ function createExtensionData({ electron, page: _page, ROLE, mustActFor: _mustAct
   /** kind:id of a listed extension, or an error. */
   function _checkedExtension(kind, id) {
     if (!['plugin', 'service'].includes(kind) || typeof id !== 'string' || !_catalog.find(`${kind}s`, id)) {
-      throw new Error(`not an extension: ${kind}:${id}`);
+      throw new Error(`not a plugin: ${kind}:${id}`);
     }
     return { kind, id };
   }

@@ -125,7 +125,6 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
 #settings-menu-list .sa-section, #settings-menu-list .sm-card-group { break-inside: avoid; }
 /* Spaced below, not above: the first in each column starts level with the others. */
 #settings-menu-list .sa-section { margin: 0 0 22px; }
-#settings-menu-list .sm-manager-subheading { break-after: avoid; }
 /* Lists of their own (Extensions): one column, as wide as a few. */
 #settings-menu-list[data-page="__extensions__"] { max-width: 1120px; }
 .sm-main-header { max-width: 1120px; }

@@ -80,7 +80,7 @@ function createExtensionDescribe({
       ];
       lines.push(parts.length
         ? `${name}: ${parts.join(', ')}`
-        : `${name} shares nothing with ${entry.access === 'sandboxed' ? 'community' : 'other'} extensions`);
+        : `${name} shares nothing with ${entry.access === 'sandboxed' ? 'community' : 'other'} plugins`);
     }
     return lines;
   }
@@ -103,7 +103,7 @@ function createExtensionDescribe({
     if (shares === null && entry.access !== 'system') {
       let offers = !!_trust()?.get(entry)?.hasMain;
       try { offers ||= frames.describeContributions(entry, _filesOf(entry)).some(item => item.surface === 'boot'); } catch { /* no surfaces to speak of */ }
-      shares = offers ? ['Extensions with full access can use everything it offers (it doesn\u2019t list what it shares)'] : [];
+      shares = offers ? ['Plugins with full access can use everything it offers (it doesn\u2019t list what it shares)'] : [];
     }
     return { shares: shares || [], sharingRisk: sharingRisk(entry.manifest?.permissions, declared) };
   }

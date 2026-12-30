@@ -11,7 +11,6 @@ import { formatWhen, extensionLabel, formatSize } from './controls.js';
 import { MODE_SOURCES_ICON, renderSourcesList } from './sources.js';
 import {
   managerErrorHtml, managerButton, optionalOffersHtml, wireManagerActions, managerRow, fileResultsHtml, missingHtml,
-  groupByKind,
 } from './manager.js';
 
 /**
@@ -88,7 +87,7 @@ function _wireStore() {
 
 export function renderExtensionManagerPage() {
   if (!window.atmosCore?.extensionManager) {
-    view.listEl.innerHTML = '<div id="settings-menu-empty">The extension manager is not available.</div>';
+    view.listEl.innerHTML = '<div id="settings-menu-empty">The plugin manager is not available.</div>';
     return;
   }
   if (!manager.latest) {
@@ -97,15 +96,15 @@ export function renderExtensionManagerPage() {
   }
   const { status, summary } = manager.latest;
   const pendingByKey = new Map(status.pending.map(change => [`${change.kind}:${change.id}`, change]));
-  const installedExtensions = [...view.extensions.Plugins, ...view.extensions.Services];
+  const installedExtensions = view.installed;
   const sections = [];
   const sourcesMode = manager.mode === 'sources';
   const sourceTrouble = status.sources.some(source => source.ok === false);
 
-  // What's installed, as Installed lists it: apps, then the services no app needs (29 Oct: one an app needs comes
+  // What's installed, as Installed lists it: all but what only another plugin needs (29 Oct: that comes
   // and goes with it, its page says so; a search finds it).
   const needed = extension => (extension.usedBy || []).some(user => !user.optional);
-  const mine = [...view.extensions.Plugins, ...view.extensions.Services.filter(item => item.access !== 'system' && (view.searchTerm || !needed(item)))];
+  const mine = view.installed.filter(item => item.kind === 'plugin' || (item.access !== 'system' && (view.searchTerm || !needed(item))));
   const updates = status.packages.filter(item => item.action === 'update' && !pendingByKey.has(`${item.kind}:${item.id}`));
   const matches = item => matchesSearch(item.name, item.id) || (view.searchTerm && matchesSearch(item.line || '', ''));
 
@@ -114,7 +113,7 @@ export function renderExtensionManagerPage() {
   const tab = (id, label) => `<button type="button" role="tab" data-store-tab="${id}" aria-selected="${!sourcesMode && manager.tab === id}">${label}</button>`;
   view.headerActionsEl.innerHTML = `
     ${status.pending.length || hasPendingRestart() ? '<button type="button" class="sm-restart-button" data-manager-action="restart">Restart to apply</button>' : ''}
-    <span class="sx-tabs" role="tablist" aria-label="Extensions">
+    <span class="sx-tabs" role="tablist" aria-label="Plugins">
       ${tab('discover', 'Discover')}
       ${tab('installed', `Installed <span class="sx-count">${mine.length}</span>`)}
       ${tab('updates', `Updates${updates.length ? ` <span class="sx-pill">${updates.length}</span>` : ''}`)}
@@ -200,7 +199,7 @@ export function renderExtensionManagerPage() {
       const key = `${change.kind}:${change.id}`;
       const what = change.action === 'remove'
         ? `Remove${change.deleteData ? ', and delete its data' : ', keeping its data'}`
-        : `${change.reason === 'update' ? 'Update to' : change.reason === 'dependency' ? 'Install (needed by another extension)' : change.reason === 'recommended' ? 'Install (comes with another extension)' : 'Install'} ${change.version}`;
+        : `${change.reason === 'update' ? 'Update to' : change.reason === 'dependency' ? 'Install (needed by another plugin)' : change.reason === 'recommended' ? 'Install (comes with another plugin)' : 'Install'} ${change.version}`;
       const fromRepo = change.community?.repo ? ` · from ${escapeHtml(change.community.repo)}, review after the restart`
         : change.community?.source === 'file' ? ' · from a file, review after the restart' : '';
       sections.push(managerRow({
@@ -230,7 +229,7 @@ export function renderExtensionManagerPage() {
     // Not what's built into Atmos (Wallpaper): always on, nothing to add or remove (6 Dec).
   } else if (manager.tab === 'updates') {
     if (updates.length) {
-      sections.push(groupByKind(updates, item => {
+      sections.push(`<div class="sm-card-group">${updates.map(item => {
         const key = `${item.kind}:${item.id}`;
         return managerRow({
           key,
@@ -238,7 +237,7 @@ export function renderExtensionManagerPage() {
           detail: `${escapeHtml(item.installedVersion)} → ${escapeHtml(item.version)} · ${escapeHtml(formatSize(item.size))}${item.community ? ` · ${escapeHtml(item.repo)} · asks for approval again` : ''}`,
           actions: managerButton('install', 'Update', { key, primary: true, busyLabel: 'Downloading…' }),
         });
-      }));
+      }).join('')}</div>`);
     } else {
       sections.push(`<div class="sx-empty">Everything is up to date.${status.checkedAt ? ` Checked ${escapeHtml(formatWhen(status.checkedAt))}.` : ''}</div>`);
     }
@@ -252,12 +251,12 @@ export function renderExtensionManagerPage() {
     if (featured) sections.push(storeCardHtml(featured, pendingByKey, { wide: true }));
     const rest = offered.filter(item => item !== featured);
     if (rest.length) {
-      if (featured) sections.push('<div class="sm-manager-heading sx-section">All extensions</div>');
+      if (featured) sections.push('<div class="sm-manager-heading sx-section">All plugins</div>');
       sections.push(storeGridHtml(rest, pendingByKey));
     }
     if (!offered.length) {
       sections.push(status.checkedAt
-        ? '<div class="sx-empty">Your sources offer no extensions yet. Add a source, or an extension from a file, with the button at the top right.</div>'
+        ? '<div class="sx-empty">Your sources offer no plugins yet. Add a source, or a plugin from a file, with the button at the top right.</div>'
         : '<div class="sx-empty">Checking your sources…</div>');
     }
     shown = offered.length;

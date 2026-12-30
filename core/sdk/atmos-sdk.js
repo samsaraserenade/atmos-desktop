@@ -1178,13 +1178,13 @@ function findBackground() {
 
 export async function background({ timeout = 15000 } = {}) {
   await ready;
-  if (extension.access === 'sandboxed') throw new Error('background() is for extensions with full access');
+  if (extension.access === 'sandboxed') throw new Error('background() is for plugins with full access');
   if (surface.type === 'boot') return window;
   const deadline = Date.now() + timeout;
   for (;;) {
     const found = findBackground();
     if (found) return found;
-    if (Date.now() >= deadline) throw new Error('This extension\'s background frame is not running');
+    if (Date.now() >= deadline) throw new Error('This plugin\'s background frame is not running');
     await new Promise(resolve => setTimeout(resolve, 100));
   }
 }

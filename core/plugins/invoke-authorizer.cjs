@@ -64,7 +64,7 @@ function createInvokeAuthorizer({ actsFor, entryOf, isActive, trustOf }) {
     if (!entry || !isActive(entry)) return `${caller} is not running`;
     if (!(trustOf(entry)?.permissions.invokes || []).includes(target)) return `${caller} is not permitted to ${verb} ${target}`;
     const reach = reachOf(entry, target) || NONE;
-    if (!reaches(reach[kind], name)) return `${target} doesn't share its '${name}' ${NOUNS[kind]} with ${entry.access === 'sandboxed' ? 'sandboxed' : 'other'} extensions`;
+    if (!reaches(reach[kind], name)) return `${target} doesn't share its '${name}' ${NOUNS[kind]} with ${entry.access === 'sandboxed' ? 'sandboxed' : 'other'} plugins`;
     return null;
   }
 

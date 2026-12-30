@@ -66,22 +66,22 @@ function _restartReason(extension) {
 }
 
 export function hasPendingRestart() {
-  return [...view.extensions.Plugins, ...view.extensions.Services].some(_needsRestart);
+  return view.installed.some(_needsRestart);
 }
 
 const _SANDBOX_WARNING = 'It runs in its own sandboxed frame: it cannot see the rest of Atmos, '
-  + 'your other extensions or your files, can use only what they share with sandboxed extensions, '
+  + 'your other plugins or your files, can use only what they share with sandboxed plugins, '
   + 'and can only connect to the sites listed above. It can still show you anything '
-  + 'inside its own app, so only approve extensions from people you trust.';
-const _FULL_ACCESS_WARNING = 'This extension has full access to your computer. It isn\u2019t sandboxed: it can read and change your files, '
-  + 'run programs, and reach everything Atmos and your other extensions keep, keys and sign-ins too. '
+  + 'inside its own app, so only approve plugins from people you trust.';
+const _FULL_ACCESS_WARNING = 'This plugin has full access to your computer. It isn\u2019t sandboxed: it can read and change your files, '
+  + 'run programs, and reach everything Atmos and your other plugins keep, keys and sign-ins too. '
   + 'Approve it only if you trust whoever made it.';
 // Full access only to show web pages (extension-access.mjs fullAccessForWebOnly): its code stays in a frame.
 const _WEB_ONLY_WARNING = 'It has full access only to show web pages, from any site, in a browser session of its own. '
   + 'Its own code runs in a sandboxed frame with an origin of its own: it can\u2019t read your files, run programs, '
-  + 'or reach what Atmos and your other extensions keep. It can save what pages download to your Downloads folder '
+  + 'or reach what Atmos and your other plugins keep. It can save what pages download to your Downloads folder '
   + 'and open those (documents, media and archives, never programs), open links and windows without asking, '
-  + 'and use more of what the extensions it names share. Approve it only if you trust whoever made it.';
+  + 'and use more of what the plugins it names share. Approve it only if you trust whoever made it.';
 
 /** The warning under an approval: what being outside the sandbox, or in it, means for this one. */
 function _accessWarning(extension) {
@@ -156,14 +156,14 @@ function _keyChangedHtml(extension, tag = 'div') {
 function _sharingHtml(extension) {
   const lines = extension.sharing || [];
   if (!lines.length) return '';
-  return `<div class="sm-sharing-heading">From other extensions</div>${_permissionList(lines)}`;
+  return `<div class="sm-sharing-heading">From other plugins</div>${_permissionList(lines)}`;
 }
 
 /** What it shares with other extensions (its own "exports"), and with whom. */
 function _sharesHtml(extension) {
   const lines = extension.shares || [];
   if (!lines.length) return '';
-  return `<div class="sm-sharing-heading">Shares with other extensions</div>${_permissionList(lines)}`;
+  return `<div class="sm-sharing-heading">Shares with other plugins</div>${_permissionList(lines)}`;
 }
 
 /** Holds something sensitive and shares with every extension: say so where it's seen. */
@@ -225,7 +225,7 @@ function _extensionTrustHtml(extension, { inDetail = false } = {}) {
   }
   if ((status === 'pending' || status === 'changed') && extension.enabled) {
     const title = status === 'pending'
-      ? 'This extension asks to:'
+      ? 'This plugin asks to:'
       // Installed from a repository and changed since: an update.
       : extension.origin?.repo
         ? `Updated to ${escapeHtml(extension.version || 'a new version')} since you approved it${(extension.newPermissions || []).length ? ', and it now asks for more' : ''}. Review it again. It asks to:`
@@ -250,7 +250,7 @@ function _extensionTrustHtml(extension, { inDetail = false } = {}) {
   }
   // A developer folder that loaded is said by its icon (_developerMarkHtml); one that didn't needs reading.
   const developer = extension.developerIgnored
-    ? `<div class="sm-trust-note sm-trust-alert">The developer folder ${escapeHtml(extension.developerIgnored)} has this extension's id, so it wasn't loaded: it would have used this copy's data. Remove this copy to develop it, or rename the folder.</div>`
+    ? `<div class="sm-trust-note sm-trust-alert">The developer folder ${escapeHtml(extension.developerIgnored)} has this plugin's id, so it wasn't loaded: it would have used this copy's data. Remove this copy to develop it, or rename the folder.</div>`
     : '';
   const fellBack = extension.fellBackFrom
     ? `<div class="sm-trust-note sm-trust-alert">Version ${escapeHtml(extension.fellBackFrom.version || '')} couldn't load, so ${escapeHtml(extension.version || 'the bundled version')} is running instead. ${escapeHtml(extension.fellBackFrom.reason || extension.fellBackFrom.status)}.</div>`
@@ -371,7 +371,7 @@ function _settingsSurfaceOf(extension) {
 
 /** Approve, Keep disabled, Remove approval, Restart and the switch on the cards just drawn (in the sheet, or `host`). */
 export function wireInstalledCards(host = view.listEl) {
-  const all = [...view.extensions.Plugins, ...view.extensions.Services];
+  const all = view.installed;
   host.querySelectorAll('.sm-extension-card[data-key]').forEach(card => {
     const extension = all.find(item => `${item.kind}:${item.id}` === card.dataset.key);
     if (!extension) return;

@@ -63,7 +63,7 @@ function checkCompatibility(manifest, { appVersion = null } = {}) {
   if (Number.isFinite(manifest.apiVersion) && manifest.apiVersion > CORE_API_VERSION) {
     return {
       compatible: false,
-      reason: `Needs a newer Atmos (extension API ${manifest.apiVersion}; this one has ${CORE_API_VERSION})`,
+      reason: `Needs a newer Atmos (plugin API ${manifest.apiVersion}; this one has ${CORE_API_VERSION})`,
     };
   }
   const engines = checkEngines(manifest, appVersion);
@@ -195,7 +195,7 @@ function createExtensionHost(dependencies) {
 
   function scopedChannel(kind, id, name) {
     if (!['plugin', 'service'].includes(kind) || !VALID_ID.test(id) || !/^[a-z0-9][a-z0-9:-]*$/.test(name)) {
-      throw new Error('Invalid extension IPC channel');
+      throw new Error('Invalid plugin IPC channel');
     }
     return `atmos-extension:${kind}:${id}:${name}`;
   }
@@ -225,9 +225,9 @@ function createExtensionHost(dependencies) {
       handle(name, handler) {
         live();
         if (!permissions.ipc) deny('register IPC handlers ("ipc": true)');
-        if (typeof handler !== 'function') throw new Error('Extension IPC handler must be a function');
+        if (typeof handler !== 'function') throw new Error('Plugin IPC handler must be a function');
         const channel = scopedChannel(kind, id, name);
-        if (ipcChannels.has(channel)) throw new Error(`Extension IPC handler already registered: ${name}`);
+        if (ipcChannels.has(channel)) throw new Error(`Plugin IPC handler already registered: ${name}`);
         // Every call arrives with the extension making it ("plugin:<id>",
         // stamped by Core's frame bridge, or null for the Atmos page
         // itself) and its frame ({ caller, frame }) ahead of its arguments.
@@ -253,7 +253,7 @@ function createExtensionHost(dependencies) {
       },
       send(webContents, name, ...args) {
         if (!permissions.ipc) deny('send IPC events ("ipc": true)');
-        if (!webContents || typeof webContents.send !== 'function') throw new Error('Extension IPC target is unavailable');
+        if (!webContents || typeof webContents.send !== 'function') throw new Error('Plugin IPC target is unavailable');
         webContents.send(scopedChannel(kind, id, name), ...args);
       },
       // Main-process capabilities went with SDK 1.0 (nothing used one).

@@ -315,8 +315,8 @@ test('a helper is what Atmos started in its own session: not a terminal\'s shell
   assert.deepEqual([30, 31].map(helper), [false, false], 'an app the compositor started, and its own');
 });
 
-test('an extension is one row, its windows, web pages and helpers together, apart from Atmos', async () => {
-  const say = () => 'Atmos: 60 MiB in 1 process\n     10     60 MiB  Atmos\nExtensions: 90 MiB in 4 processes\n     11     30 MiB  Music\n     12     30 MiB  Music (web page)\n     13     20 MiB  Music (background)\n     15     10 MiB  Clock\n';
+test('a plugin is one row, its windows, web pages and helpers together, apart from Atmos', async () => {
+  const say = () => 'Atmos: 60 MiB in 1 process\n     10     60 MiB  Atmos\nPlugins: 90 MiB in 4 processes\n     11     30 MiB  Music\n     12     30 MiB  Music (web page)\n     13     20 MiB  Music (background)\n     15     10 MiB  Clock\n';
   const atmosAt = pid => [pid, 10, 900, 'atmos', pid, '/usr/lib/atmos/app/atmos'];
   const { collector } = world([[10, 1, 900, 'atmos', 10, '/usr/lib/atmos/app/atmos'], ...[11, 12, 13, 15].map(atmosAt), [14, 13, 900, 'ffmpeg', 14]], { say });
   const { processes } = await collector.snapshot();

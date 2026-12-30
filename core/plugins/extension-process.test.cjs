@@ -39,7 +39,7 @@ function fakeContext(permissions = {}) {
     context: {
       kind: 'service', id: 'sample', root: '/ext/sample',
       permissions: normalizePermissions({ ipc: true, ...permissions }),
-      handle(name, handler) { if (handlers.has(name)) throw new Error(`Extension IPC handler already registered: ${name}`); handlers.set(name, handler); },
+      handle(name, handler) { if (handlers.has(name)) throw new Error(`Plugin IPC handler already registered: ${name}`); handlers.set(name, handler); },
       send(target, name, ...args) { sent.push({ target: target.id, name, args }); },
     },
   };
@@ -183,7 +183,7 @@ test('before-quit is told to the child\'s app listeners', async () => {
   assert.deepEqual(log, ['quitting']);
 });
 
-test('the extension host starts a "backend": "process" main.cjs through forkBackend, and withdraws it when its process ends', async t => {
+test('the plugin host starts a "backend": "process" main.cjs through forkBackend, and withdraws it when its process ends', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-process-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const root = path.join(dir, 'sample');

@@ -24,7 +24,7 @@ let extensionAttention = []; // what needs you of the extensions (describeExtens
 let atmosDot = { state: null, said: '' };
 const atmosDotListeners = new Set();
 function renderAtmosDot() {
-  const said = [atmosUpdate?.long, extensionAttention.length ? `Extensions: ${extensionAttention.join(', ')}` : null].filter(Boolean).join(' · ');
+  const said = [atmosUpdate?.long, extensionAttention.length ? `Plugins: ${extensionAttention.join(', ')}` : null].filter(Boolean).join(' · ');
   atmosDot = { state: extensionAttention.length ? 'attention' : atmosUpdate ? 'update' : null, said };
   const brand = document.querySelector('#sidebar-footer.is-taskbar .sidebar-footer-brand');
   if (brand) {
@@ -57,12 +57,12 @@ function describeExtensionAttention(summary) {
   if (approvals.length) {
     lines.push(approvals.length === 1
       ? `${approvals[0].name} needs your approval`
-      : `${approvals.length} extensions need your approval`);
+      : `${approvals.length} plugins need your approval`);
   }
   if (summary?.problems?.length) {
     lines.push(summary.problems.length === 1
       ? `${summary.problems[0].name} didn't load`
-      : `${summary.problems.length} extensions didn't load`);
+      : `${summary.problems.length} plugins didn't load`);
   }
   if (summary?.updates) lines.push(`${summary.updates} update${summary.updates === 1 ? '' : 's'} available`);
   if (summary?.pending) lines.push('Restart to apply changes');

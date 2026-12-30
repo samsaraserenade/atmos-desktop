@@ -24,7 +24,7 @@ test('the windows you can see, the top one first', () => {
   assert.deepEqual(windowRects('nope', []), []);
 });
 
-test('screen capture is Atmos\'s own: no extension, frame or web page reaches it', () => {
+test('screen capture is Atmos\'s own: no plugin, frame or web page reaches it', () => {
   const fs = require('fs');
   const path = require('path');
   const core = path.join(__dirname, '..', '..');

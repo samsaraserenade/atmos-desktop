@@ -493,7 +493,7 @@ test('commands: a handler Core refuses (not declared) is dropped and says why', 
   assert.ok((await next(message => message.commandReply === 1)).error, 'dropped');
 });
 
-test('keys: Atmos\'s are taken before the extension sees them, even typing; a declared global key is Atmos\'s, never both', async t => {
+test('keys: Atmos\'s are taken before the plugin sees them, even typing; a declared global key is Atmos\'s, never both', async t => {
   const keymap = await import('../keys/keymap.mjs');
   const { next, env } = await connectedSdk(t, {
     surface: { type: 'panel' },
@@ -510,7 +510,7 @@ test('keys: Atmos\'s are taken before the extension sees them, even typing; a de
   };
   const launcher = press({ key: '\\', code: 'IntlBackslash', altKey: true });
   assert.ok(launcher.defaultPrevented, 'it types nothing');
-  assert.deepEqual(seen, [], 'the extension never saw it');
+  assert.deepEqual(seen, [], 'the plugin never saw it');
   assert.deepEqual((await next(message => message.method === 'ui.key')).args[0], {
     key: '\\', code: 'IntlBackslash', ctrlKey: false, shiftKey: false, altKey: true, metaKey: false,
   });
