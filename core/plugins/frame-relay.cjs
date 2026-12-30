@@ -33,7 +33,7 @@
 const { EXTENSION_REF } = require('../system/windows/window-roles.cjs');
 
 const HUBS = Object.freeze(['hub:location', 'hub:wallpaper']);
-// JSON characters, each way: a plugin's whole state (1 MB, extension-state.cjs) and a little.
+// JSON characters, each way: a plugin's whole state (1 MB, plugin-state.cjs) and a little.
 const MAX_PAYLOAD = 1024 * 1024 + 64 * 1024;
 // A service call's arguments and answer, and an event, can be much more: Finance's snapshot
 // (your portfolio's whole history) is several MB (8 October: past 1 MB, refused, the charts empty).

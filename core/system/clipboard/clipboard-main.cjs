@@ -77,7 +77,7 @@ function createClipboardMain({ electron, page: _page, ROLE, shell: _shell, windo
     return true;
   });
   // Text a plugin copies just after you ran one of its commands (the command bar's Enter, a media
-  // key): the page that hosts its frame asks, having checked the command was just run (extension-bridge.js
+  // key): the page that hosts its frame asks, having checked the command was just run (plugin-bridge.js
   // commandCopyAllowed). Atmos's own pages only (a frame never reaches ipc); text only, at most 1 MB.
   _page.handle('clipboard:command-copy', [ROLE.desktop, ROLE.background, ROLE.panel], (_event, text) => {
     if (typeof text !== 'string' || text.length > 1024 * 1024) return false;

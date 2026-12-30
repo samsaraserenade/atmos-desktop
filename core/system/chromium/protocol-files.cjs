@@ -53,7 +53,7 @@ function mimeFor(filename) {
  * points at, which no fingerprint covers. One that stays inside is served
  * (a developer folder's node_modules may be links), and the fingerprint a
  * sandboxed plugin is approved on hashes it as what it points to, under
- * its own name (extension-integrity.cjs listFiles).
+ * its own name (plugin-integrity.cjs listFiles).
  */
 async function readServableFile(filePath, root = null) {
   try {

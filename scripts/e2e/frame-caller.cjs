@@ -59,7 +59,7 @@ window.__id = await atmos.invoke('plugin:caller-probe', 'hello');
     }
     return {};
   };
-  const log = () => page.evaluate(() => window.atmosCore.invokeExtensionAs('plugin:caller-probe', 'plugin', 'caller-probe', 'log'));
+  const log = () => page.evaluate(() => window.atmosCore.invokePluginAs('plugin:caller-probe', 'plugin', 'caller-probe', 'log'));
   const first = await panel();
   r.first = first.id ?? null;
   r.logBefore = await log();

@@ -3,7 +3,7 @@
  * session with the shell's windows: Core's title bar, drawn with the theme
  * the desktop window sends (pages/look.js), and one panel under it: the
  * Terminal (terminal-panel.js), Atmos Files (files-panel.js), or an
- * plugin's panel in its frame (extension-frame-host.js mountPanelWindow),
+ * plugin's panel in its frame (plugin-frame-host.js mountPanelWindow),
  * whose state, calls and events reach the other windows through the main
  * process. An app's window (Atmos Browser's, step 6) holds its engine and its
  * web pages too, from the start, hidden until shown.
@@ -107,7 +107,7 @@ if (info?.settings) {
   // A window for a plugin's settings alone: the main process lists that plugin alone.
   document.documentElement.dataset.settingsWindow = '';
   const [{ mountSettingsWindow }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([
-    import('../plugins/extension-frame-host.js'), import('../plugins/extension-list.js'),
+    import('../plugins/plugin-frame-host.js'), import('../plugins/plugin-list.js'),
   ]);
   const [plugins, services] = await Promise.all([listInstalledPlugins(), listInstalledServices()]);
   const element = document.createElement('section');
@@ -142,7 +142,7 @@ if (info?.settings) {
   files.mountFiles(body, { pick: info.id === 'files-pick', titleBar });
 } else if (info) {
   const [{ mountPanelWindow, readyWeb }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([
-    import('../plugins/extension-frame-host.js'), import('../plugins/extension-list.js'),
+    import('../plugins/plugin-frame-host.js'), import('../plugins/plugin-list.js'),
   ]);
   // An app's window (step 6: Atmos Browser's, Matrix Chat's): its engine
   // (boot frame) here too, and its web pages, under the panel's frame, in a

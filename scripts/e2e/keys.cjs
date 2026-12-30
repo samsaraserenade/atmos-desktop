@@ -14,7 +14,7 @@ const { spawn } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
-const { optionalExtensionsRoot } = require('./isolate.cjs');
+const { optionalPluginsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'keys'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -86,7 +86,7 @@ const check = (name, ok, detail) => {
 (async () => {
   const app = await electron.launch({
     executablePath: ELECTRON,
-    args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, `--dev-extension=${probe}`, '--no-sandbox', '--disable-gpu'],
+    args: [repo, `--extensions-root=${optionalPluginsRoot()}`, `--dev-plugin=${probe}`, '--no-sandbox', '--disable-gpu'],
     cwd: repo, env,
   });
   const page = await atmosWindow(app);
@@ -160,7 +160,7 @@ const check = (name, ok, detail) => {
     }));
     report.details.listed = listed.rows.slice(0, 8);
     check('Settings → Keyboard lists Atmos\'s shortcuts, no app\'s (Atmos Browser\'s are its own to show), and no commands (they\'re the command bar\'s)', listed.title === 'Keyboard & Mouse'
-      && listed.rows.some(([label, keys]) => /Switch panels/.test(label) && keys === 'Alt `')
+      && listed.rows.some(([label, keys]) => label === 'Launcher' && keys === 'Super')
       && listed.groups.includes('Atmos') && !listed.groups.includes('Atmos Browser')
       && !listed.rows.some(([label]) => label === 'New tab') && listed.commands === 0, listed);
     await x.key('Escape');

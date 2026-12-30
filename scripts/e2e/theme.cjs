@@ -12,7 +12,7 @@ const fs = require('fs'), path = require('path');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
-const { optionalExtensionsRoot } = require('./isolate.cjs');
+const { optionalPluginsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'theme'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -28,7 +28,7 @@ const check = (name, ok, detail) => {
 const errors = [];
 let app = null, page = null;
 async function launch() {
-  app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env,
+  app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${optionalPluginsRoot()}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env,
     // Playwright emulates a light prefers-color-scheme by default; Atmos's own is what's checked.
     colorScheme: 'no-override' });
   page = await atmosWindow(app);

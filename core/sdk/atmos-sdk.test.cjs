@@ -78,7 +78,7 @@ async function connectedSdk(t, { extension = { id: 'hello', kind: 'plugin', acce
 
 test('SDK 1.0: a semver version, the same one Core tells frames', async () => {
   const source = fs.readFileSync(SDK, 'utf8');
-  const host = fs.readFileSync(path.join(__dirname, '../plugins/extension-frame-host.js'), 'utf8');
+  const host = fs.readFileSync(path.join(__dirname, '../plugins/plugin-frame-host.js'), 'utf8');
   const sdkVersion = source.match(/export const SDK_VERSION = '([^']+)'/)?.[1];
   assert.match(sdkVersion, /^\d+\.\d+\.\d+$/);
   assert.equal(host.match(/export const SDK_VERSION = '([^']+)'/)?.[1], sdkVersion);
@@ -537,7 +537,7 @@ test('keys: Atmos\'s are taken before the plugin sees them, even typing; a decla
 
 
 // The first atmos.notifications.onClick listener in a frame tells Core one
-// listens (extension-bridge.js marks the plugin on events.subscribe
+// listens (plugin-bridge.js marks the plugin on events.subscribe
 // notificationClick), so a click on the toast comes here instead of opening
 // the panel; the last listener to go tells Core none does.
 test('atmos.notifications.onClick: Core hears the first listener and the last to go', async t => {

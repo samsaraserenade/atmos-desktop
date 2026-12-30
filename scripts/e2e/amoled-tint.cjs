@@ -8,7 +8,7 @@
 // Usage: node scripts/e2e/amoled-tint.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
-const { isolatedEnv, atmosWindow, optionalExtensionsRoot } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow, optionalPluginsRoot } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'amoled-tint'));
@@ -25,7 +25,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
 (async () => {
   let app = null;
   try {
-    app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'], cwd: repo, env: { ...env, HYPRLAND_INSTANCE_SIGNATURE: '' } });
+    app = await electron.launch({ executablePath: ELECTRON, args: [repo, `--extensions-root=${optionalPluginsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'], cwd: repo, env: { ...env, HYPRLAND_INSTANCE_SIGNATURE: '' } });
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 45000 });
     const look = () => page.evaluate(() => {

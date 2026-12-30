@@ -15,7 +15,7 @@
 const path = require('path');
 const { ownWindowTitle, ownWindowName, ownWindowId, createPanelWindowHost } = require('./panel-window-host.cjs');
 const { createPanelGeometry } = require('./panel-geometry.cjs');
-const { refOf } = require('../../plugins/extension-dependencies.cjs');
+const { refOf } = require('../../plugins/plugin-dependencies.cjs');
 const { resolveContainedPath } = require('../chromium/path-security.cjs');
 const { readFileAtMost } = require('../chromium/protocol-files.cjs');
 const { SURFACE_TITLES } = require('./surface-windows.cjs');
@@ -92,7 +92,7 @@ function createPanelWindowsMain({
     const panelOf = _panelOf;
     const iconOf = _panelIconOf;
     const framed = _framedEntries();
-    // The apps: full access, and saying where their boot frame runs (extension-windows.cjs). "window": here with the
+    // The apps: full access, and saying where their boot frame runs (plugin-windows.cjs). "window": here with the
     // panel, the window made hidden as Atmos starts. Their windows' ids are their panels' own.
     const titles = [...[...specs.values()].map(spec => spec.label), ...Object.values(SURFACE_TITLES)];
     for (const entry of framed) {

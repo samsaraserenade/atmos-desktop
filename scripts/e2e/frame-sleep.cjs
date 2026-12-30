@@ -37,7 +37,7 @@ async function launch() {
 }
 (async () => {
   let s = await launch();
-  await s.page.evaluate(async () => { for (const e of await window.atmosCore.listPlugins()) if (e.id.startsWith('sleep-')) await window.atmosCore.approveExtension('plugin', e.id, e.fingerprint); });
+  await s.page.evaluate(async () => { for (const e of await window.atmosCore.listPlugins()) if (e.id.startsWith('sleep-')) await window.atmosCore.approvePlugin('plugin', e.id, e.fingerprint); });
   await s.app.close();
   s = await launch();
   const { page } = s;
@@ -48,12 +48,12 @@ async function launch() {
   const hide = async id => { await (await frame(id).frameElement()).evaluate(el => { window.__held = el.parentElement; document.activeElement?.blur(); window.__held.hidden = true; dispatchEvent(new Event('resize')); }); };
   const back = () => page.evaluate(() => { window.__held.hidden = false; dispatchEvent(new Event('resize')); });
   const starts = id => frame(id)?.evaluate(() => window.__starts).catch(() => null);
-  const sleeping = () => page.evaluate(async () => (await import('atmos-core/plugins/extension-frame-host.js')).listExtensionFrameSleep().map(f => ({ of: `${f.extension}/${f.surface}`, asleep: f.sleeping, busy: f.busy, visible: f.visible })));
+  const sleeping = () => page.evaluate(async () => (await import('atmos-core/plugins/plugin-frame-host.js')).listPluginFrameSleep().map(f => ({ of: `${f.extension}/${f.surface}`, asleep: f.sleeping, busy: f.busy, visible: f.visible })));
 
   await until(() => frame('sleep-boot-stays', 'boot') && frame('sleep-boot-sleeps', 'boot'));
   await show('sleep-quiet');
   await until(async () => await starts('sleep-quiet') === 1);
-  await page.evaluate(async ms => (await import('atmos-core/plugins/extension-frame-host.js')).setExtensionFrameSleepThreshold(ms), IDLE);
+  await page.evaluate(async ms => (await import('atmos-core/plugins/plugin-frame-host.js')).setPluginFrameSleepThreshold(ms), IDLE);
   await page.waitForTimeout(IDLE * 2);
   check('a panel you look at stays', !!frame('sleep-quiet'), await sleeping());
   check('a boot frame that says it may sleeps', !frame('sleep-boot-sleeps', 'boot'), await sleeping());

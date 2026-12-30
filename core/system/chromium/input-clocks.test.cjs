@@ -73,11 +73,11 @@ test('the window whose input counts: the asker\'s own, or the desktop page\'s ch
   assert.equal(askingWindow(panel, { surface: 'sidebar', children }), null, 'only the desktop page has child windows');
 
   // The frame host says whether the frame has the keyboard, which window it's in and its box there;
-  // extension-asks.cjs asks that window whether the click or key was in that frame.
-  const host = fs.readFileSync(path.join(__dirname, '../../plugins/extension-frame-host.js'), 'utf8');
+  // plugin-asks.cjs asks that window whether the click or key was in that frame.
+  const host = fs.readFileSync(path.join(__dirname, '../../plugins/plugin-frame-host.js'), 'utf8');
   assert.match(host, /return \{ focused: _hasKeyboard\(iframe\), surface, rect: \{ x: box\.x, y: box\.y, width: box\.width, height: box\.height \} \};/);
   assert.equal((host.match(/_askingFrom\(iframe\)\)/g) || []).length, 4, 'links, saves, opening a file and picking a folder');
-  const main = fs.readFileSync(path.join(__dirname, '..', '..', 'plugins', 'extension-asks.cjs'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, '..', '..', 'plugins', 'plugin-asks.cjs'), 'utf8');
   assert.ok(main.includes("app.on('browser-window-created', (_event, win) => followInput(win.webContents, _windowActedAt, undefined, _windowInputs));"), 'every window followed');
   assert.ok(main.includes("_page.handle('extensions:save-file', [ROLE.desktop, ROLE.panel],"), 'never the background window');
   assert.ok(main.includes('const contents = _askingWindow(event, info?.surface);'), 'its own window');

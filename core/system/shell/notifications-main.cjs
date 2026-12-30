@@ -3,7 +3,7 @@
  * Notifications in the main process (moved out of main.js 29 Dec 2026, as it
  * was): one shown on the taskbar, or taken away, and other apps' (heard by
  * app-notifications.cjs, beside this). Which is shown, and for how long, is
- * the queue's (core/plugins/extension-asks.cjs).
+ * the queue's (core/plugins/plugin-asks.cjs).
  *
  *   createNotificationsMain({ electron, roles, ROLE, coreDir, ... })
  *     extensionPreferences(), panelWindows(), shell(), windows()   main.js's own, as they are now
@@ -15,7 +15,7 @@ const path = require('path');
 const { createAppNotifications } = require('./app-notifications.cjs');
 
 function createNotificationsMain({
-  electron, roles: _roles, ROLE, coreDir, catalog: _catalog, extensionAsks: _extensionAsks, extensionPreferences: _extensionPreferences,
+  electron, roles: _roles, ROLE, coreDir, catalog: _catalog, extensionAsks: _pluginAsks, extensionPreferences: _pluginPreferences,
   taskbarSlots: _taskbarSlots, panels: _panels, panelWindowSpecs: _panelWindowSpecs, panelWindows: _panelWindows,
   appCatalog: _appCatalog, shell: _shell, windows: _windows,
 }) {
@@ -29,14 +29,14 @@ function createNotificationsMain({
       text: title, sub: read ? body : from, read: read === true, title: [title, from].filter(Boolean).join(' \u00b7 '), dim: resting === true,
       image: picture, icon: entry ? _panels.panelIconOf(entry, _panels.panelOf(entry)) : icon,
     });
-    if (silent || resting || read || _extensionPreferences()?.notificationSound() !== true) return;
+    if (silent || resting || read || _pluginPreferences()?.notificationSound() !== true) return;
     for (const contents of _roles.contentsOf([ROLE.shell, ROLE.desktop])) contents.send('shell:message', 'notification-sound', null); // the page with the taskbar plays it
   }
   function _dismissNotification() { _taskbarSlots().notify(null); }
   /** Other apps' notifications (Discord's, a website's): in the same place. */
   const _appNotifications = createAppNotifications({
     helper: app.isPackaged ? '/usr/lib/atmos/atmos-notifications' : path.join(coreDir, '../linux/programs/atmos-notifications'),
-    queue: () => _extensionAsks.notifications, appCatalog: () => _appCatalog(),
+    queue: () => _pluginAsks.notifications, appCatalog: () => _appCatalog(),
     windows: () => (_windows()?.list() || []).filter(item => item.kind === 'native'),
     bringForward: address => _shell()?.bringForward(address),
     browser: () => { for (const [panel, spec] of _panelWindowSpecs()) if (spec.web) return { panel, name: spec.label, icon: spec.icon }; return null; },

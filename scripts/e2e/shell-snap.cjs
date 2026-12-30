@@ -29,7 +29,7 @@ const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 const { snapRect, SNAP_LAYOUTS } = require('../../core/system/shell/shell-windows.cjs');
 
 const repo = path.resolve(__dirname, '../..');
-const { optionalExtensionsRoot } = require('./isolate.cjs');
+const { optionalPluginsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-snap'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -91,7 +91,7 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
     await new Promise(resolve => events.listen(path.join(hyprDir, '.socket2.sock'), resolve));
     app = await electron.launch({
       executablePath: ELECTRON,
-      args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      args: [repo, `--extensions-root=${optionalPluginsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
       cwd: repo,
       env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
     });

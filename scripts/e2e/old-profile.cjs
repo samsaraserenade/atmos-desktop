@@ -13,10 +13,10 @@ const crypto = require('crypto'), fs = require('fs'), path = require('path');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 const repo = path.resolve(__dirname, '../..'), old = process.env.ATMOS_OLD;
 if (!old || !fs.existsSync(path.join(old, 'core', 'main.js'))) { console.error('old-profile.cjs: ATMOS_OLD names no Atmos (see its first lines)'); process.exit(2); }
-const { createHasher, listFiles } = require('../../core/plugins/extension-integrity.cjs');
-const { signExtension, trustedKeyEntry } = require('../../core/plugins/extension-signing.cjs');
-const { packFolder } = require('../../core/plugins/extension-package.cjs');
-const { buildIndex } = require('../extensions/pack-extensions.cjs');
+const { createHasher, listFiles } = require('../../core/plugins/plugin-integrity.cjs');
+const { signPlugin, trustedKeyEntry } = require('../../core/plugins/plugin-signing.cjs');
+const { packFolder } = require('../../core/plugins/plugin-package.cjs');
+const { buildIndex } = require('../plugins/pack-plugins.cjs');
 let passed = 0, total = 0;
 const check = (name, ok, detail) => { total++; if (ok) passed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || detail === undefined ? '' : ` ${JSON.stringify(detail)}`}`); };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -31,7 +31,7 @@ fs.mkdirSync(source);
 function publish(kind, id, files) {
   const dir = path.join(home, 'build', id);
   write(dir, files);
-  signExtension(dir, { kind, id, privateKey: key.privateKey, hasher: createHasher(null) });
+  signPlugin(dir, { kind, id, privateKey: key.privateKey, hasher: createHasher(null) });
   fs.writeFileSync(path.join(source, `${id}-1.0.0.atmos`), packFolder(dir, listFiles));
 }
 // Each frame counts the starts it remembers: in atmos.state, and in its page's own storage.
@@ -92,15 +92,15 @@ const ownFiles = () => fs.readdirSync(installRoot).filter(name => /^(extension|p
         await core.extensionManager.checkForUpdates();
         for (const [kind, id] of [['plugin', 'sample'], ['service', 'vault']]) await core.extensionManager.install(kind, id);
         const list = [...await core.listPlugins(), ...await core.listServices()];
-        for (const id of ['greeter', 'skyloom', 'reader', 'sleeper']) { const e = list.find(item => item.id === id); await core.approveExtension(e.kind, e.id, e.fingerprint); }
-        await core.setExtensionEnabled('plugin', 'sleeper', false);
+        for (const id of ['greeter', 'skyloom', 'reader', 'sleeper']) { const e = list.find(item => item.id === id); await core.approvePlugin(e.kind, e.id, e.fingerprint); }
+        await core.setPluginEnabled('plugin', 'sleeper', false);
       });
     });
     let last = await start(old, look);
     // Official ones installed wait for a yes once more, where Atmos asks for it.
     if (Object.values(last.list).some(what => /pending|needs|approval/.test(what))) await start(old, async page => page.evaluate(async () => {
       const core = window.atmosCore;
-      for (const e of [...await core.listPlugins(), ...await core.listServices()]) if (['sample', 'vault'].includes(e.id) && !e.active) await core.approveExtension(e.kind, e.id, e.fingerprint);
+      for (const e of [...await core.listPlugins(), ...await core.listServices()]) if (['sample', 'vault'].includes(e.id) && !e.active) await core.approvePlugin(e.kind, e.id, e.fingerprint);
     }));
     last = await start(old, look);
     check('the Atmos before: what was installed and approved runs, what was turned off or waits doesn\'t', last.heard?.join() === 'blue,Hello, Rev' && last.keys === 'the only copy' && last.vault > 0 && last.starts.sample && last.starts.skyloom

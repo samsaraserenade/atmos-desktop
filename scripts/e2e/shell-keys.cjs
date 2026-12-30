@@ -18,7 +18,7 @@ const fs = require('fs'), path = require('path'), net = require('net');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
-const { optionalExtensionsRoot } = require('./isolate.cjs');
+const { optionalPluginsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-keys'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -51,7 +51,7 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     await new Promise(resolve => events.listen(path.join(hyprDir, '.socket2.sock'), resolve));
     app = await electron.launch({
       executablePath: ELECTRON,
-      args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      args: [repo, `--extensions-root=${optionalPluginsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
       cwd: repo,
       env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
     });

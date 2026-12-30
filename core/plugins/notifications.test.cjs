@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createExtensionNotifications, sanitizeText, allowsNotifications } = require('./notifications.cjs');
+const { createPluginNotifications, sanitizeText, allowsNotifications } = require('./notifications.cjs');
 
 const PLUGIN = ['notifications'];
 
@@ -9,7 +9,7 @@ function harness(options = {}) {
   const shown = [], dismissed = [], clicks = [], focuses = [];
   const timers = new Map();
   let serial = 1, clock = 0, listening = options.listening || (() => false);
-  const notifications = createExtensionNotifications({
+  const notifications = createPluginNotifications({
     present: item => shown.push(item),
     dismiss: item => dismissed.push(item),
     onClick: (kind, id, tag) => clicks.push({ kind, id, tag }),

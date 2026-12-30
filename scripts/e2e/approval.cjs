@@ -98,7 +98,7 @@ const dot = page => page.evaluate(async () => {
 // A plugin's own page in the store (6 Dec): one card at a time.
 async function card(page, id) {
   const key = `plugin:${id}`;
-  await page.evaluate(async name => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', name), id);
+  await page.evaluate(async name => (await import('atmos-core/settings/settings-menu.js')).openPluginCard('plugin', name), id);
   return until(() => page.evaluate(at => document.querySelector(`.sm-extension-card[data-key="${at}"]`)?.innerText.replace(/\s+/g, ' ').trim() || null, key));
 }
 const approve = async (page, id) => { await card(page, id); await page.click(`.sm-extension-card[data-key="plugin:${id}"] [data-trust-action="approve"]`); };
@@ -111,7 +111,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   r.dotBefore = await until(async () => { const value = await dot(s.page); return value.state === 'attention' ? value : null; }, { timeout: 5000 }) || await dot(s.page);
 
   // Settings → Plugins lists both with Review.
-  await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionManager());
+  await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openPluginManager());
   r.managerWaiting = await until(() => s.page.evaluate(() => {
     const heading = [...document.querySelectorAll('.sm-manager-heading')].find(item => /Waiting for your approval/.test(item.textContent));
     return heading ? heading.nextElementSibling.innerText.replace(/\s+/g, ' ').trim() : null;

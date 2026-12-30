@@ -62,9 +62,9 @@ const { isolatedEnv, atmosWindow, requireScreen } = require('./isolate.cjs');
 const { DEFAULT_SIZE } = require('../../core/system/shell/panel-geometry.cjs');
 
 const repo = path.resolve(__dirname, '../..');
-const { optionalExtensionsRoot } = require('./isolate.cjs');
+const { optionalPluginsRoot } = require('./isolate.cjs');
 // Plugins, where they're here (not in the public repo): some checks use them (the relay's refusals).
-const EXTENSIONS = optionalExtensionsRoot();
+const EXTENSIONS = optionalPluginsRoot();
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'files'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });

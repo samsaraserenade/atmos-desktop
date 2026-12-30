@@ -297,7 +297,7 @@ function positionAt(el, x, y) {
 // Static, additive contributions from context-menu-registry.js, rendered
 // alongside the built-in Settings row already in index.html.
 
-function renderExtensionItems() {
+function renderPluginItems() {
   if (!extensionItems) return;
   extensionItems.innerHTML = '';
   for (const item of listContextMenuItems()) {
@@ -308,7 +308,7 @@ function renderExtensionItems() {
 async function openContextMenu(x, y) {
   if (!menu) return;
   await Promise.allSettled(listContextMenuItems().map(item => item.refresh?.()));
-  renderExtensionItems();
+  renderPluginItems();
   menu.classList.remove('visible');
   positionAt(menu, x, y);
 }

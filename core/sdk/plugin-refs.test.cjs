@@ -3,8 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { keptRef, refOfId } = require('./plugin-refs.mjs');
-const { normalizePermissions, permissionsAdded } = require('../plugins/extension-permissions.cjs');
-const { normalizeDependencies, resolveDependencies } = require('../plugins/extension-dependencies.cjs');
+const { normalizePermissions, permissionsAdded } = require('../plugins/plugin-permissions.cjs');
+const { normalizeDependencies, resolveDependencies } = require('../plugins/plugin-dependencies.cjs');
 
 test('the services there were are found by either name; anything else is what it says', () => {
   assert.equal(keptRef('plugin:location'), 'service:location');

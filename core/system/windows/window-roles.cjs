@@ -35,7 +35,7 @@ const ROLE = Object.freeze({
 const PANEL_ID = /^(community:|settings:|slot:)?[a-z0-9][a-z0-9-]{0,63}$/;
 const ROLES = new Set(Object.values(ROLE));
 
-/** "plugin:<id>" / "service:<id>", with the catalog's id rule (extension-catalog.cjs VALID_ID). */
+/** "plugin:<id>" / "service:<id>", with the catalog's id rule (plugin-catalog.cjs VALID_ID). */
 const EXTENSION_REF = /^(plugin|service):[a-z0-9][a-z0-9-]*$/;
 
 function createWindowRoles({ fromAtmosPage }) {

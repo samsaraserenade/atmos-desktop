@@ -3,7 +3,7 @@
  * electron-builder afterPack hook: record a SHA-256 hash of every bundled
  * plugin file in resources/extensions/integrity.json. At startup Core
  * refuses to load a bundled plugin whose files no longer match (see
- * core/plugins/extension-trust.cjs).
+ * core/plugins/plugin-trust.cjs).
  *
  * This makes changes to an installed copy of Atmos visible; it does not
  * stop someone who can also rewrite integrity.json. That needs a signed
@@ -15,7 +15,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { writeIntegrityList } = require('../../core/plugins/extension-integrity.cjs');
+const { writeIntegrityList } = require('../../core/plugins/plugin-integrity.cjs');
 const { manifestFile } = require('../../core/plugins/manifest-file.cjs');
 
 /**
@@ -70,12 +70,12 @@ function readBuiltIn(file = path.join(__dirname, '..', '..', 'core', 'built-in-e
  * ATMOS_SIGNING_PASSPHRASE). Resolves [{ kind, id, version }]. No build does this
  * now: an end-to-end check does, to try packages that come with Atmos.
  */
-async function packOptionalExtensions(extensionsRoot, { privateKey = null, trustedKeys = null, builtIn = readBuiltIn() } = {}) {
-  const { loadSigningKey, repo } = require('../extensions/signing-key.cjs');
-  const { createHasher, listFiles } = require('../../core/plugins/extension-integrity.cjs');
-  const { signExtension, verifyExtension, loadTrustedKeys } = require('../../core/plugins/extension-signing.cjs');
-  const { packFolder, PACKAGE_EXTENSION } = require('../../core/plugins/extension-package.cjs');
-  const { buildIndex } = require('../extensions/pack-extensions.cjs');
+async function packOptionalPlugins(extensionsRoot, { privateKey = null, trustedKeys = null, builtIn = readBuiltIn() } = {}) {
+  const { loadSigningKey, repo } = require('../plugins/signing-key.cjs');
+  const { createHasher, listFiles } = require('../../core/plugins/plugin-integrity.cjs');
+  const { signPlugin, verifyPlugin, loadTrustedKeys } = require('../../core/plugins/plugin-signing.cjs');
+  const { packFolder, PACKAGE_EXTENSION } = require('../../core/plugins/plugin-package.cjs');
+  const { buildIndex } = require('../plugins/pack-plugins.cjs');
   const chosen = [];
   for (const kind of ['plugins', 'services']) {
     const dir = path.join(extensionsRoot, kind);
@@ -102,8 +102,8 @@ async function packOptionalExtensions(extensionsRoot, { privateKey = null, trust
     const singular = kind === 'plugins' ? 'plugin' : 'service';
     const dir = path.join(extensionsRoot, kind, id);
     const hasher = createHasher(null);
-    signExtension(dir, { kind: singular, id, privateKey, hasher });
-    const check = verifyExtension(dir, { kind: singular, id, manifest, trustedKeys, hasher });
+    signPlugin(dir, { kind: singular, id, privateKey, hasher });
+    const check = verifyPlugin(dir, { kind: singular, id, manifest, trustedKeys, hasher });
     if (check.status !== 'verified' || !check.known) {
       throw new Error(`after-pack: ${kind}/${id} isn't signed by an official key in core/trusted-keys.json (${check.reason || check.status})`);
     }
@@ -120,7 +120,7 @@ async function packOptionalExtensions(extensionsRoot, { privateKey = null, trust
  * release installer downloads the rest). Returns the ids removed. A built-in
  * plugin missing from the build stops it: release.json must release it.
  */
-function dropOptionalExtensions(extensionsRoot, builtIn = readBuiltIn()) {
+function dropOptionalPlugins(extensionsRoot, builtIn = readBuiltIn()) {
   const dropped = [];
   for (const kind of ['plugins', 'services']) {
     const dir = path.join(extensionsRoot, kind);
@@ -150,7 +150,7 @@ module.exports = async function afterPack(context) {
   // A release installer carries the built-in ones only: Atmos downloads
   // the rest from the Atmos's own source (core/extension-sources.json, the
   // GitHub release).
-  const dropped = dropOptionalExtensions(extensionsRoot, builtIn);
+  const dropped = dropOptionalPlugins(extensionsRoot, builtIn);
   console.log(`  • plugins downloaded, not bundled: ${dropped.join(', ') || 'none'}`);
   console.log(`  • built in: ${[...builtIn.plugins, ...builtIn.services].join(', ') || 'none'}`);
   const list = writeIntegrityList(extensionsRoot);
@@ -158,8 +158,8 @@ module.exports = async function afterPack(context) {
   console.log(`  • integrity.json: ${Object.keys(list.extensions).length} plugins, ${files} files`);
 };
 
-module.exports.packOptionalExtensions = packOptionalExtensions;
-module.exports.dropOptionalExtensions = dropOptionalExtensions;
+module.exports.packOptionalPlugins = packOptionalPlugins;
+module.exports.dropOptionalPlugins = dropOptionalPlugins;
 module.exports.readBuiltIn = readBuiltIn;
 
 // `node scripts/build/after-pack.cjs <resources/extensions>` rewrites the list by hand.

@@ -49,16 +49,16 @@ import { upgradeSelects } from './select-picker.js';
 import { onEscape } from '../keys/shortcuts.js';
 import { openSurfaceWindow, drawTitleBar, surfaceWindowsHere } from '../desktop/surface-window.js';
 import { escapeHtml } from '../shared/escape-html.js';
-import { managerAttentionCount, refreshExtensions, loadManager } from './manager.js';
+import { managerAttentionCount, refreshPlugins, loadManager } from './manager.js';
 import { mountLookControls, LOOK_GROUPS } from '../theme/appearance.js';
 import { listSettingsPanels, mountSettingsPanel, unmountSettingsPanel } from './settings-registry.js';
-import { renderExtensionManagerPage } from './extensions.js';
+import { renderPluginManagerPage } from './plugins.js';
 import { renderDesktopSession, renderScreen, renderRecording } from './desktop.js';
 import { drawHotkeys } from './keyboard.js';
 import { renderSystemPage } from './system.js';
 
 // Asked for here by the rest of Atmos.
-export { openExtensionCard, openExtensionSettings } from './manager.js';
+export { openPluginCard, openPluginSettings } from './manager.js';
 
 // Static pages, handled directly by _renderNav()/_renderList().
 
@@ -406,7 +406,7 @@ function _renderList() {
   // Which page: how it's laid out (css/settings-pages.css).
   view.listEl.dataset.page = page;
   view.headerActionsEl.innerHTML = '';
-  renderExtensionManagerPage();
+  renderPluginManagerPage();
   if (view.searchTerm) view.listEl.closest('.sm-page').hidden = !view.listEl.querySelector('.sm-extension-card, .sm-manager-row, .sx-card');
 }
 
@@ -585,7 +585,7 @@ export function openAtmosSettings() {
 }
 
 /** Settings, opened on the plugin manager (the footer's Plugins button). */
-export function openExtensionManager() {
+export function openPluginManager() {
   openSettingsPage('extensions');
 }
 
@@ -618,7 +618,7 @@ export function openSettingsMenu() {
   const draw = () => {
     _render();
     renderAtmos();
-    refreshExtensions();
+    refreshPlugins();
     void loadManager();
   };
   // Its own window in the Atmos session; opened again while it's open, that window comes forward.

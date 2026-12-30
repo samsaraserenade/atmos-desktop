@@ -24,7 +24,7 @@ const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
 const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
-const { optionalExtensionsRoot } = require('./isolate.cjs');
+const { optionalPluginsRoot } = require('./isolate.cjs');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-snip'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
@@ -78,7 +78,7 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     await new Promise(resolve => events.listen(path.join(hyprDir, '.socket2.sock'), resolve));
     app = await electron.launch({
       executablePath: ELECTRON,
-      args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+      args: [repo, `--extensions-root=${optionalPluginsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
       cwd: repo,
       env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E', DBUS_SESSION_BUS_ADDRESS: address },
     });
@@ -216,7 +216,7 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     await sleep(400);
     await page.evaluate(async () => {
       const entry = (await window.atmosCore.listPlugins()).find(item => item.id === 'noter');
-      await window.atmosCore.approveExtension('plugin', 'noter', entry.fingerprint);
+      await window.atmosCore.approvePlugin('plugin', 'noter', entry.fingerprint);
       const registry = await import('atmos-core/desktop/panel-registry.js');
       for (let i = 0; i < 50 && !registry.isWindowedPanel('noter'); i++) await new Promise(resolve => setTimeout(resolve, 100));
       registry.activatePanelPlugin('noter');

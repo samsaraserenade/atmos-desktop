@@ -26,7 +26,7 @@
 //        sized to its content: 13 October, 150 pixels high);
 //      - the "Sable" one stays in the desktop window (its title is taken);
 //      - the one added from a file waits for approval, then gets a window;
-//      - a second start with --dev-extension hands its folder over: it says
+//      - a second start with --dev-plugin hands its folder over: it says
 //        so where it was started, Atmos asks (naming the folder), loads it
 //        for this session and gives its panel a window; a folder with an
 //        installed plugin's id is refused (said, not asked); the question
@@ -39,8 +39,8 @@
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { spawn } = require('child_process');
-const { packFolder } = require('../../core/plugins/extension-package.cjs');
-const { listFiles } = require('../../core/plugins/extension-integrity.cjs');
+const { packFolder } = require('../../core/plugins/plugin-package.cjs');
+const { listFiles } = require('../../core/plugins/plugin-integrity.cjs');
 const { isolatedEnv, atmosWindow, installCommunityPanel, extensionsRoot } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
@@ -196,7 +196,7 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
         const out = {};
         for (const id of ['hello-frame', 'clash-panel', 'glass-panel']) {
           const entry = (await window.atmosCore.listPlugins()).find(item => item.id === id);
-          out[id] = entry ? (await window.atmosCore.approveExtension('plugin', id, entry.fingerprint), (await window.atmosCore.listPlugins()).find(item => item.id === id)?.status) : 'missing';
+          out[id] = entry ? (await window.atmosCore.approvePlugin('plugin', id, entry.fingerprint), (await window.atmosCore.listPlugins()).find(item => item.id === id)?.status) : 'missing';
         }
         return out;
       });
@@ -295,7 +295,7 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
         const entry = (await window.atmosCore.listPlugins()).find(item => item.id === 'file-panel');
         if (!entry) return { missing: true };
         const before = entry.status;
-        await window.atmosCore.approveExtension('plugin', 'file-panel', entry.fingerprint);
+        await window.atmosCore.approvePlugin('plugin', 'file-panel', entry.fingerprint);
         return { before, origin: entry.origin, windowed: await window.atmosCore.panelWindow.list() };
       });
       await show(page, 'file-panel');
@@ -303,10 +303,10 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
       check('added from a file: installed at this start, waiting for approval; approved, its panel gets a window',
         fromFile.before === 'pending' && fromFile.origin?.file === 'file-panel-1.0.0.atmos' && fromFile.windowed?.includes('file-panel') && !!fileWindow, { fromFile, window: !!fileWindow });
 
-      current = 'a second start with --dev-extension';
+      current = 'a second start with --dev-plugin';
       // As from a terminal: no Atmos window has the focus (where blur works).
       await app.evaluate(({ BrowserWindow }) => { globalThis.__asked = []; for (const win of BrowserWindow.getAllWindows()) win.blur(); });
-      const second = await secondStart([`--dev-extension=${devPanel}`]);
+      const second = await secondStart([`--dev-plugin=${devPanel}`]);
       const question = await waitFor(() => asked(app), list => Array.isArray(list) && list.some(item => item.type === 'question'), 80, 150);
       const devLoaded = await waitFor(() => page.evaluate(async () => ({
         status: (await window.atmosCore.listPlugins()).find(item => item.id === 'dev-panel')?.status || null,
@@ -366,7 +366,7 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
         shape(iconBefore) === 'rect' && shape(iconAfter) === 'circle', { before: shape(iconBefore), after: shape(iconAfter) });
 
       await app.evaluate(() => { globalThis.__asked = []; });
-      const refusedStart = await secondStart([`--dev-extension=${devClash}`]);
+      const refusedStart = await secondStart([`--dev-plugin=${devClash}`]);
       const told = await waitFor(() => asked(app), list => Array.isArray(list) && list.length > 0, 80, 150);
       const helloPath = await page.evaluate(async () => (await window.atmosCore.listPlugins()).find(item => item.id === 'hello-frame')?.path);
       check('…a folder with an installed plugin\'s id is refused, said rather than asked',
@@ -375,7 +375,7 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
 
       // A question left open (out of sight, unanswered) doesn't hold up Settings.
       await app.evaluate(() => { globalThis.__asked = []; globalThis.__hold = true; });
-      const held = await secondStart([`--dev-extension=${devThree}`]);
+      const held = await secondStart([`--dev-plugin=${devThree}`]);
       const heldQuestion = await waitFor(() => asked(app), list => Array.isArray(list) && list.some(item => item.type === 'question'), 80, 150);
       await app.evaluate(() => { globalThis.__asked = []; });
       await choose(app, devTwo);
@@ -390,7 +390,7 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
         held.code === 0 && Array.isArray(heldQuestion) && heldQuestion.some(item => item.type === 'question' && /Dev Three/.test(item.message || ''))
           && developed?.loaded?.[0]?.id === 'dev-two' && questions.length === 0 && threeLoaded === false, { developed, questions, threeLoaded });
 
-      const revoked = await page.evaluate(() => window.atmosCore.revokeExtensionApproval('plugin', 'hello-frame'));
+      const revoked = await page.evaluate(() => window.atmosCore.revokePluginApproval('plugin', 'hello-frame'));
       const closed = await waitFor(async () => !app.windows().some(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=hello-frame')), Boolean, 60);
       const reopened = await page.evaluate(() => window.atmosCore.panelWindow.open('hello-frame'));
       check('its approval removed: its window closes, and doesn\'t open again', revoked?.stopped?.includes('plugin:hello-frame') && closed === true && reopened === false, { revoked, closed, reopened });

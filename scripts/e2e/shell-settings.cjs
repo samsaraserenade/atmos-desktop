@@ -27,9 +27,9 @@ const { isolatedEnv, atmosWindow, pageTaskbar } = require('./isolate.cjs');
 const { lua } = require('../../core/system/windows/hypr.cjs');
 
 const repo = path.resolve(__dirname, '../..');
-const { optionalExtensionsRoot } = require('./isolate.cjs');
+const { optionalPluginsRoot } = require('./isolate.cjs');
 // Location isn't part of the shell (28 Oct: an optional service): where it isn't here, its settings window is left out.
-const EXTENSIONS = optionalExtensionsRoot();
+const EXTENSIONS = optionalPluginsRoot();
 const LOCATION = fs.existsSync(path.join(EXTENSIONS, 'services', 'location', 'extension.json'));
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'shell-settings'));
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
@@ -202,7 +202,7 @@ const mapSettings = hypr => {
         // A plugin's
         // settings are its own window's. Location has no panel: its card's Settings (on its page in the store,
         // 6 Dec) opens a window for them alone.
-        await settingsCall(page, 'openExtensionCard', 'service', 'location');
+        await settingsCall(page, 'openPluginCard', 'service', 'location');
         const settingsButton = await waitFor(() => own.evaluate(() => !!document.querySelector('.sm-extension-card[data-key="service:location"] [data-extension-settings]')), Boolean, 60, 200);
         await own.click('.sm-extension-card[data-key="service:location"] [data-extension-settings]');
         const locationWindow = () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=settings%3Aservice-location')) || null;

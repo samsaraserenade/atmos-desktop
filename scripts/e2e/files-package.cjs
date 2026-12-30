@@ -8,8 +8,8 @@
 // Usage: node scripts/e2e/files-package.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
-const { packFolder } = require('../../core/plugins/extension-package.cjs');
-const { listFiles } = require('../../core/plugins/extension-integrity.cjs');
+const { packFolder } = require('../../core/plugins/plugin-package.cjs');
+const { listFiles } = require('../../core/plugins/plugin-integrity.cjs');
 const { isolatedEnv, atmosWindow, extensionsRoot } = require('./isolate.cjs');
 const repo = path.resolve(__dirname, '../..'), out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'files-package'));
 fs.mkdirSync(out, { recursive: true });

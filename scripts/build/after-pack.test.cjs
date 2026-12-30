@@ -5,9 +5,9 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { packOptionalExtensions } = require('./after-pack.cjs');
-const { trustedKeyEntry, loadTrustedKeys, checkIndexSignature } = require('../../core/plugins/extension-signing.cjs');
-const { readPackage } = require('../../core/plugins/extension-package.cjs');
+const { packOptionalPlugins } = require('./after-pack.cjs');
+const { trustedKeyEntry, loadTrustedKeys, checkIndexSignature } = require('../../core/plugins/plugin-signing.cjs');
+const { readPackage } = require('../../core/plugins/plugin-package.cjs');
 
 test('packages that come with a build: every bundled plugin but the built-in ones, signed', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-afterpack-'));
@@ -25,7 +25,7 @@ test('packages that come with a build: every bundled plugin but the built-in one
   const trustedKeys = loadTrustedKeys([path.join(root, 'keys.json')], () => {});
   const builtIn = { plugins: new Set(['browser']), services: new Set() };
 
-  const packed = await packOptionalExtensions(root, { privateKey: key.privateKey, trustedKeys, builtIn });
+  const packed = await packOptionalPlugins(root, { privateKey: key.privateKey, trustedKeys, builtIn });
   assert.deepEqual(packed.map(item => `${item.kind}:${item.id}`).sort(), ['plugin:finance', 'service:charting']);
   assert.equal(fs.existsSync(path.join(root, 'plugins', 'finance')), false);
   assert.equal(fs.existsSync(path.join(root, 'services', 'charting')), false);
@@ -40,15 +40,15 @@ test('packages that come with a build: every bundled plugin but the built-in one
 
   // A key that isn't official stops the build rather than shipping community packages.
   add('plugins', 'notes', {});
-  await assert.rejects(packOptionalExtensions(root, { privateKey: crypto.generateKeyPairSync('ed25519').privateKey, trustedKeys, builtIn }), /official key/);
+  await assert.rejects(packOptionalPlugins(root, { privateKey: crypto.generateKeyPairSync('ed25519').privateKey, trustedKeys, builtIn }), /official key/);
   // System services are part of Core (core/system), never bundled plugins.
   fs.rmSync(path.join(root, 'plugins', 'notes'), { recursive: true });
   add('services', 'wallpaper', { tier: 'system' });
-  await assert.rejects(packOptionalExtensions(root, { privateKey: key.privateKey, trustedKeys, builtIn }), /system services live in core\/system/);
+  await assert.rejects(packOptionalPlugins(root, { privateKey: key.privateKey, trustedKeys, builtIn }), /system services live in core\/system/);
 });
 
 test('a release build bundles only the built-in plugins; the rest are downloaded', t => {
-  const { dropOptionalExtensions } = require('./after-pack.cjs');
+  const { dropOptionalPlugins } = require('./after-pack.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-afterpack-release-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const [kind, id, tier] of [['services', 'charting', 'first-party'], ['plugins', 'finance', 'first-party'], ['plugins', 'browser', 'first-party']]) {
@@ -56,13 +56,13 @@ test('a release build bundles only the built-in plugins; the rest are downloaded
     fs.writeFileSync(path.join(root, kind, id, 'extension.json'), JSON.stringify({ tier, version: '1.0.0' }));
   }
   const builtIn = { plugins: new Set(['browser']), services: new Set() };
-  assert.deepEqual(dropOptionalExtensions(root, builtIn).sort(), ['charting', 'finance']);
+  assert.deepEqual(dropOptionalPlugins(root, builtIn).sort(), ['charting', 'finance']);
   assert.deepEqual(fs.readdirSync(path.join(root, 'services')), []);
   assert.deepEqual(fs.readdirSync(path.join(root, 'plugins')), ['browser']);
   assert.equal(fs.existsSync(path.join(root, 'packages')), false);
   // A built-in plugin that isn't released (not in the build) stops it.
   fs.rmSync(path.join(root, 'plugins', 'browser'), { recursive: true });
-  assert.throws(() => dropOptionalExtensions(root, builtIn), /built in .* but not in the build/);
+  assert.throws(() => dropOptionalPlugins(root, builtIn), /built in .* but not in the build/);
 });
 
 test('what comes with Atmos is its taskbar\'s two slots (22 Dec) and no app (28 Oct), and release.json releases it', () => {

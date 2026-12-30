@@ -1,6 +1,6 @@
 /** Versioned, feature-based renderer contract for plugins and services. */
 
-// 4 is SDK 1.0 (keep in step with extension-host.cjs, which also checks
+// 4 is SDK 1.0 (keep in step with plugin-host.cjs, which also checks
 // "engines.atmos" against this Atmos's version before anything loads).
 export const CORE_API_VERSION = 4;
 
@@ -18,7 +18,7 @@ const _capabilities = new Map(Object.entries({
   'midi.input': 1, // what MIDI devices play, channel messages only ("midi" in permissions.browser; atmos.midi, SDK 1.10)
 }));
 // Deleted without a new API version (SDK 1.19, 1.24, 1.25; keep in step with
-// extension-host.cjs): a plugin that asks for one still loads, without it.
+// plugin-host.cjs): a plugin that asks for one still loads, without it.
 const _legacyCapabilities = new Set(['files.open', 'overlay.effect', 'settings.bindings']);
 
 export function hasCapability(name, minimumVersion = 1) {
@@ -40,7 +40,7 @@ function _requirements(manifest = {}) {
 }
 
 /** Missing manifests are legacy-compatible; declared requirements are strict. */
-export function checkExtensionCompatibility(manifest = {}, label = 'extension') {
+export function checkPluginCompatibility(manifest = {}, label = 'extension') {
   const reasons = [];
   if (manifest.apiVersion !== undefined && !Number.isFinite(manifest.apiVersion)) {
     reasons.push('apiVersion must be a number');

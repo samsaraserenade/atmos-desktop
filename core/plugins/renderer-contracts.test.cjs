@@ -36,15 +36,15 @@ function tempModules(files) {
 test('capability contracts accept legacy plugins and reject unmet requirements', async () => {
   const modules = tempModules(['plugins/capabilities.js']);
   const capabilities = await modules.import('plugins/capabilities.js');
-  assert.equal(capabilities.checkExtensionCompatibility({}).compatible, true);
+  assert.equal(capabilities.checkPluginCompatibility({}).compatible, true);
   assert.equal(capabilities.hasCapability('extensions.frames', 3), true);
   assert.equal(capabilities.hasCapability('panel.immediate-state'), false);
   assert.equal(capabilities.hasCapability('settings.appearance-contributions'), true);
   // The eight nothing required went with SDK 1.0.
   assert.equal(capabilities.hasCapability('panel.pass-through'), false);
   assert.equal(capabilities.hasCapability('sidebar.resizable-sections'), false);
-  assert.equal(capabilities.checkExtensionCompatibility({ apiVersion: 999 }).compatible, false);
-  assert.equal(capabilities.checkExtensionCompatibility({ requires: ['missing.feature'] }).compatible, false);
+  assert.equal(capabilities.checkPluginCompatibility({ apiVersion: 999 }).compatible, false);
+  assert.equal(capabilities.checkPluginCompatibility({ requires: ['missing.feature'] }).compatible, false);
 });
 
 test('namespaced events isolate plugins and abort with their lifecycle signal', async () => {
@@ -221,10 +221,10 @@ test('plugin-specific player chrome does not become a Core panel convention', ()
 
 test('28 Oct fixes: a stopped plugin gives its keys back; AMOLED Settings is black, its backdrop unblurred; the blocked count saved on quit', () => {
   const read = relativePath => fs.readFileSync(path.resolve(appDir, relativePath), 'utf8');
-  const host = read('plugins/extension-frame-host.js');
-  // One listener for a boot frame's keys, kept to be taken off; stopExtensions takes it off; none left inline.
+  const host = read('plugins/plugin-frame-host.js');
+  // One listener for a boot frame's keys, kept to be taken off; stopPlugins takes it off; none left inline.
   assert.match(host, /_keyRemovers\.set\(ref, \(\) => document\.removeEventListener\('keydown', listener\)\)/);
-  assert.match(host, /export function stopExtensions[\s\S]*?_keyRemovers\.get\(ref\)\?\.\(\);\s*_keyRemovers\.delete\(ref\);/);
+  assert.match(host, /export function stopPlugins[\s\S]*?_keyRemovers\.get\(ref\)\?\.\(\);\s*_keyRemovers\.delete\(ref\);/);
   assert.equal((host.match(/document\.addEventListener\('keydown', event =>/g) || []).length, 0);
   const html = pageWithStyles();
   assert.doesNotMatch(html, /\.sm-main:not\(\.sm-sheet\)/);
@@ -233,7 +233,7 @@ test('28 Oct fixes: a stopped plugin gives its keys back; AMOLED Settings is bla
 });
 
 test('settings gives system capabilities their own destination; the rest are on Plugins', () => {
-  const settings = fs.readFileSync(path.resolve(appDir, 'settings/extensions.js'), 'utf8');
+  const settings = fs.readFileSync(path.resolve(appDir, 'settings/plugins.js'), 'utf8');
 
   // 6 Dec: what's built in (Wallpaper) isn't listed in the store at all.
   assert.doesNotMatch(settings, /_systemExtensions|>Built in</);

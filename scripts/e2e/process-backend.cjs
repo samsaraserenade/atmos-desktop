@@ -1,4 +1,4 @@
-// A main.cjs in a process of its own ("backend": "process"; extension-process.cjs):
+// A main.cjs in a process of its own ("backend": "process"; plugin-process.cjs):
 // a bundled probe whose main.cjs says which process it runs in, keeps a secret
 // with safeStorage, knows its calling frame, then holds its own thread for two
 // seconds (Atmos's main process still answers meanwhile) and ends its process
@@ -52,7 +52,7 @@ window.__where = await atmos.invoke('plugin:process-probe', 'where');
   const page = await atmosWindow(app);
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
   const mainPid = await app.evaluate(() => process.pid);
-  const call = (name, ...args) => page.evaluate(([n, a]) => window.atmosCore.invokeExtensionAs('plugin:process-probe', 'plugin', 'process-probe', n, ...a).then(value => ({ value }), error => ({ error: String(error?.message || error) })), [name, args]);
+  const call = (name, ...args) => page.evaluate(([n, a]) => window.atmosCore.invokePluginAs('plugin:process-probe', 'plugin', 'process-probe', n, ...a).then(value => ({ value }), error => ({ error: String(error?.message || error) })), [name, args]);
 
   const where = await call('where');
   check('its main.cjs runs in a process of its own, not Atmos\'s main process', where.value?.utility === true && where.value.pid !== mainPid, { where, mainPid });

@@ -12,13 +12,13 @@
 const fs = require('fs');
 const { windowOfProcess } = require('../windows/process-window.cjs');
 const { createNowPlaying } = require('./now-playing.cjs');
-const { createExtensionFetch } = require('../../plugins/extension-fetch.cjs');
-const { refOf } = require('../../plugins/extension-dependencies.cjs');
-const { normalizePermissions } = require('../../plugins/extension-permissions.cjs');
+const { createPluginFetch } = require('../../plugins/plugin-fetch.cjs');
+const { refOf } = require('../../plugins/plugin-dependencies.cjs');
+const { normalizePermissions } = require('../../plugins/plugin-permissions.cjs');
 
 function createNowPlayingMain({
   electron, page: _page, roles: _roles, ROLE, isAppUrl: _isAppUrl, shell: _shell, windows: _windows, panelWindows: _panelWindows,
-  panelWindowSpecs: _panelWindowSpecs, framedEntries: _framedEntries, askingExtension: _askingExtension, closePopupOf,
+  panelWindowSpecs: _panelWindowSpecs, framedEntries: _framedEntries, askingPlugin: _askingPlugin, closePopupOf,
 }) {
   const { BrowserWindow, nativeImage, webContents } = electron;
 
@@ -39,7 +39,7 @@ function createNowPlayingMain({
     return _ownPlayingWindow;
   }
   // A cover: a picture file the player wrote (Chromium's are), or an https address (Spotify's), small and as a JPEG.
-  // Anything else is no cover. Fetched with no cookies, never from this computer or the local network (extension-fetch.cjs).
+  // Anything else is no cover. Fetched with no cookies, never from this computer or the local network (plugin-fetch.cjs).
   const _covers = new Map();
   let _coverFetch = null;
   async function _playingCover(url) {
@@ -51,7 +51,7 @@ function createNowPlayingMain({
       if (!_covers.has(key)) bytes = await fs.promises.readFile(file);
     } else if (url.startsWith('https://')) {
       if (!_covers.has(key)) {
-        _coverFetch ||= createExtensionFetch({ userAgent: 'Atmos', limits: { maxResponseBytes: 4 * 1024 * 1024, timeoutMs: 6000 } });
+        _coverFetch ||= createPluginFetch({ userAgent: 'Atmos', limits: { maxResponseBytes: 4 * 1024 * 1024, timeoutMs: 6000 } });
         const answer = await _coverFetch.fetch('atmos:cover', ['*'], { url, method: 'GET', headers: [['accept', 'image/jpeg,image/png']] });
         if (answer.status !== 200) return null;
         bytes = Buffer.from(answer.body);
@@ -94,7 +94,7 @@ function createNowPlayingMain({
     return window.address === _windows().active() ? true : !!_shell()?.taskbarClick(window.address);
   }
   _page.handle('extensions:now-playing', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, op, player, value) => {
-    const entry = _askingExtension(event, kind, id);
+    const entry = _askingPlugin(event, kind, id);
     if (!entry || !_mayNowPlaying(entry)) return null;
     const store = _nowPlaying();
     store.setOn(true);

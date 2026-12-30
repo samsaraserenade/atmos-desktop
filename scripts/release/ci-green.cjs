@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Whether GitHub's own tests passed for a commit: what pack-extensions.cjs
+ * Whether GitHub's own tests passed for a commit: what pack-plugins.cjs
  * and build-package.sh ask before they make a release, so none goes out on a
  * failing run (2.0.24 did). The newest run of each workflow counts; Tests has
  * to be among them. Compositor runs only when its files change, so where this

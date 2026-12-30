@@ -83,7 +83,7 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
   fs.mkdirSync(noBundled);
   const app = await electron.launch({
     executablePath: ELECTRON,
-    args: [repo, `--extensions-root=${noBundled}`, `--dev-extension=${probe}`, `--dev-extension=${ghost}`, '--no-sandbox', '--disable-gpu', '--autoplay-policy=no-user-gesture-required'],
+    args: [repo, `--extensions-root=${noBundled}`, `--dev-plugin=${probe}`, `--dev-plugin=${ghost}`, '--no-sandbox', '--disable-gpu', '--autoplay-policy=no-user-gesture-required'],
     cwd: repo, env,
   });
   const page = await atmosWindow(app);
@@ -119,7 +119,7 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
 
   // 3. The settings page, with the height: 100% reset: sized to its content (since 28 Oct under its card on
   // Settings → Plugins, with Atmos as one window).
-  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionSettings('plugin', 'sky-probe'));
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openPluginSettings('plugin', 'sky-probe'));
   const settingsFrame = await until(async () => frameFor('settings'));
   r.settingsHeight = await until(() => page.evaluate(() => {
     const frame = document.querySelector('iframe[data-extension="plugin:sky-probe"].atmos-extension-frame-settings');
@@ -155,7 +155,7 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
   r.settingsShrunk = await until(async () => { const height = await pageHeight(); return height > 0 && height <= r.settingsStart ? height : null; }, { timeout: 5000 }) ?? await pageHeight();
 
   // 5. A settings page that measures 0 px warns.
-  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionSettings('plugin', 'ghost-probe'));
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openPluginSettings('plugin', 'ghost-probe'));
   r.ghostFrame = !!(await until(async () => page.frames().find(f => f.url().includes('ext=plugin%3Aghost-probe') && f.url().includes('surface=settings')), { timeout: 5000 }));
   r.ghostWarning = await until(async () => consoleLines.find(line => /measures 0 px tall/.test(line)), { timeout: 5000 }) || null;
   await page.screenshot({ path: path.join(out, '20-settings-sized.png') });

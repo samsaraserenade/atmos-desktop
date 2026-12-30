@@ -56,7 +56,7 @@ test('readServableFile: a file’s bytes, or null for what isn’t one', async t
 });
 
 test('V21: what a link inside a plugin serves is what its fingerprint hashed under that name', async t => {
-  const { createHasher, listFiles, sha256 } = require('../../plugins/extension-integrity.cjs');
+  const { createHasher, listFiles, sha256 } = require('../../plugins/plugin-integrity.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'protocol-files-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const ext = path.join(root, 'ext');

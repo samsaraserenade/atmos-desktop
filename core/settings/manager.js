@@ -1,12 +1,12 @@
 /**
- * The plugin manager as Settings sees it (extension-manager.cjs, in the main process): what it last said, asking
+ * The plugin manager as Settings sees it (plugin-manager.cjs, in the main process): what it last said, asking
  * it for something, and the rows and buttons that do.
  */
 import { view, manager, EXTENSIONS_PAGE_ID } from './state.js';
 import { escapeHtml } from '../shared/escape-html.js';
 import { extensionIconHtml } from './controls.js';
 
-export async function refreshExtensions() {
+export async function refreshPlugins() {
   try {
     const [plugins, services] = await Promise.all([
       window.atmosCore?.listPlugins?.() ?? [],
@@ -26,7 +26,7 @@ export function managerAttentionCount() {
 }
 
 /** Settings on a plugin's own card (from "Review" on the Plugins page, or elsewhere). */
-export function openExtensionCard(kind, id) {
+export function openPluginCard(kind, id) {
   manager.mode = 'installed';
   // Its own page in the store (6 Dec): its switch, approval and details are there.
   manager.tab = 'installed';
@@ -52,8 +52,8 @@ export function openExtensionCard(kind, id) {
  * A plugin's settings (28 Oct): Settings on its card, and its Settings pressed: its window shows them (its panel's,
  * or one for them alone), or with Atmos as one window, its card. Resolves once asked (false: it has none here).
  */
-export async function openExtensionSettings(kind, id) {
-  openExtensionCard(kind, id);
+export async function openPluginSettings(kind, id) {
+  openPluginCard(kind, id);
   for (let tries = 0; tries < 40; tries += 1) {
     const card = view.listEl?.querySelector(`.sm-extension-card[data-key="${CSS.escape(`${kind}:${id}`)}"]`);
     const button = card?.querySelector('[data-extension-settings]');
@@ -83,7 +83,7 @@ export async function loadManager() {
     api.onChange(payload => {
       _setManager(payload);
       // Installed lists (versions, "Used by") may have changed too.
-      void refreshExtensions();
+      void refreshPlugins();
     });
   }
   try { _setManager(await api.status()); } catch (error) { console.warn('[settings] plugin manager unavailable:', error.message); }
@@ -212,7 +212,7 @@ export function onManagerAction(event, button) {
   const key = row?.dataset.key;
   const [kind, id] = (key || '').split(':');
   if (action === 'restart') return window.atmosCore?.restartAtmos?.();
-  if (action === 'review') return openExtensionCard(kind, id);
+  if (action === 'review') return openPluginCard(kind, id);
   if (action === 'check') return managerRequest('check', api => api.checkForUpdates());
   if (action === 'update-atmos') return managerRequest('atmos', api => api.updateAtmos());
   if (action === 'install') return managerRequest(key, api => api.install(kind, id));
@@ -222,7 +222,7 @@ export function onManagerAction(event, button) {
     return managerRequest(target, api => api.install(targetKind, targetId));
   }
   // A removal undone: its card is drawn again as it is now (stopped this session, if it was).
-  if (action === 'cancel') return managerRequest(key, api => api.cancel(kind, id)).then(payload => (payload ? refreshExtensions() : null));
+  if (action === 'cancel') return managerRequest(key, api => api.cancel(kind, id)).then(payload => (payload ? refreshPlugins() : null));
   if (action === 'ask-remove') { manager.confirmRemove = key; manager.error = null; return view.renderList(); }
   if (action === 'keep') { manager.confirmRemove = null; return view.renderList(); }
   if (action === 'remove') {
@@ -236,7 +236,7 @@ export function onManagerAction(event, button) {
     }).then(async payload => {
       if (payload) manager.confirmRemove = null;
       // Whether it stopped at once (main.js _stopRemovedNow): the cards say.
-      if (payload) await refreshExtensions();
+      if (payload) await refreshPlugins();
       view.renderList();
     });
   }

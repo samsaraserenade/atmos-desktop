@@ -343,18 +343,18 @@ test('what a plugin sends is cleaned: plain text, known shapes, a few of each', 
 });
 
 test('what a plugin puts in the bar is one line of a command; it never chooses another plugin\'s for the user', async () => {
-  const { textFromExtension, fromAnotherExtension, ownCommand, suggest } = await load();
-  assert.equal(textFromExtension('  rev/leav'), 'rev/leav');
-  assert.equal(textFromExtension('rev/roll\n2'), 'rev/roll 2', 'one line');
-  assert.equal(textFromExtension('hello'), 'rev/', 'not a command');
-  assert.equal(textFromExtension(`rev/${'x'.repeat(300)}`).length, 200);
+  const { textFromPlugin, fromAnotherPlugin, ownCommand, suggest } = await load();
+  assert.equal(textFromPlugin('  rev/leav'), 'rev/leav');
+  assert.equal(textFromPlugin('rev/roll\n2'), 'rev/roll 2', 'one line');
+  assert.equal(textFromPlugin('hello'), 'rev/', 'not a command');
+  assert.equal(textFromPlugin(`rev/${'x'.repeat(300)}`).length, 200);
   const rows = suggest('rev/le', { sources: SOURCES }).rows;
   const leave = rows.find(row => row.title === 'Leave this room');
-  assert.equal(fromAnotherExtension(leave, 'plugin:dice'), true, 'Matrix\'s, as far as Dice is concerned (completing into it counts)');
-  assert.equal(fromAnotherExtension(leave, 'plugin:matrix-chat'), false, 'its own');
+  assert.equal(fromAnotherPlugin(leave, 'plugin:dice'), true, 'Matrix\'s, as far as Dice is concerned (completing into it counts)');
+  assert.equal(fromAnotherPlugin(leave, 'plugin:matrix-chat'), false, 'its own');
   const answered = suggest('rev/leave ', { sources: SOURCES, fetched: { source: 'plugin:matrix-chat', name: 'leave', args: '', rows: [{ title: 'Leave General', value: '!g', danger: true }], options: [] } });
-  assert.equal(fromAnotherExtension(answered.rows[0], 'plugin:dice'), true);
-  assert.equal(fromAnotherExtension(suggest('rev/switch', { sources: SOURCES }).rows[0], 'plugin:dice'), false, 'Atmos\'s own: going somewhere');
+  assert.equal(fromAnotherPlugin(answered.rows[0], 'plugin:dice'), true);
+  assert.equal(fromAnotherPlugin(suggest('rev/switch', { sources: SOURCES }).rows[0], 'plugin:dice'), false, 'Atmos\'s own: going somewhere');
   assert.deepEqual(ownCommand('roll', 'plugin:dice', SOURCES), { name: 'roll', source: 'plugin:dice' });
   assert.equal(ownCommand('go', 'plugin:dice', SOURCES), null);
 });
@@ -395,7 +395,7 @@ test('two plugins with one name: the text means the one whose row completed it',
 
 test('Atmos\'s own commands without a key: the wallpaper, reloading', async () => {
   const { suggest, CORE_COMMANDS } = await load();
-  const frames = require('../plugins/extension-frames.cjs');
+  const frames = require('../plugins/plugin-frames.cjs');
   assert.deepEqual(CORE_COMMANDS.flatMap(command => [command.name, ...(command.aliases || [])]), [...frames.CORE_COMMAND_NAMES], 'plugins can\'t take any of them');
   assert.deepEqual(suggest('rev/reload').rows[0].enter, { run: { command: 'reload', target: null } });
   const wallpaper = suggest('rev/wallpaper ');

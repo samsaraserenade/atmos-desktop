@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const frames = require('./extension-frames.cjs');
+const frames = require('./plugin-frames.cjs');
 const { createAtmosExtHandler, createFrameAccess, SDK_FILES } = require('./atmos-ext-protocol.cjs');
 
 // Plugins on disk: a community plugin, a first-party one in the shared

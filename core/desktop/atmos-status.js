@@ -19,7 +19,7 @@ document.getElementById('acc-plugin-settings')?.addEventListener('click', event 
 }, true);
 
 let atmosUpdate = null;      // what's said about a newer Atmos, if any
-let extensionAttention = []; // what needs you of the plugins (describeExtensionAttention)
+let extensionAttention = []; // what needs you of the plugins (describePluginAttention)
 
 let atmosDot = { state: null, said: '' };
 const atmosDotListeners = new Set();
@@ -50,7 +50,7 @@ function describeAtmosUpdate(summary) {
 }
 
 
-function describeExtensionAttention(summary) {
+function describePluginAttention(summary) {
   const lines = [];
   // A sandboxed plugin copied in by hand shows nothing until approved.
   const approvals = summary?.approvals || [];
@@ -70,7 +70,7 @@ function describeExtensionAttention(summary) {
 }
 
 function showManagerSummary(summary) {
-  extensionAttention = describeExtensionAttention(summary);
+  extensionAttention = describePluginAttention(summary);
   atmosUpdate = describeAtmosUpdate(summary);
   renderAtmosDot();
 }

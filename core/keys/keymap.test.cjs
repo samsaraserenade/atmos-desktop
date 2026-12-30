@@ -81,7 +81,7 @@ test('the keys Atmos\'s page takes from a frame: every one a handler takes, no o
   }
   assert.equal(keymap.takenFromFrames(null), false);
   // The frame host passes on only these, and only from a frame that has the keyboard (its window too).
-  const host = fs.readFileSync(path.join(__dirname, '../plugins/extension-frame-host.js'), 'utf8');
+  const host = fs.readFileSync(path.join(__dirname, '../plugins/plugin-frame-host.js'), 'utf8');
   assert.match(host, /const _hasKeyboard = iframe => iframe\.ownerDocument\.activeElement === iframe && iframe\.ownerDocument\.hasFocus\(\);/);
   assert.match(host, /dispatchKey\(init\) \{\n\s+if \(_hasKeyboard\(iframe\) && takenFromFrames\(init, _globalKeyCodes\)\) _dispatchKey\(init\);/);
 });

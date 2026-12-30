@@ -41,8 +41,8 @@ function createWebSeat({ requireCore, options, warn = console.warn }) {
     /** Before a <webview> attaches in Atmos's page (will-attach-webview): none does without an engine. */
     attachWebview(contents, event, ...rest) { if (engine) engine.attachWebview(contents, event, ...rest); else event.preventDefault(); },
     openLink: (url, how) => !!engine && engine.openLink(url, how),
-    async forgetExtensionData(ref) {
-      if (engine) return engine.forgetExtensionData(ref);
+    async forgetPluginData(ref) {
+      if (engine) return engine.forgetPluginData(ref);
       let owner = null;
       try { owner = JSON.parse(fs.readFileSync(path.join(options.userData, WEB_DATA.owner), 'utf8')).ref; } catch { return false; }
       if (owner !== ref) return false;

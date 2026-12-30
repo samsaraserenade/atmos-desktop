@@ -176,7 +176,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     },
   },
   // A plugin's settings, from its card: 'window' (a window for them alone), or 'here' (Settings shows them).
-  openExtensionSettings: (kind, id) => ipcRenderer.invoke('extensions:open-settings', kind === 'service' ? 'service' : 'plugin', String(id)),
+  openPluginSettings: (kind, id) => ipcRenderer.invoke('extensions:open-settings', kind === 'service' ? 'service' : 'plugin', String(id)),
   // Why the shell's windows gave way to the taskbar in this window this login (shell-guard.cjs), or null.
   shellFellBack: () => ipcRenderer.invoke('shell:fell-back'),
   // After a crash: { desktop: the compositor's, or only Atmos's, closed: [names] } (once), or null; and opening them again.
@@ -242,7 +242,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('now-playing', listener);
     },
   },
-  // Text a plugin copies just after you ran one of its commands (extension-bridge.js commandCopyAllowed).
+  // Text a plugin copies just after you ran one of its commands (plugin-bridge.js commandCopyAllowed).
   commandCopy: text => ipcRenderer.invoke('clipboard:command-copy', String(text)),
   // Clipboard history (Super+V; clipboard-history.cjs): the flyout's (pages/flyout.js) choices, Settings → Desktop's switch.
   clipboardHistory: {
@@ -336,10 +336,10 @@ contextBridge.exposeInMainWorld('atmosCore', {
   getAppVersion:    ()                   => ipcRenderer.invoke('app:version'),
   listPlugins:      ()                   => ipcRenderer.invoke('plugins:list'),
   listServices:     ()                   => ipcRenderer.invoke('services:list'),
-  setExtensionEnabled: (kind, id, enabled) => ipcRenderer.invoke('extensions:set-enabled', kind, id, enabled),
+  setPluginEnabled: (kind, id, enabled) => ipcRenderer.invoke('extensions:set-enabled', kind, id, enabled),
   restartAtmos:     ()                   => ipcRenderer.invoke('extensions:restart'),
-  approveExtension: (kind, id, fingerprint) => ipcRenderer.invoke('extensions:approve', kind, id, fingerprint),
-  revokeExtensionApproval: (kind, id)     => ipcRenderer.invoke('extensions:revoke', kind, id),
+  approvePlugin: (kind, id, fingerprint) => ipcRenderer.invoke('extensions:approve', kind, id, fingerprint),
+  revokePluginApproval: (kind, id)     => ipcRenderer.invoke('extensions:revoke', kind, id),
   // A developer folder standing in for a plugin: main.js asks
   // for the folder and the confirmation itself (only an id goes from here).
   chooseStandIn:    id                   => ipcRenderer.invoke('extensions:choose-stand-in', id),
@@ -671,10 +671,10 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // checks against what the target shares ("exports.ipc"); `stamp.frame`
   // the frame, which frameClosed() says went (a handler's
   // event.callerFrame). The page's own code never invokes a main.cjs handler.
-  invokeExtensionAs: (stamp, kind, id, name, ...args) => ipcRenderer.invoke(`atmos-extension:${kind}:${id}:${name}`,
+  invokePluginAs: (stamp, kind, id, name, ...args) => ipcRenderer.invoke(`atmos-extension:${kind}:${id}:${name}`,
     stamp && typeof stamp === 'object' ? { caller: String(stamp.caller), frame: String(stamp.frame) } : String(stamp), ...args),
   frameClosed: frame => ipcRenderer.send('extensions:frame-closed', String(frame)),
-  showExtensionNotification: (kind, id, options) => ipcRenderer.invoke('extensions:notify', kind, id, options),
+  showPluginNotification: (kind, id, options) => ipcRenderer.invoke('extensions:notify', kind, id, options),
   // Settings → Desktop: whether plugins' notifications show (on by default).
   notifications: {
     state: () => ipcRenderer.invoke('notifications:state'),
@@ -683,18 +683,18 @@ contextBridge.exposeInMainWorld('atmosCore', {
     tryOne: () => ipcRenderer.invoke('notifications:try'),
   },
   notificationListening: (kind, id, listening) => ipcRenderer.send('extensions:notification-listening', kind, id, listening === true),
-  openExtensionLink: (kind, id, url, info) => ipcRenderer.invoke('extensions:open-link', kind, id, url, info),
+  openPluginLink: (kind, id, url, info) => ipcRenderer.invoke('extensions:open-link', kind, id, url, info),
   // atmos.files.save (SDK 1.10): Atmos's save dialog for a frame, then its bytes for the file chosen.
-  saveExtensionFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:save-file', kind, id, options, info),
-  writeExtensionFile: (kind, id, token, bytes) => ipcRenderer.invoke('extensions:write-file', kind, id, token, bytes),
-  openExtensionFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:open-file', kind, id, options, info),
+  savePluginFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:save-file', kind, id, options, info),
+  writePluginFile: (kind, id, token, bytes) => ipcRenderer.invoke('extensions:write-file', kind, id, token, bytes),
+  openPluginFile: (kind, id, options, info) => ipcRenderer.invoke('extensions:open-file', kind, id, options, info),
   extensionFolders: (kind, id, op, args, info) => ipcRenderer.invoke('extensions:folders', kind, id, op, args, info),
   // { x, y, ago }: the Atmos window's last mouse-button press (Location's Detect).
   lastClick: () => ipcRenderer.invoke('atmos:last-click'),
   // A framed plugin's atmos.fetch(), made by the main process on its
-  // behalf (stamped with `caller`, like invokeExtensionAs).
+  // behalf (stamped with `caller`, like invokePluginAs).
   extensionFetch: (caller, requestId, request) => ipcRenderer.invoke('extensions:fetch', String(caller), String(requestId), request),
-  abortExtensionFetch: (caller, requestId) => ipcRenderer.send('extensions:fetch-abort', String(caller), String(requestId)),
+  abortPluginFetch: (caller, requestId) => ipcRenderer.send('extensions:fetch-abort', String(caller), String(requestId)),
   // A developer folder changed (--dev-plugin): { kind, id, restart, plugin }.
   onDeveloperChange: callback => {
     const listener = (_event, payload) => callback(payload);
@@ -702,23 +702,23 @@ contextBridge.exposeInMainWorld('atmosCore', {
     return () => ipcRenderer.removeListener('extensions:developer-changed', listener);
   },
   // Sandboxed plugins approved while Atmos runs, loading now: [description].
-  onExtensionsLoaded: callback => {
+  onPluginsLoaded: callback => {
     const listener = (_event, list) => callback(list);
     ipcRenderer.on('extensions:loaded', listener);
     return () => ipcRenderer.removeListener('extensions:loaded', listener);
   },
   // Sandboxed plugins whose approval was just removed, stopping now: ["kind:id"].
-  onExtensionsStopped: callback => {
+  onPluginsStopped: callback => {
     const listener = (_event, refs, info) => callback(refs, { reason: ['removed', 'forgot'].includes(info?.reason) ? info.reason : 'approval' });
     ipcRenderer.on('extensions:stopped', listener);
     return () => ipcRenderer.removeListener('extensions:stopped', listener);
   },
-  onExtensionNotificationClick: callback => {
+  onPluginNotificationClick: callback => {
     const listener = (_event, kind, id, tag) => callback(kind, id, tag);
     ipcRenderer.on('extensions:notification-click', listener);
     return () => ipcRenderer.removeListener('extensions:notification-click', listener);
   },
-  onExtensionNotificationFocusPanel: callback => {
+  onPluginNotificationFocusPanel: callback => {
     const listener = (_event, kind, id) => callback(kind, id);
     ipcRenderer.on('extensions:notification-focus-panel', listener);
     return () => ipcRenderer.removeListener('extensions:notification-focus-panel', listener);
@@ -746,7 +746,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('web:event', listener);
     },
   },
-  // Each plugin's atmos.state, one file each (extension-state.cjs).
+  // Each plugin's atmos.state, one file each (plugin-state.cjs).
   extensionState: {
     loadAll:  ()               => ipcRenderer.invoke('extension-state:load-all'),
     save:     (kind, id, data) => ipcRenderer.invoke('extension-state:save', kind, id, data),

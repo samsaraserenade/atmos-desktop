@@ -6,7 +6,7 @@
 // Needs python3 with GObject introspection. Usage: node scripts/e2e/now-playing.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
-const { isolatedEnv, atmosWindow, optionalExtensionsRoot } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow, optionalPluginsRoot } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'now-playing'));
@@ -44,7 +44,7 @@ let app;
 async function start(name) {
   app = await electron.launch({
     executablePath: ELECTRON, cwd: repo,
-    args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+    args: [repo, `--extensions-root=${optionalPluginsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
     env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E', DBUS_SESSION_BUS_ADDRESS: address },
   });
   const log = fs.createWriteStream(path.join(out, `${name}.log`));

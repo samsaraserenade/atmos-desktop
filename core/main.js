@@ -7,26 +7,26 @@ const { app, BrowserWindow, ipcMain, dialog, Menu, shell, screen, protocol, sess
 const fs   = require('fs');
 const path = require('path');
 
-const { createExtensionHost, checkCompatibility } = require('./plugins/extension-host.cjs');
-const { createExtensionPreferences } = require('./plugins/extension-preferences.cjs');
-const { createExtensionCatalog } = require('./plugins/extension-catalog.cjs');
-const { createExtensionTrust } = require('./plugins/extension-trust.cjs');
-const { resolveDependencies, dependentsOf, refOf } = require('./plugins/extension-dependencies.cjs');
+const { createPluginHost, checkCompatibility } = require('./plugins/plugin-host.cjs');
+const { createPluginPreferences } = require('./plugins/plugin-preferences.cjs');
+const { createPluginCatalog } = require('./plugins/plugin-catalog.cjs');
+const { createPluginTrust } = require('./plugins/plugin-trust.cjs');
+const { resolveDependencies, dependentsOf, refOf } = require('./plugins/plugin-dependencies.cjs');
 const { controlPath, listenForControl, stampFile, openFolderOf, installFileOf, snapLayoutsOf, atmosCommandOf, writeReply } = require('./system/command/session-control.cjs');
 const { terminalEnv } = require('./system/terminal/terminal-host.cjs');
 const { createTerminalMain } = require('./system/terminal/terminal-main.cjs');
 const { createSnipMain } = require('./system/snip/snip-main.cjs');
-const { createExtensionAsks } = require('./plugins/extension-asks.cjs');
-const { createExtensionData } = require('./plugins/extension-data.cjs');
-const { createExtensionSources } = require('./plugins/extension-sources.cjs');
-const { createExtensionDescribe } = require('./plugins/extension-describe.cjs');
-const { createExtensionRunning } = require('./plugins/extension-running.cjs');
-const { createExtensionServing } = require('./plugins/extension-serving.cjs');
+const { createPluginAsks } = require('./plugins/plugin-asks.cjs');
+const { createPluginData } = require('./plugins/plugin-data.cjs');
+const { createPluginSources } = require('./plugins/plugin-sources.cjs');
+const { createPluginDescribe } = require('./plugins/plugin-describe.cjs');
+const { createPluginRunning } = require('./plugins/plugin-running.cjs');
+const { createPluginServing } = require('./plugins/plugin-serving.cjs');
 const { createBackgroundMain } = require('./plugins/background-main.cjs');
-const { createExtensionStandIns } = require('./plugins/extension-stand-ins.cjs');
-const { createExtensionInstalls } = require('./plugins/extension-installs.cjs');
-const { createDeveloperFolders } = require('./plugins/extension-developer.cjs');
-const { createDeveloperFolderStore } = require('./plugins/extension-developer-folders.cjs');
+const { createPluginStandIns } = require('./plugins/plugin-stand-ins.cjs');
+const { createPluginInstalls } = require('./plugins/plugin-installs.cjs');
+const { createDeveloperFolders } = require('./plugins/plugin-developer.cjs');
+const { createDeveloperFolderStore } = require('./plugins/plugin-developer-folders.cjs');
 const { createWallpaperMain } = require('./system/appearance/wallpaper-main.cjs');
 const { createFilesMain } = require('./system/files/host/files-main.cjs');
 const { createTaskbarMain } = require('./system/taskbar/taskbar-main.cjs');
@@ -46,7 +46,7 @@ const { createShellState } = require('./system/state/shell-state.cjs');
 const { createLockMain } = require('./system/lock/lock-main.cjs');
 const { createCommandMain } = require('./system/command/command-main.cjs');
 const { pagesByProcess } = require('./system/command/processes.cjs');
-const frames = require('./plugins/extension-frames.cjs');
+const frames = require('./plugins/plugin-frames.cjs');
 const { resolveContainedPath } = require('./system/chromium/path-security.cjs');
 const { WEB_SCHEME } = require('./system/web/web-seat.cjs');
 const { sandboxState, webRefusal, communityRefusal } = require('./system/chromium/chromium-sandbox.cjs');
@@ -79,7 +79,7 @@ const { TO_DESKTOP, TO_SHELL, checkMessage } = require('./system/shell/shell-win
 const { mimeFor: _mimeFor } = require('./system/chromium/protocol-files.cjs');
 const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl } = require('./system/chromium/app-navigation.cjs');
 
-let _extensionPreferences = null;
+let _pluginPreferences = null;
 let _startupDisabled = { plugin: new Set(), service: new Set() };
 
 // Chromium's sandbox (chromium-sandbox.cjs): read from the command line
@@ -146,7 +146,7 @@ protocol.registerSchemesAsPrivileged([
   },
   {
     // atmos-ext://<host>/ serves framed plugins (see
-    // plugins/extension-frames.cjs). Each host is its own origin, so its own
+    // plugins/plugin-frames.cjs). Each host is its own origin, so its own
     // storage partition, and nothing on it can reach the Atmos page.
     // None of the atmos-* schemes bypass CSP, so a frame's policy also
     // decides which Atmos resources it may load.
@@ -457,21 +457,21 @@ app.on('select-client-certificate', (event, _contents, _url, _list, callback) =>
 const {
   manager: _manager, sources: _sources, bundledRoot: _bundledRoot, installedRoot: _installedRoot, trustedKeys: _trustedKeys,
   isBuiltIn: _isBuiltIn, seedSources: _seedSources, builtInSourcesFile: _BUILT_IN_SOURCES_FILE, activationTimeoutMs: _activationTimeoutMs,
-} = createExtensionSources({ electron: { app, net }, coreDir: __dirname, catalog: () => _catalog, trust: () => _trust, isActive: entry => _isActive(entry) });
+} = createPluginSources({ electron: { app, net }, coreDir: __dirname, catalog: () => _catalog, trust: () => _trust, isActive: entry => _isActive(entry) });
 
 // The system services (Wallpaper) are part of Atmos itself:
 // core/system/<id>, loaded by Core like the rest of its code.
 const _SYSTEM_ROOT = path.join(__dirname, 'system');
 
-// Plugins being written: --dev-plugin=<folder> (--dev-extension= before 2.0.30, and --dev-service= for the
-// services there were), as often as needed. Loaded from where they
+// Plugins being written: --dev-plugin=<folder>, as often as needed. Loaded from where they
 // are, as sandboxed plugins without asking for approval, and reloaded
-// when their files change (extension-developer.cjs). Packaged builds accept
+// when their files change (plugin-developer.cjs). Packaged builds accept
 // them too: they grant nothing a folder in ~/.config/atmos/plugins and an
 // approval wouldn't.
 function _developerFolders(kind) {
-  const flags = kind === 'plugins' ? ['--dev-plugin=', '--dev-extension='] : ['--dev-service='];
-  return process.argv.filter(arg => flags.some(flag => arg.startsWith(flag))).map(arg => path.resolve(arg.slice(arg.indexOf('=') + 1)));
+  if (kind !== 'plugins') return [];
+  const flag = '--dev-plugin=';
+  return process.argv.filter(arg => arg.startsWith(flag)).map(arg => path.resolve(arg.slice(flag.length)));
 }
 
 // Core's own plugin settings: what's switched off, and (21 October 2026)
@@ -482,11 +482,11 @@ const _PREFERENCES_FILE = path.join(app.getPath('userData'), 'extension-preferen
 // approved or cleared since applies at the next start.
 let _startupStandIns = null;
 function _standInsThisSession() {
-  _startupStandIns ??= createExtensionPreferences(_PREFERENCES_FILE).standIns();
+  _startupStandIns ??= createPluginPreferences(_PREFERENCES_FILE).standIns();
   return _startupStandIns;
 }
 
-const _catalog = createExtensionCatalog({
+const _catalog = createPluginCatalog({
   coreRoot: kind => (kind === 'services' ? _SYSTEM_ROOT : null),
   bundledRoot: _bundledRoot, installedRoot: _installedRoot, previousRoot: _manager.previousRoot, trustedKeys: _trustedKeys,
   developerFolders: _developerFolders,
@@ -519,11 +519,11 @@ const _stoppedNow = new Set();
 const _removedNow = new Set();
 
 // main.cjs activations that threw or ran out of time this session
-// (extension-host.cjs): ref → reason. They count as not loading, so what
+// (plugin-host.cjs): ref → reason. They count as not loading, so what
 // needs them is skipped too, and Settings says why.
 const _activationFailures = new Map();
 
-// Decided once at startup, after trust (see extension-dependencies.cjs):
+// Decided once at startup, after trust (see plugin-dependencies.cjs):
 // a plugin whose required dependency can't load doesn't load either.
 let _dependencyState = null;
 let _dependents = new Map();
@@ -555,31 +555,31 @@ function _entryOf(targetRef) {
 }
 // What each other file of theirs is given: the state kept above, as it is now.
 const _extensionState = {
-  frames, catalog: _catalog, trust: () => _trust, dependencyState: () => _dependencyState, extensionPreferences: () => _extensionPreferences,
+  frames, catalog: _catalog, trust: () => _trust, dependencyState: () => _dependencyState, extensionPreferences: () => _pluginPreferences,
   activationFailures: _activationFailures, stoppedNow: _stoppedNow, removedNow: _removedNow, isActive: _isActive, isStartupDisabled: _isStartupDisabled,
 };
-const { standInBase: _standInBase } = createExtensionStandIns({
-  electron: { dialog }, page: _page, ROLE, catalog: _catalog, trust: () => _trust, extensionPreferences: () => _extensionPreferences,
+const { standInBase: _standInBase } = createPluginStandIns({
+  electron: { dialog }, page: _page, ROLE, catalog: _catalog, trust: () => _trust, extensionPreferences: () => _pluginPreferences,
   settingsParent: _settingsParent, choose: _choose, broadcastManager: _broadcastManager,
 });
-const _described = createExtensionDescribe({
+const _described = createPluginDescribe({
   ..._extensionState, page: _page, roles: _roles, ROLE, manager: _manager, dependents: () => _dependents, devFolders: () => _devFolders,
-  entryOf: _entryOf, isBuiltIn: _isBuiltIn, standInBase: _standInBase, taskbarSlots: () => _taskbarSlots(), backgroundExtensions: () => _backgroundExtensions(),
+  entryOf: _entryOf, isBuiltIn: _isBuiltIn, standInBase: _standInBase, taskbarSlots: () => _taskbarSlots(), backgroundPlugins: () => _backgroundPlugins(),
 });
-const { describeExtension: _describeExtension, extensionFiles: _extensionFiles, filesOf: _filesOf, listedFiles: _listedFiles } = _described;
+const { describePlugin: _describePlugin, extensionFiles: _pluginFiles, filesOf: _filesOf, listedFiles: _listedFiles } = _described;
 // The running ones, and their files served to their windows (atmos-ext://).
-const { activeEntries: _activeEntries, framedEntries: _framedEntries, registerProtocol: _registerAtmosExtProtocol } = createExtensionServing({
-  electron: { protocol }, coreDir: __dirname, catalog: _catalog, trust: () => _trust, isActive: _isActive, storageClearing: () => _extensionData.storageClearing(),
+const { activeEntries: _activeEntries, framedEntries: _framedEntries, registerProtocol: _registerAtmosExtProtocol } = createPluginServing({
+  electron: { protocol }, coreDir: __dirname, catalog: _catalog, trust: () => _trust, isActive: _isActive, storageClearing: () => _pluginData.storageClearing(),
 });
 // Its windows and what's told of them, for starting, stopping and installing.
-const _extensionWindows = { atmosWindows: _atmosWindows, refreshPanelWindows: () => _panels.refresh(), activeEntries: _activeEntries, installBrowserPermissions: entries => _installBrowserPermissions(entries) };
-const _running = createExtensionRunning({
-  ..._extensionState, ..._extensionWindows, ..._described, page: _page, ROLE, startupDisabled: () => _startupDisabled, resolveDependencyState: _resolveDependencyState,
+const _pluginWindows = { atmosWindows: _atmosWindows, refreshPanelWindows: () => _panels.refresh(), activeEntries: _activeEntries, installBrowserPermissions: entries => _installBrowserPermissions(entries) };
+const _running = createPluginRunning({
+  ..._extensionState, ..._pluginWindows, ..._described, page: _page, ROLE, startupDisabled: () => _startupDisabled, resolveDependencyState: _resolveDependencyState,
   isUsableAlone: _isUsableAlone, slotsChanged: () => _slotsChanged(), broadcastManager: _broadcastManager,
 });
-const _installs = createExtensionInstalls({
-  electron: { app, BrowserWindow, dialog, safeStorage, session, shell }, ..._extensionState, ..._extensionWindows, ..._described, ..._running,
-  page: _page, ROLE, mustActFor: _mustActFor, manager: _manager, extensionAsks: () => _extensionAsks, extensionData: () => _extensionData, devFolders: () => _devFolders,
+const _installs = createPluginInstalls({
+  electron: { app, BrowserWindow, dialog, safeStorage, session, shell }, ..._extensionState, ..._pluginWindows, ..._described, ..._running,
+  page: _page, ROLE, mustActFor: _mustActFor, manager: _manager, extensionAsks: () => _pluginAsks, extensionData: () => _pluginData, devFolders: () => _devFolders,
   refusedForSandbox: _refusedForSandbox, communityRefusal: _communityRefusal, webRefusal: _webRefusal,
   settingsParent: _settingsParent, choose: _choose, freshPanelIcons: entry => _panels.freshIcons(entry),
   iconOf: entry => _panels.panelIconOf(entry, _panels.panelOf(entry)), opensPanel: ref => (_panels.windowOfRef(ref) ? ref : null), reshapePanel: entry => _panels.reshape(entry),
@@ -588,21 +588,21 @@ const _installs = createExtensionInstalls({
 });
 /** Settings and the footer icon told what's installed, waiting and wrong. */
 function _broadcastManager(status) { return _installs.broadcastManager(status); }
-const _extensionData = createExtensionData({
+const _pluginData = createPluginData({
   electron: { app, session, WebContentsView }, page: _page, ROLE, mustActFor: _mustActFor,
   catalog: _catalog, manager: _manager, web: () => _web, appOrigin: _APP_ORIGIN,
 });
-const _extensionAsks = createExtensionAsks({
+const _pluginAsks = createPluginAsks({
   electron: { app, BrowserWindow, dialog, shell }, page: _page, roles: _roles, ROLE, mustActFor: _mustActFor, isAppUrl: _isAppUrl,
   catalog: _catalog, trust: () => _trust, isActive: _isActive, entryOf: _entryOf, web: () => _web, openExternally: url => _openExternally(url),
   desktopWindow: _desktopWindow, surfaceWindows: () => _surfaceWindows, surfacePress: () => _surfacePress(),
-  dialogOwner: _dialogOwner, showOpen: _showOpen, askingExtension: _askingExtension, shownName: _shownName,
-  presentNotification: notice => _presentNotification(notice), dismissNotification: () => _dismissNotification(), appNotifications: () => _appNotifications, extensionPreferences: () => _extensionPreferences,
+  dialogOwner: _dialogOwner, showOpen: _showOpen, askingPlugin: _askingPlugin, shownName: _shownName,
+  presentNotification: notice => _presentNotification(notice), dismissNotification: () => _dismissNotification(), appNotifications: () => _appNotifications, extensionPreferences: () => _pluginPreferences,
 });
 const _devFolderStore = createDeveloperFolderStore({ file: path.join(app.getPath('userData'), 'extension-developer-folders.json') });
 const _devFolders = createDeveloperFolders({
   electron: { BrowserWindow, dialog }, frames, catalog: _catalog, trust: () => _trust, dependencyState: () => _dependencyState, started: () => _started,
-  extensionFiles: _extensionFiles, filesOf: _filesOf, listedFiles: _listedFiles, describeExtension: _describeExtension,
+  extensionFiles: _pluginFiles, filesOf: _filesOf, listedFiles: _listedFiles, describePlugin: _describePlugin,
   activeEntries: _activeEntries, isUsableAlone: _isUsableAlone, installBrowserPermissions: entries => _installBrowserPermissions(entries),
   atmosWindows: _atmosWindows, freshPanelIcons: entry => _panels.freshIcons(entry), refreshPanelWindows: () => _panels.refresh(), broadcastManager: _broadcastManager,
   store: _devFolderStore, stopDeveloperNow: _running.stopDeveloperNow,
@@ -709,7 +709,7 @@ function _dialogOwner(event) {
 }
 function _showOpen(owner, options) { return owner ? dialog.showOpenDialog(owner, options) : dialog.showOpenDialog(options); }
 /** The running plugin `kind`/`id` asking from the page, after the page's own checks; null if it isn't running. */
-function _askingExtension(event, kind, id) {
+function _askingPlugin(event, kind, id) {
   if (!_isAppUrl(event.senderFrame?.url) || event.senderFrame !== event.sender.mainFrame) throw new Error('not allowed');
   _mustActFor(event, `${kind}:${id}`);
   const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
@@ -964,7 +964,7 @@ const _panels = createPanelWindowsMain({
   isActive: _isActive, filesOf: _filesOf, framedEntries: _framedEntries, isWebExtension: ref => _isWebExtension(ref), openFiles: _openFiles, filesMain: _filesMain,
   shell: () => _shell, windows: () => _windows, sendWindows: _sendWindows, toShell: (topic, payload) => _toShell(topic, payload), shellCache: _shellCache,
   slotsChanged: () => _slotsChanged(), hyprEvalOk: _hyprEvalOk, workArea: () => _windowLook.workArea(), fontDefaults: () => _fontDefaults(),
-  actedJustNow: contents => _extensionAsks.actedJustNow(contents), terminalFocused: _terminalFocused, web: () => _web, relay: () => _relay, holdClose: _holdTerminal,
+  actedJustNow: contents => _pluginAsks.actedJustNow(contents), terminalFocused: _terminalFocused, web: () => _web, relay: () => _relay, holdClose: _holdTerminal,
   opened: host => { _panelWindows = host; },
 });
 const { specs: _panelWindowSpecs, runs: _panelWindowRuns, surfaceOf: _surfaceOf } = _panels;
@@ -989,11 +989,11 @@ const {
   electron: { app, BrowserWindow, WebContentsView, nativeImage, webContents },
   page: _page, roles: _roles, ROLE, isAppUrl: _isAppUrl, frames, pickWindow: _PICK_WINDOW,
   shell: () => _shell, windows: () => _windows, panelWindows: () => _panelWindows, shellMode: () => _shellMode,
-  extensionPreferences: () => _extensionPreferences, fontDefaults: () => _fontDefaults(),
+  extensionPreferences: () => _pluginPreferences, fontDefaults: () => _fontDefaults(),
   shellCache: _shellCache, toShell: (topic, payload) => _toShell(topic, payload), appCatalog: () => _appCatalog(),
   panelWindowSpecs: _panelWindowSpecs, panelWindowRuns: _panelWindowRuns,
-  framedEntries: _framedEntries, filesOf: _filesOf, panelIconOf: _panels.panelIconOf, panelOf: _panels.panelOf, askingExtension: _askingExtension,
-  notifications: () => _extensionAsks.notifications,
+  framedEntries: _framedEntries, filesOf: _filesOf, panelIconOf: _panels.panelIconOf, panelOf: _panels.panelOf, askingPlugin: _askingPlugin,
+  notifications: () => _pluginAsks.notifications,
 });
 
 // ── The desktop page's own child windows (system/shell/surface-main.cjs) ──────
@@ -1115,7 +1115,7 @@ _page.handle('taskbar:place', [ROLE.shell], (_event, patch) => _shell?.taskbar({
 
 // ── The background window and the relay (plugins/background-main.cjs) ──
 // The hidden window that runs plugins' boot frames, and what one window's frames ask of another.
-const { backgroundExtensions: _backgroundExtensions, startBackgroundHost: _startBackgroundHost, relay: _relay } = createBackgroundMain({
+const { backgroundPlugins: _backgroundPlugins, startBackgroundHost: _startBackgroundHost, relay: _relay } = createBackgroundMain({
   electron: { app, BrowserWindow }, page: _page, roles: _roles, ROLE, coreDir: __dirname, frames,
   shellMode: () => _shellMode, trust: () => _trust, panelWindows: () => _panelWindows, fontDefaults: () => _fontDefaults(),
   framedEntries: _framedEntries, filesOf: _filesOf, described: _described, surfaceOf: _surfaceOf, panelWindowSpecs: _panelWindowSpecs,
@@ -1150,7 +1150,7 @@ const { takeScreenshot: _takeScreenshot } = createSnipMain({
 // ── Notifications (system/shell/notifications-main.cjs) ──────────────────────
 // Shown on the taskbar: plugins' and other apps'.
 const { present: _presentNotification, dismiss: _dismissNotification, appNotifications: _appNotifications } = createNotificationsMain({
-  electron: { app }, roles: _roles, ROLE, coreDir: __dirname, catalog: _catalog, extensionAsks: _extensionAsks, extensionPreferences: () => _extensionPreferences,
+  electron: { app }, roles: _roles, ROLE, coreDir: __dirname, catalog: _catalog, extensionAsks: _pluginAsks, extensionPreferences: () => _pluginPreferences,
   taskbarSlots: _taskbarSlots, panels: _panels, panelWindowSpecs: _panelWindowSpecs, panelWindows: () => _panelWindows,
   appCatalog: _appCatalog, shell: () => _shell, windows: () => _windows,
 });
@@ -1197,12 +1197,12 @@ _page.handle('display:set-autohide', [ROLE.desktop], async (_event, on) => {
   _shell?.setAutohide(on === true);
   try { const done = { ok: true, ...(await _display().setAutohide(on === true)) }; _windowLook.autohideSaved(done.autohide); return done; } catch (error) { return { ok: false, error: error.message }; }
 });
-// Notifications on or off, and their sound (Settings → Desktop; extension-preferences.cjs). Off, their show() returns false.
-_page.handle('notifications:state', [ROLE.desktop], () => ({ enabled: _extensionPreferences?.notificationsEnabled() !== false, sound: _extensionPreferences?.notificationSound() === true }));
-_page.handle('notifications:set-sound', [ROLE.desktop], (_event, on) => ({ ok: true, sound: _extensionPreferences.setNotificationSound(on === true) }));
+// Notifications on or off, and their sound (Settings → Desktop; plugin-preferences.cjs). Off, their show() returns false.
+_page.handle('notifications:state', [ROLE.desktop], () => ({ enabled: _pluginPreferences?.notificationsEnabled() !== false, sound: _pluginPreferences?.notificationSound() === true }));
+_page.handle('notifications:set-sound', [ROLE.desktop], (_event, on) => ({ ok: true, sound: _pluginPreferences.setNotificationSound(on === true) }));
 // One of Atmos's own, to see where they go and drag it where you like.
-_page.handle('notifications:try', [ROLE.desktop], () => _extensionAsks.notifications.showFromApp({ appId: 'atmos', pid: process.pid, from: 'Atmos', title: 'Drag me anywhere', body: 'Click once to read a message, again to open it' }));
-_page.handle('notifications:set-enabled', [ROLE.desktop], (_event, on) => ({ ok: true, enabled: _extensionPreferences.setNotificationsEnabled(on === true) }));
+_page.handle('notifications:try', [ROLE.desktop], () => _pluginAsks.notifications.showFromApp({ appId: 'atmos', pid: process.pid, from: 'Atmos', title: 'Drag me anywhere', body: 'Click once to read a message, again to open it' }));
+_page.handle('notifications:set-enabled', [ROLE.desktop], (_event, on) => ({ ok: true, enabled: _pluginPreferences.setNotificationsEnabled(on === true) }));
 
 // ── Every window put right (rev/restack) ─────────────────────────────────────
 // rev/restack: every Atmos window put right, so a stuck window state never
@@ -1289,7 +1289,7 @@ function _usedBefore(userData) {
 }
 
 
-// A second start hands its developer folders to the running Atmos (extension-developer.cjs).
+// A second start hands its developer folders to the running Atmos (plugin-developer.cjs).
 const _startFolders = { plugins: _developerFolders('plugins'), services: _developerFolders('services') };
 const hasInstanceLock = app.requestSingleInstanceLock({ developerFolders: _startFolders });
 if (!hasInstanceLock) {
@@ -1390,13 +1390,13 @@ if (_starts) app.whenReady().then(async () => {
     if (change.action === 'remove' || change.dataReset) removedNow.push({ kind: change.kind, id: change.id });
   }
   _catalog.refresh(); // what was listed above (to plan installs) may have changed
-  _extensionPreferences = createExtensionPreferences(_PREFERENCES_FILE);
+  _pluginPreferences = createPluginPreferences(_PREFERENCES_FILE);
   _startupDisabled = {
-    plugin: _extensionPreferences.disabledIds('plugin'),
-    service: _extensionPreferences.disabledIds('service'),
+    plugin: _pluginPreferences.disabledIds('plugin'),
+    service: _pluginPreferences.disabledIds('service'),
   };
   const userData = app.getPath('userData');
-  _trust = createExtensionTrust({
+  _trust = createPluginTrust({
     approvalsFile: path.join(userData, 'extension-approvals.json'),
     adoptedFile: path.join(userData, 'extension-adopted.json'),
     hashCacheFile: path.join(userData, 'extension-hash-cache.json'),
@@ -1410,7 +1410,7 @@ if (_starts) app.whenReady().then(async () => {
   // publisher's copy now has.
   for (const entry of removedNow) _trust.revoke(entry);
   // And the folders you gave it (atmos.folders): installed again, it asks for them again.
-  for (const entry of removedNow) _extensionAsks.folderGrants().forgetAll(`${entry.kind}:${entry.id}`);
+  for (const entry of removedNow) _pluginAsks.folderGrants().forgetAll(`${entry.kind}:${entry.id}`);
   const trustStart = Date.now();
   // What was running as official before there was one rule for every plugin keeps running.
   const adopted = _trust.adoptOnce(_catalog);
@@ -1418,13 +1418,13 @@ if (_starts) app.whenReady().then(async () => {
   // An update that failed to start last time falls back to the version it replaced.
   _trust.assessAll(_catalog, { refuse: entry => _manager.failedUpdate(entry) });
   _resolveDependencyState();
-  _extensionData.cleanUpRemoved();
+  _pluginData.cleanUpRemoved();
   console.log(`[main] checked plugin integrity in ${Date.now() - trustStart}ms`);
-  const extensions = createExtensionHost({
+  const extensions = createPluginHost({
     app, BrowserWindow, ipcMain, dialog, shell, protocol, safeStorage, webContents, authorizeInvoke: _described.authorizeInvoke, appVersion: app.getVersion(),
-    // A main.cjs in a process of its own ("backend": "process"; extension-process.cjs).
+    // A main.cjs in a process of its own ("backend": "process"; plugin-process.cjs).
     forkBackend: ({ kind, id }) => {
-      const child = utilityProcess.fork(path.join(__dirname, 'plugins', 'extension-process-child.cjs'), [], { serviceName: `Atmos ${kind} ${id}`, stdio: 'inherit' });
+      const child = utilityProcess.fork(path.join(__dirname, 'plugins', 'plugin-process-child.cjs'), [], { serviceName: `Atmos ${kind} ${id}`, stdio: 'inherit' });
       return {
         post: message => child.postMessage(message),
         onMessage: fn => child.on('message', fn),
@@ -1467,7 +1467,7 @@ if (_starts) app.whenReady().then(async () => {
     },
   };
   // main.cjs runs only for what has full access (having one is full access,
-  // and it was approved as that: extension-trust.cjs).
+  // and it was approved as that: plugin-trust.cjs).
   const mayRunMain = entry => entry.access !== 'sandboxed';
   // Updates whose main.cjs starts now for the first time: if Atmos never
   // gets past this (a crash, a main.cjs that hangs it), the next start runs
@@ -1498,7 +1498,7 @@ if (_starts) app.whenReady().then(async () => {
   _wallpaper.registerProtocol();
   _filesMain.registerProtocol();
   _registerAtmosExtProtocol();
-  await _extensionData.clearRemovedStorage();
+  await _pluginData.clearRemovedStorage();
   _installBrowserPermissions([...activePlugins, ...activeServices]);
   await _readFonts();
   // Atmos Browser's sessions are set up when its first page attaches
@@ -1513,7 +1513,7 @@ if (_starts) app.whenReady().then(async () => {
   createWindow();
   _startWindowModel();
   _startShell();
-  if (_backgroundExtensions().length) _startBackgroundHost();
+  if (_backgroundPlugins().length) _startBackgroundHost();
   _appNotifications.start();
   _started = true;
   _devFolders.watchAll();

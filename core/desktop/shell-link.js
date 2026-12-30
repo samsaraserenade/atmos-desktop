@@ -84,7 +84,7 @@ function sendAppearance() {
 
 if (inShell && link) {
   link.onMessage((topic, payload) => {
-    if (topic === 'slot-open') void import('../plugins/extension-frame-host.js').then(host => host.showExtensionPanel(payload.key));
+    if (topic === 'slot-open') void import('../plugins/plugin-frame-host.js').then(host => host.showPluginPanel(payload.key));
     else if (topic === 'open-settings') {
       void import('../settings/settings-menu.js').then(menu => (payload?.page ? menu.openSettingsPage(payload.page) : menu.openSettingsMenu()));
     } else if (topic === 'command-bar') toggleCommandBar();

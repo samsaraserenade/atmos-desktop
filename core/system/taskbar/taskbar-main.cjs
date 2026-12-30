@@ -16,20 +16,20 @@ const fs = require('fs');
 const path = require('path');
 const { createTaskbarApps } = require('./taskbar-apps.cjs');
 const { createTaskbarSlots, NOTICE } = require('./taskbar-slots.cjs');
-const { refOf } = require('../../plugins/extension-dependencies.cjs');
+const { refOf } = require('../../plugins/plugin-dependencies.cjs');
 const { createNowPlayingMain } = require('./now-playing-main.cjs');
 
 function createTaskbarMain({
   electron, page: _page, roles: _roles, ROLE, isAppUrl, frames, pickWindow: _PICK_WINDOW,
-  shell: _shell, windows: _windows, panelWindows, shellMode: _shellMode, extensionPreferences: _extensionPreferences, fontDefaults: _fontDefaults,
+  shell: _shell, windows: _windows, panelWindows, shellMode: _shellMode, extensionPreferences: _pluginPreferences, fontDefaults: _fontDefaults,
   shellCache: _shellCache, toShell: _toShell, appCatalog: _appCatalog, panelWindowSpecs: _panelWindowSpecs, panelWindowRuns: _panelWindowRuns,
-  framedEntries: _framedEntries, filesOf: _filesOf, panelIconOf: _panelIconOf, panelOf: _panelOf, askingExtension: _askingExtension,
+  framedEntries: _framedEntries, filesOf: _filesOf, panelIconOf: _panelIconOf, panelOf: _panelOf, askingPlugin: _askingPlugin,
   notifications: _notifications,
 }) {
   const { app, WebContentsView } = electron;
   const _nowPlaying = createNowPlayingMain({
     electron, page: _page, roles: _roles, ROLE, isAppUrl, shell: _shell, windows: _windows, panelWindows,
-    panelWindowSpecs: _panelWindowSpecs, framedEntries: _framedEntries, askingExtension: _askingExtension,
+    panelWindowSpecs: _panelWindowSpecs, framedEntries: _framedEntries, askingPlugin: _askingPlugin,
     // A slot's own small panel asking for the player: it goes.
     closePopupOf: contents => { if (_slotPopup && contents === _slotPopup.view.webContents) _endSlotPopup(_slotPopup, 'none'); },
   });
@@ -72,7 +72,7 @@ function createTaskbarMain({
   function _knownSlots() {
     return (_slotsKnown ??= _framedEntries().flatMap(entry => {
       const slot = frames.describeSlot(entry, _filesOf(entry));
-      return slot ? [{ key: refOf(entry), label: slot.label, icon: _panelIconOf(entry, slot), opens: slot.click || !!slot.popup || !!_panelOf(entry), popup: !!slot.popup, click: slot.click, own: frames.isSlotOnly(entry, _filesOf(entry)), on: !_extensionPreferences()?.disabledIds('plugin').has(entry.id) }] : [];
+      return slot ? [{ key: refOf(entry), label: slot.label, icon: _panelIconOf(entry, slot), opens: slot.click || !!slot.popup || !!_panelOf(entry), popup: !!slot.popup, click: slot.click, own: frames.isSlotOnly(entry, _filesOf(entry)), on: !_pluginPreferences()?.disabledIds('plugin').has(entry.id) }] : [];
     }));
   }
   const _taskbarSlots = () => (_slotsStore ??= createTaskbarSlots({
@@ -96,7 +96,7 @@ function createTaskbarMain({
     if (over && over.own && (_taskbarSlots().drawn().find(slot => slot.key === key)?.screen ?? null) === over.screen) return false;
     return !!over && _taskbarSlots().moveTo(key, over.screen, over.side) && !over.own;
   });
-  // A click on one that takes it itself ("click" in contributes.taskbar): to its frames (extension-frame-host.js).
+  // A click on one that takes it itself ("click" in contributes.taskbar): to its frames (plugin-frame-host.js).
   _page.handle('taskbar:slot-click', [ROLE.shell, ROLE.desktop], (_event, key) => {
     if (!_taskbarSlots().drawn().some(slot => slot.key === key && slot.click && slot.shows)) return false;
     if (key === NOTICE) return _notifications().click();
@@ -106,9 +106,9 @@ function createTaskbarMain({
   _page.handle('taskbar:dismiss-notice', [ROLE.shell, ROLE.desktop], () => _notifications().dismissCurrent());
   // An app's shown or not (its page in Settings → Plugins).
   _page.handle('taskbar:slot-turn', [ROLE.desktop], (_event, key, on) => _taskbarSlots().turn(key, on === true));
-  // What a plugin's slot shows: from the page that hosts its frame, which knows whose it is (extension-bridge.js).
+  // What a plugin's slot shows: from the page that hosts its frame, which knows whose it is (plugin-bridge.js).
   _page.handle('taskbar:slot-say', [ROLE.desktop, ROLE.background, ROLE.panel], (event, kind, id, value) => {
-    const entry = _askingExtension(event, kind, id);
+    const entry = _askingPlugin(event, kind, id);
     return entry ? _taskbarSlots().say(refOf(entry), value) : false;
   });
 

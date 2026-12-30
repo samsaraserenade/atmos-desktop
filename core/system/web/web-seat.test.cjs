@@ -27,7 +27,7 @@ test('no engine: no web page, no <webview>, links to the system\'s browser, no p
   web.attachWebview({}, asked, {}, {});
   assert.equal(asked.prevented, true);
   await web.closePages({});
-  await web.forgetExtensionData('plugin:a');
+  await web.forgetPluginData('plugin:a');
   assert.equal(web.atmosPointerDown(), null);
   const win = window();
   web.setWindow(win);
@@ -39,7 +39,7 @@ test('no engine: no web page, no <webview>, links to the system\'s browser, no p
 
 test('a plugin\'s engine: given Atmos\'s modules and options, asked for everything, its one page file served and no other', t => {
   const root = extension(t, `module.exports = (core, options) => { const calls = []; options.calls = calls; calls.push(core('x')); return { routeShell: () => calls.push('route'),
-    isWebSession: s => s === 'web', applyPolicy: c => calls.push(c), attachWebview: (...a) => calls.push(a.length), openLink: u => u === 'mine', setWindow: () => calls.push('window'), addWindow() {}, closePages() {}, forgetExtensionData() {} }; };`);
+    isWebSession: s => s === 'web', applyPolicy: c => calls.push(c), attachWebview: (...a) => calls.push(a.length), openLink: u => u === 'mine', setWindow: () => calls.push('window'), addWindow() {}, closePages() {}, forgetPluginData() {} }; };`);
   const options = {}, web = createWebSeat({ requireCore: name => `core ${name}`, options });
   assert.equal(web.plug(root), true);
   assert.equal(web.plug('/another'), true, 'the first stays');
@@ -59,11 +59,11 @@ test('removed with its data, by the time its engine is gone: Atmos clears it, an
   const userData = extension(t, null), at = (...parts) => path.join(userData, ...parts);
   fs.mkdirSync(at('browser')); fs.mkdirSync(at('Partitions', 'atmos-browser'), { recursive: true }); fs.mkdirSync(at('Partitions', 'other'));
   const web = createWebSeat({ requireCore: require, options: { userData } });
-  assert.equal(await web.forgetExtensionData('plugin:browser'), false, 'nobody\u2019s');
+  assert.equal(await web.forgetPluginData('plugin:browser'), false, 'nobody\u2019s');
   fs.writeFileSync(at('browser', 'owner.json'), '{"ref":"plugin:browser"}');
-  assert.equal(await web.forgetExtensionData('plugin:other'), false);
+  assert.equal(await web.forgetPluginData('plugin:other'), false);
   assert.ok(fs.existsSync(at('Partitions', 'atmos-browser')));
-  assert.equal(await web.forgetExtensionData('plugin:browser'), true);
+  assert.equal(await web.forgetPluginData('plugin:browser'), true);
   assert.deepEqual([fs.existsSync(at('browser')), fs.readdirSync(at('Partitions'))], [false, ['other']]);
 });
 

@@ -51,7 +51,7 @@ const frameFor = (page, ext, surface) => page.frames().find(f => f.url().include
   let s = await launch();
   await s.page.evaluate(async () => {
     const all = [...await window.atmosCore.listPlugins(), ...await window.atmosCore.listServices()];
-    for (const [kind, id] of [['service', 'measures'], ['plugin', 'library-probe']]) await window.atmosCore.approveExtension(kind, id, all.find(p => p.id === id).fingerprint);
+    for (const [kind, id] of [['service', 'measures'], ['plugin', 'library-probe']]) await window.atmosCore.approvePlugin(kind, id, all.find(p => p.id === id).fingerprint);
     const persist = await import('atmos-core/shared/persist.js');
     persist.flushPendingSave();
   });

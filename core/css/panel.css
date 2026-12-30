@@ -1,7 +1,7 @@
 /* A panel's own window (panel.html): Core's
    title bar over one panel (a plugin's frame), or that panel's own top row as the title bar (Atmos Browser's tabs, the Terminal's). The
    window is see-through; Hyprland blurs what's behind it, as the taskbar's.
-   The Terminal's rules are terminal.css's; the frames' are as extension-frames.css has them. */
+   The Terminal's rules are terminal.css's; the frames' are as plugin-frames.css has them. */
 * { margin:0; padding:0; box-sizing:border-box; }
 html { height:100%; width:100%; overflow:hidden; background:transparent; font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif); --ink-rgb:255,255,255; --surface-rgb:22,22,24; --workspace-rgb:5,5,6; --panel-tint-rgb:0,0,0; color:rgb(var(--ink-rgb)); }
 /* The window is glass, Hyprland's blur behind it (the one Blur, main.js tells Hyprland): its title bar at the
@@ -90,7 +90,7 @@ html[data-chrome]:not([data-chrome-peek]) .panel-reveal { display:block; }
 .panel-body > .panel-section { position:absolute; inset:0; }
 .panel-section > .atmos-extension-frame, .panel-section > .atmos-frame-glass-host { position:absolute; inset:0; }
 
-/* Frames (extension-frame-host.js). */
+/* Frames (plugin-frame-host.js). */
 .atmos-extension-stopped { position:absolute; inset:0; margin:auto; width:fit-content; height:fit-content; max-width:min(420px, 80%); padding:14px 18px; border-radius:10px; background:rgba(var(--surface-rgb),.82); backdrop-filter:blur(14px); border:1px solid rgba(var(--ink-rgb),.08); text-align:center; font-size:.78rem; line-height:1.6; color:rgba(var(--ink-rgb),.6); }
 .atmos-extension-stopped strong { color:rgba(var(--ink-rgb),.85); font-weight:600; margin-right:.25em; }
 .atmos-extension-frame { display:block; width:100%; height:100%; border:0; background:transparent; }

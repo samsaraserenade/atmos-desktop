@@ -1,7 +1,7 @@
 /** Versioned persistence for Core-owned shell state and plugin namespaces. */
 
 // id -> { serialize, hydrate }
-const _extensionPersisters = new Map();
+const _pluginPersisters = new Map();
 const _stateNamespaces = new Map(); // id -> { state, defaults, version, serialize, hydrate, migrate }
 const _coreStateNamespaces = new Map();
 
@@ -122,7 +122,7 @@ let _lastLoadedBlob = null;
  * if this runs after load() already parsed a saved blob.
  */
 export function registerPersist(id, { serialize, hydrate }) {
-  _extensionPersisters.set(id, { serialize, hydrate });
+  _pluginPersisters.set(id, { serialize, hydrate });
   if (_lastLoadedBlob !== null) {
     try {
       hydrate(_lastLoadedBlob);
@@ -132,9 +132,9 @@ export function registerPersist(id, { serialize, hydrate }) {
   }
 }
 
-function _serializeExtensions() {
+function _serializePlugins() {
   const out = {};
-  for (const [id, { serialize }] of _extensionPersisters) {
+  for (const [id, { serialize }] of _pluginPersisters) {
     try {
       Object.assign(out, serialize());
     } catch (e) {
@@ -144,8 +144,8 @@ function _serializeExtensions() {
   return out;
 }
 
-function _hydrateExtensions(s) {
-  for (const [id, { hydrate }] of _extensionPersisters) {
+function _hydratePlugins(s) {
+  for (const [id, { hydrate }] of _pluginPersisters) {
     try {
       hydrate(s);
     } catch (e) {
@@ -333,10 +333,10 @@ export function save() {
   _safeField(out, 'extensionState',      () => _serializeStateNamespaces());
 
   // Plugins already isolate per-extension failures internally (see
-  // _serializeExtensions() above), so this one is safe to spread directly —
+  // _serializePlugins() above), so this one is safe to spread directly —
   // but wrap it too in case a future change to that function removes that
   // guarantee.
-  _safeField(out, '__extensions', () => _serializeExtensions());
+  _safeField(out, '__extensions', () => _serializePlugins());
   const extensions = out.__extensions;
   delete out.__extensions;
   if (extensions) Object.assign(out, extensions);
@@ -386,7 +386,7 @@ export function load() {
     _lastLoadedBlob = {};
     _hydrateCoreStateNamespaces(_lastLoadedBlob);
     _hydrateStateNamespaces(_lastLoadedBlob);
-    _hydrateExtensions(_lastLoadedBlob);
+    _hydratePlugins(_lastLoadedBlob);
   }
 
   _stateLoaded = true;
@@ -400,7 +400,7 @@ function _applyLoaded(raw) {
     _lastLoadedBlob = s;
     _hydrateCoreStateNamespaces(s);
     _hydrateStateNamespaces(s);
-    _hydrateExtensions(s);
+    _hydratePlugins(s);
 
   } catch (_e) {
     console.error('[persist] load() failed to apply saved state:', _e);

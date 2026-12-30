@@ -4,10 +4,10 @@
 import { markHtml, CODE_ICON, extensionLabel, RELOAD_ICON, extensionIconHtml, toggleHtml } from './controls.js';
 import { view, approvedThisSession } from './state.js';
 import { escapeHtml } from '../shared/escape-html.js';
-import { managerErrorHtml, refreshExtensions } from './manager.js';
+import { managerErrorHtml, refreshPlugins } from './manager.js';
 import { unmountSettingsPanel, mountSettingsPanel } from './settings-registry.js';
 
-// Trust states that keep a plugin from loading (see extension-trust.cjs).
+// Trust states that keep a plugin from loading (see plugin-trust.cjs).
 export const UNTRUSTED = new Set(['pending', 'changed', 'blocked', 'tampered', 'incompatible']);
 
 /** Whether a restart would load or unload this plugin. */
@@ -76,7 +76,7 @@ const _SANDBOX_WARNING = 'It runs in its own sandboxed frame: it cannot see the 
 const _FULL_ACCESS_WARNING = 'This plugin has full access to your computer. It isn\u2019t sandboxed: it can read and change your files, '
   + 'run programs, and reach everything Atmos and your other plugins keep, keys and sign-ins too. '
   + 'Approve it only if you trust whoever made it.';
-// Full access only to show web pages (extension-access.mjs fullAccessForWebOnly): its code stays in a frame.
+// Full access only to show web pages (plugin-access.mjs fullAccessForWebOnly): its code stays in a frame.
 const _WEB_ONLY_WARNING = 'It has full access only to show web pages, from any site, in a browser session of its own. '
   + 'Its own code runs in a sandboxed frame with an origin of its own: it can\u2019t read your files, run programs, '
   + 'or reach what Atmos and your other plugins keep. It can save what pages download to your Downloads folder '
@@ -193,7 +193,7 @@ function _packageDetailsHtml(extension, { inDetail = false } = {}) {
 }
 
 /** Approval, status and permissions shown under a plugin's row. */
-function _extensionTrustHtml(extension, { inDetail = false } = {}) {
+function _pluginTrustHtml(extension, { inDetail = false } = {}) {
   const summary = extension.permissionSummary || [];
   const status = extension.status;
   // Removed this session and stopped then, and the removal cancelled since (main.js _stopRemovedNow).
@@ -316,7 +316,7 @@ export function installedCardHtml(extension, { remove = '', below = '', removing
           <div class="sm-card-name">${escapeHtml(label)}${_developerMarkHtml(extension)}${_signatureBadge(extension)}</div>
           <div class="sm-card-detail">${_cardDetail(extension)}</div>
         </div>`;
-  const trust = _extensionTrustHtml(extension, { inDetail });
+  const trust = _pluginTrustHtml(extension, { inDetail });
   // An app with a slot on the taskbar too: shown there once you say.
   const slot = extension.frame?.slot;
   const onTaskbar = slot && !slot.only && extension.enabled && extension.active
@@ -382,7 +382,7 @@ export function wireInstalledCards(host = view.listEl) {
       const body = card.querySelector('[data-extension-settings-body]');
       if (!surface || !body) return;
       if (!body.hidden) { unmountSettingsPanel(surface.id); body.hidden = true; return; }
-      const where = await Promise.resolve(window.atmosCore?.openExtensionSettings?.(kind, id)).catch(() => 'here');
+      const where = await Promise.resolve(window.atmosCore?.openPluginSettings?.(kind, id)).catch(() => 'here');
       if (where === 'window') return;
       body.hidden = false;
       mountSettingsPanel(surface.id, body);
@@ -397,34 +397,34 @@ export function wireInstalledCards(host = view.listEl) {
           return;
         }
         if (action === 'approve') {
-          const result = await window.atmosCore?.approveExtension?.(kind, id, extension.fingerprint);
+          const result = await window.atmosCore?.approvePlugin?.(kind, id, extension.fingerprint);
           if (result?.loaded?.length) {
             // Loaded at once (the frame host registers its surfaces, from
             // the main process's extensions:loaded): say so on its card.
             for (const item of result.loaded) approvedThisSession.add(`${item.kind}:${item.id}`);
-            await refreshExtensions();
+            await refreshPlugins();
             return;
           }
           // Stopped this session: it starts at the next start; the card says so.
-          if (extension.stoppedNow) { await refreshExtensions(); return; }
+          if (extension.stoppedNow) { await refreshPlugins(); return; }
           extension.approvalChanged = true;
         } else if (action === 'revoke') {
-          const result = await window.atmosCore?.revokeExtensionApproval?.(kind, id);
+          const result = await window.atmosCore?.revokePluginApproval?.(kind, id);
           extension.approvalChanged = true;
           // Stopped at once (main.js _stopNow), with anything that needed it.
-          if (result?.stopped?.length) { await refreshExtensions(); return; }
+          if (result?.stopped?.length) { await refreshPlugins(); return; }
         } else if (action === 'stand-in') {
           // main.js asks for the folder and the confirmation (the system's dialogs).
           const result = await window.atmosCore?.chooseStandIn?.(id);
           if (!result) { button.disabled = false; return; }
-          await refreshExtensions();
+          await refreshPlugins();
           return;
         } else if (action === 'stand-in-clear') {
           await window.atmosCore?.clearStandIn?.(id);
-          await refreshExtensions();
+          await refreshPlugins();
           return;
         } else if (action === 'keep-disabled') {
-          await window.atmosCore?.setExtensionEnabled?.(kind, id, false);
+          await window.atmosCore?.setPluginEnabled?.(kind, id, false);
           extension.enabled = false;
         }
         view.redraw();
@@ -474,9 +474,9 @@ export function wireInstalledCards(host = view.listEl) {
       const nextEnabled = toggle.checked;
       toggle.disabled = true;
       try {
-        await window.atmosCore?.setExtensionEnabled?.(kind, id, nextEnabled);
+        await window.atmosCore?.setPluginEnabled?.(kind, id, nextEnabled);
         extension.enabled = nextEnabled;
-        if (isSlotOnly(extension)) await refreshExtensions(); // started or gone already
+        if (isSlotOnly(extension)) await refreshPlugins(); // started or gone already
         else view.redraw();
       } catch (error) {
         toggle.checked = !nextEnabled;

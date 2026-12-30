@@ -16,7 +16,7 @@
  *   → { web, openExternally(url), isWebExtension(ref), topFrameOf(frame, mainFrame), reloadAtmos(win), isWebExtensionFrame(frame) }
  */
 const path = require('path');
-const links = require('../../plugins/extension-links.cjs');
+const links = require('../../plugins/plugin-links.cjs');
 const { fileReplaced } = require('../command/session-control.cjs');
 const { terminalEnv } = require('../terminal/terminal-host.cjs');
 const { appEnv: filesAppEnv, createOpener: createFileOpener } = require('../files/host/files-open.cjs');
@@ -184,7 +184,7 @@ function createWebMain({
       attachWebview: (...args) => _web.attachWebview(...args),
       openChild: _surfaceChild,
     });
-    // Its hidden plugins aren't put to sleep while it plays sound (extension-frame-host.js).
+    // Its hidden plugins aren't put to sleep while it plays sound (plugin-frame-host.js).
     contents.on('audio-state-changed', event => { if (!contents.isDestroyed()) contents.send('page:sound', event.audible === true); });
     // No Bluetooth device for Atmos's own pages and frames: unanswered,
     // Electron would pick the first one it finds (the browser's pages are

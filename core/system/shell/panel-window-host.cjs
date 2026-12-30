@@ -46,7 +46,7 @@
  */
 const { lua } = require('../windows/hypr.cjs');
 const { PANEL_ID } = require('../windows/window-roles.cjs');
-const { withoutInvisibles } = require('../../plugins/extension-frames.cjs');
+const { withoutInvisibles } = require('../../plugins/plugin-frames.cjs');
 
 const fs = require('fs');
 const path = require('path');

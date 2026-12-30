@@ -7,11 +7,11 @@
  *   createBackgroundMain({ electron, page, roles, ROLE, coreDir, frames, ... })
  *     page, roles, ROLE   the gate every channel is registered through
  *     shellMode(), trust(), panelWindows(), fontDefaults()   main.js's own, as they are now
- *     described           extension-describe.cjs's: whether one may call another's method
- *   → { backgroundExtensions(), startBackgroundHost(), relay }
+ *     described           plugin-describe.cjs's: whether one may call another's method
+ *   → { backgroundPlugins(), startBackgroundHost(), relay }
  */
 const path = require('path');
-const { refOf } = require('./extension-dependencies.cjs');
+const { refOf } = require('./plugin-dependencies.cjs');
 const { createFrameRelay } = require('./frame-relay.cjs');
 
 function createBackgroundMain({
@@ -41,7 +41,7 @@ function createBackgroundMain({
     if (entry.access === 'sandboxed' || entry.kind === 'service') return 'background';
     return _surfaceOf(entry, 'boot')?.runsIn === 'background' ? 'background' : 'desktop';
   }
-  function _backgroundExtensions() {
+  function _backgroundPlugins() {
     if (!_shellMode() || !_trust()) return [];
     if (_backgroundRefs) return _backgroundRefs;
     _backgroundRefs = _framedEntries().filter(entry => {
@@ -57,7 +57,7 @@ function createBackgroundMain({
     return [..._panelWindowSpecs().values()].filter(spec => spec.resident && spec.ref).map(spec => spec.ref);
   }
   // The desktop window asks which boot frames are another window's (it starts the others).
-  _page.handle('frames:elsewhere', [ROLE.desktop], () => [..._backgroundExtensions(), ..._appExtensions()]);
+  _page.handle('frames:elsewhere', [ROLE.desktop], () => [..._backgroundPlugins(), ..._appExtensions()]);
 
   // Made as Atmos starts when a plugin's boot frame lives there, else only once something is asked of it.
   function _startBackgroundHost() {
@@ -70,7 +70,7 @@ function createBackgroundMain({
       },
     });
     // It speaks for the plugins whose boot frames it holds, and no other.
-    _roles.assign(win.webContents, { role: ROLE.background, extensions: _backgroundExtensions() });
+    _roles.assign(win.webContents, { role: ROLE.background, extensions: _backgroundPlugins() });
     win.on('page-title-updated', event => event.preventDefault());
     // What its page and boot frames say, in the session's log (atmos-run).
     win.webContents.on('console-message', (...args) => {
@@ -84,7 +84,7 @@ function createBackgroundMain({
       _relay.windowGone(contents);
       if (_background === win) _background = null;
       // Gone (a crash): another in a moment, if it held any.
-      if (_backgroundExtensions().length) setTimeout(_startBackgroundHost, 1000);
+      if (_backgroundPlugins().length) setTimeout(_startBackgroundHost, 1000);
     });
   }
   app.on('will-quit', () => { _backgroundQuitting = true; });
@@ -143,7 +143,7 @@ function createBackgroundMain({
       // A plugin's state is the desktop window's.
       if (target === 'window:desktop' || kind === 'state' || kind === 'panel' || kind === 'hub') return desktop;
       if (_appExtensions().includes(target)) return _panelWindows()?.contentsFor(target) ?? null;
-      return _backgroundExtensions().includes(target) ? _backgroundContents() : desktop;
+      return _backgroundPlugins().includes(target) ? _backgroundContents() : desktop;
     },
     send: (contents, message, how = 'request') => _whenLoaded(contents, () => contents.send(how === 'push' ? 'frames:push' : 'frames:relay', message)),
     // The windows that hold plugin frames.
@@ -172,7 +172,7 @@ function createBackgroundMain({
   // Each topic says which roles may push it (frame-relay.cjs PUSH_TOPICS).
   _page.on('frames:push', [ROLE.desktop, ROLE.background, ROLE.panel], (event, message) => { _relay.push(event, message); });
 
-  return { backgroundExtensions: _backgroundExtensions, startBackgroundHost: _startBackgroundHost, relay: _relay };
+  return { backgroundPlugins: _backgroundPlugins, startBackgroundHost: _startBackgroundHost, relay: _relay };
 }
 
 module.exports = { createBackgroundMain };

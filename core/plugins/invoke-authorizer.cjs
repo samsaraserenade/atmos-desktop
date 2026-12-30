@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Who may call a plugin's main.cjs IPC handlers. extension-host.cjs asks
+ * Who may call a plugin's main.cjs IPC handlers. plugin-host.cjs asks
  * `authorize` before every handler runs; the relay between Atmos's windows
  * (frame-relay.cjs) asks `authorizeCall` before a method another plugin
  * exposed. Moved out of main.js so it can be unit-tested
@@ -14,9 +14,9 @@
  *
  * A plugin reaches another's IPC handlers, events, exposed methods and
  * resource providers only when it declares it in "permissions.invokes" and
- * the other lists them in "exports" for its access (extension-permissions.cjs).
+ * the other lists them in "exports" for its access (plugin-permissions.cjs).
  */
-const { reachOf: permittedReach, reaches } = require('./extension-permissions.cjs');
+const { reachOf: permittedReach, reaches } = require('./plugin-permissions.cjs');
 
 const NONE = Object.freeze({ ipc: Object.freeze([]), events: Object.freeze([]), methods: Object.freeze([]) });
 const NOUNS = Object.freeze({ ipc: 'handler', methods: 'method' });

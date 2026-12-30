@@ -11,7 +11,7 @@
  *   "links":       { "website": "https://…", "source": "https://…", "x": "https://…",
  *                    "discord": "https://…", "support": "https://…", "docs": "https://…" }
  *
- * The packers (the SDK's pack.cjs, Atmos's pack-extensions.cjs) copy each
+ * The packers (the SDK's pack.cjs, Atmos's pack-plugins.cjs) copy each
  * picture out of the package and put it beside it, named after it
  * (quill-0.8.0.banner.webp), with its size and SHA-256 in the index, so
  * Settings can show a plugin before it's installed and check every

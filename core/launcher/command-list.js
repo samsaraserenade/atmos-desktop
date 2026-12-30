@@ -167,8 +167,8 @@ function appRow(app) {
  * ("next" in what Wallpaper says it does): that's no command it named.
  */
 export function choosableForUser(row, { typedBy = null, opener = null } = {}) {
-  if (typedBy && parseCommand(typedBy.text).name && fromAnotherExtension(row, typedBy.extension)) return false;
-  if (row?.danger && [opener, typedBy].some(by => by && fromAnotherExtension(row, by.extension))) return false;
+  if (typedBy && parseCommand(typedBy.text).name && fromAnotherPlugin(row, typedBy.extension)) return false;
+  if (row?.danger && [opener, typedBy].some(by => by && fromAnotherPlugin(row, by.extension))) return false;
   // Atmos's own destructive rows (Shut down now) likewise: any plugin's text or bar.
   if (row?.danger && !row.enter?.run?.source && (opener || typedBy)) return false;
   if ((row?.settings || row?.launch || row?.loose) && (opener || typedBy)) return false;
@@ -286,7 +286,7 @@ function targetMatches(query, targets) {
 /**
  * Every command in the order the bar lists them, each with `source` (the
  * plugin's "plugin:<id>", or null for Atmos's own), `sourceLabel`,
- * * `rank`. `sources` is what extension-frame-host.js extensionCommandSources()
+ * * `rank`. `sources` is what plugin-frame-host.js extensionCommandSources()
  * gives: [{ plugin, label, rank, commands }]; `power`, `terminal` and
  * `screenshot`, whether the power commands (POWER_COMMANDS), rev/terminal
  * and rev/screenshot are listed.
@@ -343,7 +343,7 @@ export function findAnswer(query, answer) {
   if (more > 0) notes.push({ note: `${answer.capped ? 'And more' : `${more.toLocaleString('en')} more`}: type more of the name to narrow it down.` });
   return [...rows, ...notes];
 }
-const runsExtension = (command, source, args = '', value = null) => ({ run: { command: command.name, source, args, value } });
+const runsPlugin = (command, source, args = '', value = null) => ({ run: { command: command.name, source, args, value } });
 // `prefer`: the command the text is for when two share its name (the one whose row completed it).
 const completes = (text, prefer = null) => (prefer ? { complete: text, prefer } : { complete: text });
 const ownedBy = item => (item.source ? { name: item.name, source: item.source } : null);
@@ -421,7 +421,7 @@ function commandRow(item, typed = '') {
     glyph: item.glyph || 'command',
     ...(item.settings ? { settings: true } : {}),
     source: item.sourceLabel || '',
-    enter: more ? completes(`${name} `, ownedBy(item)) : item.source ? runsExtension(item, item.source) : runs(item.name),
+    enter: more ? completes(`${name} `, ownedBy(item)) : item.source ? runsPlugin(item, item.source) : runs(item.name),
     tab: completes(`${name}${more || item.optionalArgs ? ' ' : ''}`, ownedBy(item)),
   };
 }
@@ -644,7 +644,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     if (!command.suggests) {
       return result([{
         title: `${titleOf(command)}${args ? `: ${args}` : ''}`, glyph: 'command', source: command.sourceLabel || '',
-        action: 'Run', enter: runsExtension(command, command.source, args), tab: completes(`${command.name} ${args}`, ownedBy(command)),
+        action: 'Run', enter: runsPlugin(command, command.source, args), tab: completes(`${command.name} ${args}`, ownedBy(command)),
       }]);
     }
     const ask = { source: command.source, name: command.name, args };
@@ -657,7 +657,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const shared = commands.filter(item => item.name === command.name).length > 1;
     const rows = answer.rows.map(row => (row.heading !== undefined || row.note !== undefined ? row : {
       title: row.title, sub: row.sub, source: shared ? command.sourceLabel || '' : '', action: row.action || 'Run', danger: row.danger === true, stale,
-      enter: runsExtension(command, command.source, args, row.value),
+      enter: runsPlugin(command, command.source, args, row.value),
       // Tab puts what the row says to type in the bar (go General); a row without, Tab passes over.
       tab: row.complete ? completes(`${command.name} ${row.complete}`, ownedBy(command)) : null,
     }));
@@ -754,9 +754,9 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
  * Text a plugin puts in the bar (atmos.commands.open or .field, or a
  * result's `fill`): one line, at most 200 characters, a command (rev/…),
  * else just rev/. What the bar then chooses for the user is limited
- * (`fromAnotherExtension`): never another plugin's command.
+ * (`fromAnotherPlugin`): never another plugin's command.
  */
-export function textFromExtension(text) {
+export function textFromPlugin(text) {
   const value = String(text ?? '').replace(/[\r\n]+/g, ' ').trimStart().slice(0, 200);
   return isCommand(value) ? value : PREFIX;
 }
@@ -793,7 +793,7 @@ export function mergeFollow({ handed, value, next, caret = String(value ?? '').l
  * put any text in), such a row is never chosen for the user: they pick it
  * themselves.
  */
-export function fromAnotherExtension(row, source) {
+export function fromAnotherPlugin(row, source) {
   const owner = row?.enter?.run?.source ?? row?.enter?.prefer?.source ?? null;
   return !!owner && owner !== source;
 }

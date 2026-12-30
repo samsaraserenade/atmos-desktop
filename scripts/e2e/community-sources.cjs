@@ -73,12 +73,12 @@ async function launch() {
   return { app, page, logs, errors };
 }
 async function openManager(page) {
-  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionManager());
+  await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openPluginManager());
   await page.waitForSelector('[data-store-sources]', { timeout: 10000 });
   await page.waitForTimeout(300);
 }
 /** Its own page in the store. */
-const openWeather = page => page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', 'weather'));
+const openWeather = page => page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openPluginCard('plugin', 'weather'));
 const text = page => page.evaluate(() => document.getElementById('settings-menu-list').innerText.replace(/\s+/g, ' ').trim());
 const card = (page, selector) => page.evaluate(sel => document.querySelector(sel)?.innerText.replace(/\s+/g, ' ').trim() ?? null, selector);
 const weather = page => page.evaluate(async () => {

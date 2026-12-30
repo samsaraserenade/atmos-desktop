@@ -192,7 +192,7 @@ export async function renderDesktopSession(host) {
     else autohide.checked = !autohide.checked;
     autohide.disabled = false;
   });
-  // Notifications (extension-preferences.cjs): on unless switched off.
+  // Notifications (plugin-preferences.cjs): on unless switched off.
   const notificationsApi = window.atmosCore?.notifications;
   const notifyToggle = host.querySelector('.sm-notify-on input');
   const tryButton = host.querySelector('.sm-notify-try');

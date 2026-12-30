@@ -101,7 +101,7 @@ function packageFiles(root, outDir, extraLeftOut = []) {
   return out.sort();
 }
 
-// ── The zip (what Atmos's extension-package.cjs reads) ───────────────────
+// ── The zip (what Atmos's plugin-package.cjs reads) ───────────────────
 
 const DOS_DATE = ((2000 - 1980) << 9) | (1 << 5) | 1; // fixed: the same files give the same bytes
 function crc32(buffer) {

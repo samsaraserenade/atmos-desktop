@@ -2,7 +2,7 @@
  * The first script of every document Atmos serves a plugin that doesn't
  * declare "webrtc" (atmos-ext-protocol.cjs): its frame.html and any HTML
  * page of its own. What stops it connecting is the Connection-Allowlist header
- * (extension-frames.cjs, frameConnections), a blank frame of its own included;
+ * (plugin-frames.cjs, frameConnections), a blank frame of its own included;
  * this makes the names plainly not there, for code that looks. They go before
  * the plugin's own code runs, as properties it can't delete, redefine or
  * write back. A classic script, so it runs as it is parsed, ahead of the

@@ -91,7 +91,7 @@ test('main.js, and all that moved out of it into core/system, registers every ch
   assert.ok(folders.includes('terminal') && folders.includes('shell'), folders.join());
   const moved = folders.flatMap(dir => {
     const folder = path.join(__dirname, '..', dir);
-    return fs.readdirSync(folder).filter(name => name.endsWith('.cjs') && !name.endsWith('.test.cjs') && !['ipc-gate.cjs', 'extension-host.cjs'].includes(name)).map(name => ({ name, text: fs.readFileSync(path.join(folder, name), 'utf8') }));
+    return fs.readdirSync(folder).filter(name => name.endsWith('.cjs') && !name.endsWith('.test.cjs') && !['ipc-gate.cjs', 'plugin-host.cjs'].includes(name)).map(name => ({ name, text: fs.readFileSync(path.join(folder, name), 'utf8') }));
   });
   for (const { name, text } of moved) {
     assert.doesNotMatch(text, /ipcMain/, `${name} has only the gate it was given`);
@@ -135,7 +135,7 @@ test('main.js, and all that moved out of it into core/system, registers every ch
   }
   // Every channel the Atmos page's preload uses is one of them, or the web
   // engine's (web:…: a gate of its own, in the plugin that brings it), or
-  // a plugin's (extension-host.cjs).
+  // a plugin's (plugin-host.cjs).
   const preload = fs.readFileSync(path.join(__dirname, '..', '..', 'preload.js'), 'utf8');
   const used = [...preload.matchAll(/ipcRenderer\.(?:invoke|send|sendSync)\('([^']+)'/g)].map(match => match[1]);
   for (const channel of used) assert.ok(channels.has(channel) || channel.startsWith('web:'), `${channel} (used by the page) is gated`);
@@ -155,7 +155,7 @@ test('main.js, and all that moved out of it into core/system, registers every ch
 test('a developer stand-in is set only by the user: the page asks, main shows the folder picker and the warning, nothing else writes it', () => {
   const core = path.join(__dirname, '..', '..');
   const source = fs.readFileSync(path.join(core, 'main.js'), 'utf8');
-  const standIns = fs.readFileSync(path.join(core, 'plugins', 'extension-stand-ins.cjs'), 'utf8');
+  const standIns = fs.readFileSync(path.join(core, 'plugins', 'plugin-stand-ins.cjs'), 'utf8');
   // Both channels answer the Atmos page only (a plugin's frame is refused: the first test).
   const handler = name => {
     const start = standIns.indexOf(`_page.handle('extensions:${name}', [ROLE.desktop], `);
@@ -171,11 +171,11 @@ test('a developer stand-in is set only by the user: the page asks, main shows th
   const picker = choose.indexOf('await _choose(event, pick)');
   const warning = choose.indexOf('dialog.showMessageBox(');
   const refused = choose.indexOf('if (response !== 1) return null;');
-  const stored = choose.indexOf('_extensionPreferences().setStandIn(base.id, folder)');
+  const stored = choose.indexOf('_pluginPreferences().setStandIn(base.id, folder)');
   assert.ok(picker > 0 && picker < warning && warning < refused && refused < stored, 'picker, then warning, then stored');
   assert.match(choose, /const folder = path\.resolve\(picked\.filePaths\[0\]\);/);
   assert.match(choose, /standInProblem\(/, 'the folder is checked before the question');
-  assert.match(handler('clear-stand-in'), /_extensionPreferences\(\)\.clearStandIn\(id\)/);
+  assert.match(handler('clear-stand-in'), /_pluginPreferences\(\)\.clearStandIn\(id\)/);
   // Nothing else in Core writes it.
   const writers = [];
   const walk = dir => {
@@ -188,19 +188,19 @@ test('a developer stand-in is set only by the user: the page asks, main shows th
     }
   };
   walk(core);
-  assert.deepEqual(writers.sort(), ['plugins/extension-preferences.cjs', 'plugins/extension-stand-ins.cjs']);
+  assert.deepEqual(writers.sort(), ['plugins/plugin-preferences.cjs', 'plugins/plugin-stand-ins.cjs']);
   assert.equal(standIns.match(/setStandIn\(/g).length, 1, 'stored in one place');
   // What plugins reach (their frames' bridge and SDK, a main.cjs's
   // context, their own IPC channels, the files Core serves them) has no
   // way to it.
-  for (const file of ['plugins/extension-bridge.js', 'sdk/atmos-sdk.js', 'sdk/frame.js', 'plugins/extension-host.cjs', 'plugins/atmos-ext-protocol.cjs', 'plugins/invoke-authorizer.cjs']) {
+  for (const file of ['plugins/plugin-bridge.js', 'sdk/atmos-sdk.js', 'sdk/frame.js', 'plugins/plugin-host.cjs', 'plugins/atmos-ext-protocol.cjs', 'plugins/invoke-authorizer.cjs']) {
     assert.doesNotMatch(fs.readFileSync(path.join(core, file), 'utf8'), /stand-in|StandIn|extension-preferences/, file);
   }
-  const { createExtensionHost } = require('../../plugins/extension-host.cjs');
-  assert.match(createExtensionHost({}).scopedChannel('plugin', 'finance', 'choose-stand-in'), /^atmos-extension:plugin:finance:/);
+  const { createPluginHost } = require('../../plugins/plugin-host.cjs');
+  assert.match(createPluginHost({}).scopedChannel('plugin', 'finance', 'choose-stand-in'), /^atmos-extension:plugin:finance:/);
   // No flag sets it: the catalog's stand-ins are the preferences file's.
   const session = source.slice(source.indexOf('function _standInsThisSession()'), source.indexOf('\n}', source.indexOf('function _standInsThisSession()')));
-  assert.match(session, /createExtensionPreferences\(_PREFERENCES_FILE\)\.standIns\(\)/);
+  assert.match(session, /createPluginPreferences\(_PREFERENCES_FILE\)\.standIns\(\)/);
   assert.doesNotMatch(session, /argv|env/);
   assert.match(source, /standIns: _standInsThisSession,/);
 });

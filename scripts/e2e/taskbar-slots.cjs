@@ -18,7 +18,7 @@
 // Usage: node scripts/e2e/taskbar-slots.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
-const { isolatedEnv, atmosWindow, optionalExtensionsRoot } = require('./isolate.cjs');
+const { isolatedEnv, atmosWindow, optionalPluginsRoot } = require('./isolate.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'taskbar-slots'));
@@ -72,7 +72,7 @@ let app;
 async function start(name) {
   app = await electron.launch({
     executablePath: ELECTRON, cwd: repo,
-    args: [repo, `--extensions-root=${optionalExtensionsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
+    args: [repo, `--extensions-root=${optionalPluginsRoot()}`, '--no-sandbox', '--disable-gpu', '--ozone-platform=wayland'],
     env: { ...env, ATMOS_SESSION: '1', XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: 'E2E' },
   });
   const log = fs.createWriteStream(path.join(out, `${name}.log`));
@@ -99,7 +99,7 @@ const slots = bar => bar.evaluate(() => [...document.querySelectorAll('.taskbar-
 })));
 const until = async (test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await sleep(100); } };
 const keys = async bar => (await slots(bar)).map(item => item.key).join();
-const approve = (page, id) => page.evaluate(async name => { const item = (await window.atmosCore.listPlugins()).find(entry => entry.id === name); return window.atmosCore.approveExtension('plugin', name, item.fingerprint); }, id);
+const approve = (page, id) => page.evaluate(async name => { const item = (await window.atmosCore.listPlugins()).find(entry => entry.id === name); return window.atmosCore.approvePlugin('plugin', name, item.fingerprint); }, id);
 
 (async () => {
   try {
@@ -120,7 +120,7 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     check('…clicked again: the date under it', await until(async () => (await clockLines()).sub === both.sub) && (await clockLines()).size === both.size, await clockLines());
     for (const id of ['word-clock', 'sky', 'no-slot']) await approve(page, id);
     const turn = (key, on) => page.evaluate(([name, value]) => window.atmosCore.taskbar.turnSlot(name, value), [key, on]);
-    const enable = (id, on) => page.evaluate(([name, value]) => window.atmosCore.setExtensionEnabled('plugin', name, value), [id, on]);
+    const enable = (id, on) => page.evaluate(([name, value]) => window.atmosCore.setPluginEnabled('plugin', name, value), [id, on]);
     await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock');
     const word = (await slots(bar))[0];
     check('approved: Word Clock, only a slot, is there, left of the clock, its markup only text; Sky, an app, isn\'t', await keys(bar) === 'plugin:word-clock,plugin:clock' && word.text === 'half past <b>three</b>' && !word.markup, await slots(bar));
@@ -132,7 +132,7 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     current = 'Settings';
     // A plugin's own page on Settings → Plugins, wherever Settings is drawn.
     const card = async id => {
-      await page.evaluate(async name => (await import('atmos-core/settings/settings-menu.js')).openExtensionCard('plugin', name), id);
+      await page.evaluate(async name => (await import('atmos-core/settings/settings-menu.js')).openPluginCard('plugin', name), id);
       return until(async () => { for (const candidate of app.windows()) if (await candidate.evaluate(name => !!document.querySelector(`.sm-extension-card[data-key="plugin:${name}"] input`), id).catch(() => false)) return candidate; return null; });
     };
     const flip = (settings, id, which) => settings?.evaluate(([name, row]) => document.querySelector(`.sm-extension-card[data-key="plugin:${name}"] .sm-card-main${row} input`).click(), [id, which]);
@@ -307,9 +307,9 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     await stop();
     ({ page, bar } = await start('off'));
     check('off through a restart: not there, and not running', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:sky') && await watched('clock') === false, await slots(bar));
-    await page.evaluate(() => window.atmosCore.setExtensionEnabled('plugin', 'clock', true));
+    await page.evaluate(() => window.atmosCore.setPluginEnabled('plugin', 'clock', true));
     check('switched on: started now, in its old place', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky') && await watched('clock') === true, await slots(bar));
-    await page.evaluate(() => window.atmosCore.revokeExtensionApproval('plugin', 'word-clock'));
+    await page.evaluate(() => window.atmosCore.revokePluginApproval('plugin', 'word-clock'));
     check('Word Clock\'s approval removed: its slot gone', await until(async () => await keys(bar) === 'plugin:clock,plugin:sky'), await slots(bar));
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));

@@ -16,12 +16,12 @@
  *
  * Commands are Atmos's own and those plugins declare (SDK 1.3), listed
  * by what's showing; what's offered for what's typed is command-list.js.
- * A plugin's command runs in its own frame (extension-frame-host.js
- * requestExtensionCommand): what's typed after its name goes to it alone,
+ * A plugin's command runs in its own frame (plugin-frame-host.js
+ * requestPluginCommand): what's typed after its name goes to it alone,
  * and what it sends back is cleaned and shown as text. ↑↓ choose, Enter
  * runs (or completes a command that needs more), Tab completes, Esc clears
  * and then closes. Shift+Enter runs a plugin's command and goes to its
- * panel; Alt+Enter runs it where you are (runExtensionCommand).
+ * panel; Alt+Enter runs it where you are (runPluginCommand).
  *
  * A frame can open the bar with text (rev/ typed in a field of its own),
  * and keys typed there before the bar had the keyboard follow while nothing
@@ -36,7 +36,7 @@
  */
 import {
   PLACEHOLDER, SETTINGS_PAGES, POWER_COMMANDS, suggest, findRows, cleanSuggestions, cleanResult, cleanOptionValues, parseCommand,
-  textFromExtension, ownCommand, choosableForUser as choosableFor, mergeFollow, appsByUse, openedNow,
+  textFromPlugin, ownCommand, choosableForUser as choosableFor, mergeFollow, appsByUse, openedNow,
 } from './command-list.js';
 import { registerCoreStateNamespace, scheduleSave } from '../shared/persist.js';
 import { activatePanelPlugin, getActivePanelPluginId, isWindowedPanel, listPanelPlugins } from '../desktop/panel-registry.js';
@@ -49,9 +49,9 @@ import { runScreenshot, screenshotAvailable } from '../desktop/screenshot.js';
 import { inShell } from '../desktop/taskbar.js';
 import { listMarkup } from './command-bar-view.js';
 import {
-  extensionCommandSources, extensionPanelId, giveKeyboardBack, requestExtensionCommand, runExtensionCommand,
-  showExtensionPanel,
-} from '../plugins/extension-frame-host.js';
+  extensionCommandSources, extensionPanelId, giveKeyboardBack, requestPluginCommand, runPluginCommand,
+  showPluginPanel,
+} from '../plugins/plugin-frame-host.js';
 
 // Where the keyboard goes as the bar closes for a panel: Atmos's window to
 // the front only for a panel shown in it; one with a window of its own comes
@@ -388,7 +388,7 @@ function scheduleFetch(ask, { force = false } = {}) {
     pendingKey = key;
     let answer;
     try {
-      answer = cleanSuggestions(await requestExtensionCommand(ask.source, ask.name, 'suggest', { args: ask.args, options: { ...userOptions } }));
+      answer = cleanSuggestions(await requestPluginCommand(ask.source, ask.name, 'suggest', { args: ask.args, options: { ...userOptions } }));
     } catch (error) {
       answer = { rows: [{ note: error?.message || 'It didn’t answer.' }], options: [] };
     }
@@ -451,12 +451,12 @@ function choose(index, key, go) {
     fill(step.complete);
     return;
   }
-  if (step.run?.source) runExtension(step.run, index, go);
+  if (step.run?.source) runPlugin(step.run, index, go);
   else if (step.run) run(step.run, go);
 }
 
 /** One of a plugin's commands, in its frame; what it answers decides what the bar does next. */
-async function runExtension({ command, source, args, value }, index, go) {
+async function runPlugin({ command, source, args, value }, index, go) {
   const mine = session;
   activeIndex = index;
   chosenKey = rowKey(rows[index]);
@@ -465,7 +465,7 @@ async function runExtension({ command, source, args, value }, index, go) {
   paint();
   let reply;
   try {
-    reply = cleanResult(await runExtensionCommand(source, command, { args: args || '', value: value ?? null, options: { ...userOptions } }, { go }));
+    reply = cleanResult(await runPluginCommand(source, command, { args: args || '', value: value ?? null, options: { ...userOptions } }, { go }));
   } catch (error) {
     // Closed meanwhile (and maybe opened again): what it says is for a bar that's gone.
     if (!open || session !== mine) return;
@@ -479,7 +479,7 @@ async function runExtension({ command, source, args, value }, index, go) {
   if (reply.fill !== null) {
     // A next step, typed by the extension: its options for its own commands,
     // and none of another's chosen for the user.
-    const text = textFromExtension(reply.fill).replace(/^rev\//i, '');
+    const text = textFromPlugin(reply.fill).replace(/^rev\//i, '');
     presetOptions = reply.options;
     presetSource = source;
     preferred = ownCommand(parseCommand(text).name, source, extensionCommandSources(previousFocus)) || preferred;
@@ -502,7 +502,7 @@ async function runExtension({ command, source, args, value }, index, go) {
     // Shift+Enter: done, so to its panel (the keyboard isn't given back to
     // the one the bar was over: that's going away).
     closeBar({ restoreFocus: false, focus: focusFor(extensionPanelId(source)) });
-    showExtensionPanel(source);
+    showPluginPanel(source);
     if (reply.done) flash(reply.done, where, FLASH_MS);
     return;
   }
@@ -678,7 +678,7 @@ function run({ command, target }, go = false) {
     // Settings' own window (step 7b) comes forward itself; else it's drawn in Atmos's.
     closeBar({ restoreFocus: false, focus: surfaceWindowsHere() ? 'none' : 'desktop' });
     settingsMenu()
-      .then(menu => (command === 'plugins' ? menu.openExtensionManager() : target ? menu.openSettingsPage(target) : menu.openSettingsMenu()))
+      .then(menu => (command === 'plugins' ? menu.openPluginManager() : target ? menu.openSettingsPage(target) : menu.openSettingsMenu()))
       .catch(error => console.warn('[commands] settings failed to load:', error.message));
   }
 }
@@ -954,7 +954,7 @@ window.atmosCore?.onCli?.((id, text) => {
 // choosableForUser).
 window.addEventListener('atmos:command-bar-open', event => {
   const { text = '', options: preset = null, from = null, extension = null } = event.detail || {};
-  const typed = extension ? textFromExtension(text) : String(text);
+  const typed = extension ? textFromPlugin(text) : String(text);
   if (open) closeBar({ restoreFocus: false });
   openCommandBar(typed, { from, options: preset, source: extension });
 });
@@ -965,13 +965,13 @@ window.addEventListener('atmos:command-bar-follow', event => {
   if (!open || !opener || opener.iframe !== detail.from || performance.now() - opener.at > FOLLOW_MS) return;
   // The bar's own window has the field, and what's been typed there: it puts them together (bar.js).
   if (mode === 'window') {
-    link.send('bar', { type: 'follow', handed: opener.text, next: textFromExtension(detail.text) });
+    link.send('bar', { type: 'follow', handed: opener.text, next: textFromPlugin(detail.text) });
     detail.accepted = true;
     return;
   }
   // Typed in the field before the keyboard got here, so before anything typed
   // here since: put back in that order (mergeFollow).
-  const merged = mergeFollow({ handed: opener.text, value: input.value, next: textFromExtension(detail.text), caret: input.selectionEnd ?? input.value.length });
+  const merged = mergeFollow({ handed: opener.text, value: input.value, next: textFromPlugin(detail.text), caret: input.selectionEnd ?? input.value.length });
   if (!merged) return;
   input.value = merged.value;
   opener.text = merged.handed;

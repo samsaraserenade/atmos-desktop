@@ -16,7 +16,7 @@
  *     panelWindows()      the windows' host (panel-window-host.cjs), or null
  *     appCatalog(), launchApp(id), setWallpaper(where), controlPath()
  *     runInTerminal(line), terminalIn(folder)   a new Terminal tab: the line run in it, or started there; false: it didn't open
- *     packages { look(file), install(file, sha256), open(ref) }   a .atmos file in the preview (extension-installs.cjs)
+ *     packages { look(file), install(file, sha256), open(ref) }   a .atmos file in the preview (plugin-installs.cjs)
  *   → { files, prefs, open, openFromApp, registerProtocol, start, … }
  */
 const fs = require('./disk-fs.cjs');

@@ -2,15 +2,15 @@
 /**
  * What Atmos's own pages and frames may use of the browser: location, MIDI,
  * notifications, devices (moved out of main.js 29 Dec 2026, as it was). Only
- * what a plugin declares (extension-permissions.cjs); location only once
+ * what a plugin declares (plugin-permissions.cjs); location only once
  * you press Detect (location-gate.cjs). Web pages have their engine's rules.
  *
  *   createPermissionsMain({ electron, page, roles, ROLE, frames, trust(), surfaceWindows })
  *     page, roles, ROLE   the gate every channel is registered through
  *   → { installBrowserPermissions(activeEntries) }   once Electron is ready, and again when the running plugins change
  */
-const { refOf } = require('../../plugins/extension-dependencies.cjs');
-const { BASELINE_BROWSER } = require('../../plugins/extension-permissions.cjs');
+const { refOf } = require('../../plugins/plugin-dependencies.cjs');
+const { BASELINE_BROWSER } = require('../../plugins/plugin-permissions.cjs');
 const { createLocationGate } = require('./location-gate.cjs');
 const { asksAsSurface } = require('../shell/surface-windows.cjs');
 const { APP_ORIGIN: _APP_ORIGIN, isAppUrl: _isAppUrl, originOf: _originOf } = require('../chromium/app-navigation.cjs');

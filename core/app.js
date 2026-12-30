@@ -17,17 +17,17 @@ import { loadSystemState,
          loadSystemSettings,
          loadSystemBoot }                  from './boot/system-services.js';
 import { listInstalledPlugins,
-         listInstalledServices }           from './plugins/extension-list.js';
+         listInstalledServices }           from './plugins/plugin-list.js';
 import { ensureDefaultPanelPlugin, setWindowedPanels } from './desktop/panel-registry.js';
 import { startCanvasPan }                   from './desktop/canvas-pan.js';
 import { startDesktopMenu }                 from './desktop/desktop-menu.js';
 import { runBootHooks }                    from './boot/boot-registry.js';
-import { loadFramedExtensions, readyWeb }           from './plugins/extension-frame-host.js';
+import { loadFramedPlugins, readyWeb }           from './plugins/plugin-frame-host.js';
 
 // Register the system services' state before loading the shared state blob.
 await loadSystemState();
 load();
-// Plugins removed with their data at this start (extension-manager.cjs):
+// Plugins removed with their data at this start (plugin-manager.cjs):
 // forget their state namespaces (a plugin and a service may use kind-id).
 try {
   const removed = await window.atmosCore?.extensionManager?.takeDataCleanup?.() || [];
@@ -50,7 +50,7 @@ const _elsewhere = document.documentElement.dataset.shell !== undefined
   : [];
 const _plugins = await listInstalledPlugins();
 await readyWeb(_plugins);
-loadFramedExtensions({ plugins: _plugins, services: await listInstalledServices(), elsewhere: _elsewhere });
+loadFramedPlugins({ plugins: _plugins, services: await listInstalledServices(), elsewhere: _elsewhere });
 // Atmos's own panels, after the plugins' (on Linux): the Terminal, Atmos Files.
 registerTerminalPanel();
 registerFilesPanel();
@@ -74,7 +74,7 @@ void startDesktopMenu();
 
 // After an upgrade, plugins are downloaded in the background; once they
 // are, Settings → Plugins shows them waiting for a restart.
-const _showDownloaded = () => import('./settings/settings-menu.js').then(module => module.openExtensionManager()).catch(() => {});
+const _showDownloaded = () => import('./settings/settings-menu.js').then(module => module.openPluginManager()).catch(() => {});
 window.atmosCore?.extensionManager?.onUpgradeDownloaded?.(_showDownloaded);
 // A reminder that an Atmos update is waiting, clicked: Settings → Atmos.
 window.atmosCore?.extensionManager?.onShowManager?.(() => import('./settings/settings-menu.js').then(module => module.openAtmosSettings()).catch(() => {}));

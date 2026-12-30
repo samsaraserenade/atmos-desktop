@@ -10,7 +10,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 
 /**
  * `keepDisplay`: for the checks that send real X input (keys.cjs,
- * browser.cjs, extension-links.cjs), the X display they were run on
+ * browser.cjs, plugin-links.cjs), the X display they were run on
  * (xvfb-run -a's, or a headless sway's own Xwayland) stays; every other check
  * gets none. With one to keep, Wayland's names go: left in, Electron takes
  * Wayland over it, which under xvfb-run from inside your session is your screen
@@ -36,7 +36,7 @@ function isolatedEnv(prefix, { keepDisplay = false } = {}) {
   // ignores it). browser-no-sandbox.cjs takes it out to check the refusal.
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), GSETTINGS_BACKEND: 'memory', DBUS_SESSION_BUS_ADDRESS: `unix:path=${path.join(home, 'no-session-bus')}`, ATMOS_ALLOW_NO_SANDBOX: '1', ATMOS_SESSION: '1' };
   // The plugins it had when they were in this repository (a check's --extensions-root= overrides it).
-  env.ATMOS_EXTENSIONS_ROOT = optionalExtensionsRoot();
+  env.ATMOS_EXTENSIONS_ROOT = optionalPluginsRoot();
   const onX = keepDisplay && !!process.env.DISPLAY;
   for (const name of ['HYPRLAND_INSTANCE_SIGNATURE', ...(keepDisplay ? [] : ['DISPLAY']), ...(onX ? ['WAYLAND_DISPLAY', 'XDG_SESSION_TYPE', 'ELECTRON_OZONE_PLATFORM_HINT'] : []), 'SWAYSOCK', 'I3SOCK', 'XCURSOR_THEME', 'XCURSOR_SIZE']) delete env[name];
   return { home, installRoot, env };
@@ -193,10 +193,10 @@ function extensionsRoot() {
 }
 
 /** For a check that only happens to run with them, as it did when they were here: an empty folder where there are none. */
-function optionalExtensionsRoot() {
+function optionalPluginsRoot() {
   const from = process.env.ATMOS_EXTENSIONS_DIR || path.join(os.homedir(), 'Atmos', 'atmos-extensions');
   if (fs.existsSync(from) && fs.readdirSync(from).length) return extensionsRoot();
   return path.join(__dirname, '..', '..'); // what comes with Atmos alone
 }
 
-module.exports = { extensionsRoot, optionalExtensionsRoot, requireScreenAt100, requireScreen, settingsPage, installCommunityPanel, pageTaskbar, editSavedState, isolatedEnv, savedFrameState, forgetFrameState, atmosWindow };
+module.exports = { extensionsRoot, optionalPluginsRoot, requireScreenAt100, requireScreen, settingsPage, installCommunityPanel, pageTaskbar, editSavedState, isolatedEnv, savedFrameState, forgetFrameState, atmosWindow };

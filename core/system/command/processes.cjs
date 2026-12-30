@@ -22,7 +22,7 @@ function shareOf(pid, read = fs.readFileSync) {
   try { return Number(/^Pss:\s+(\d+) kB$/m.exec(read(`/proc/${pid}/smaps_rollup`, 'utf8'))[1]); } catch { return null; }
 }
 
-/** Which plugin a frame is: "plugin:<id>" (extension-frame-host.js puts it in its address), or null. */
+/** Which plugin a frame is: "plugin:<id>" (plugin-frame-host.js puts it in its address), or null. */
 function extensionOf(url) {
   try {
     const address = new URL(url);

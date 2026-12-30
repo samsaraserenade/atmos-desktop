@@ -25,7 +25,7 @@ fs.mkdirSync(noBundled);
 (async () => {
   const r = { home };
   const app = await electron.launch({
-    executablePath: ELECTRON, args: [repo, `--extensions-root=${noBundled}`, `--dev-extension=${probe}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env,
+    executablePath: ELECTRON, args: [repo, `--extensions-root=${noBundled}`, `--dev-plugin=${probe}`, '--no-sandbox', '--disable-gpu'], cwd: repo, env,
   });
   const page = await atmosWindow(app);
   await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });

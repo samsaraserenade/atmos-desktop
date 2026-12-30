@@ -188,7 +188,7 @@ const _ACCESS_ICONS = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   other: '<circle cx="12" cy="12" r="2"/>',
 };
-// The permission lines Atmos writes (extension-permissions.cjs, extension-trust.cjs) as a short name and an icon.
+// The permission lines Atmos writes (plugin-permissions.cjs, plugin-trust.cjs) as a short name and an icon.
 const _ACCESS_SHORT = new Map([
   ['Runs code in Atmos’s main process, with full access to your computer', ['full', 'Full access to your computer']],
   ['Full access to your computer: it runs outside the sandbox', ['full', 'Full access to your computer']],

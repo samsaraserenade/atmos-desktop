@@ -7,7 +7,7 @@ import { followLook } from './look.js';
 
 followLook();
 const [{ mountSlotPopup }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([
-  import('../plugins/extension-frame-host.js'), import('../plugins/extension-list.js'),
+  import('../plugins/plugin-frame-host.js'), import('../plugins/plugin-list.js'),
 ]);
 mountSlotPopup({
   plugins: await listInstalledPlugins(), services: await listInstalledServices(),

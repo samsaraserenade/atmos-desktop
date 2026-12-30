@@ -6,7 +6,7 @@
  * cleans what a plugin wrote, keeps one plugin from flooding the
  * taskbar, and shows one at a time: on the taskbar (taskbar-slots.cjs NOTICE).
  *
- *   createExtensionNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler, enabled })
+ *   createPluginNotifications({ present, dismiss, onClick, focusPanel, hasClickHandler, enabled })
  *
  * present(notification)        shows it, and again as it changes: `read`, once you clicked it to see what it
  *                              says; `resting`, once its time is up
@@ -26,7 +26,7 @@
  * limits.perWindow per limits.windowMs, with limits.maxQueued waiting
  * (limits.maxQueuedTotal overall).
  */
-const { withoutInvisibles } = require('./extension-frames.cjs');
+const { withoutInvisibles } = require('./plugin-frames.cjs');
 
 const LIMITS = Object.freeze({
   maxTitleLength: 120,
@@ -52,7 +52,7 @@ function cleanText(value, max) {
   return [...text].slice(0, max).join(''); // by character: never half an emoji's code
 }
 
-function createExtensionNotifications({
+function createPluginNotifications({
   present = () => {}, dismiss = () => {}, onClick = () => {}, focusPanel = () => {},
   onAppClick = () => {}, onAppGone = () => {}, hasClickHandler = () => false, enabled = () => true, now = () => Date.now(),
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = timer => clearTimeout(timer),
@@ -230,4 +230,4 @@ function createClickListenerCounts() {
   };
 }
 
-module.exports = { createExtensionNotifications, createClickListenerCounts, sanitizeText: cleanText, allowsNotifications, LIMITS };
+module.exports = { createPluginNotifications, createClickListenerCounts, sanitizeText: cleanText, allowsNotifications, LIMITS };
