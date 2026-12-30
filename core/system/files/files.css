@@ -378,9 +378,9 @@ html[data-square] .files-text-save { border-radius:0; }
 .files-code-keyword, .files-code-heading { color:color-mix(in srgb, var(--files-accent) 72%, rgb(var(--ink-rgb))); }
 .files-code-number { color:color-mix(in srgb, var(--files-accent) 34%, rgb(var(--ink-rgb))); }
 .files-code-call { color:rgb(var(--ink-rgb)); }
-.files-text-bar .files-code-toggle { height:24px; margin-right:6px; padding:0 10px; border:0; border-radius:6px; background:none; color:rgba(var(--ink-rgb),.5); font-size:.7rem; cursor:default; }
-.files-text-bar .files-code-toggle:hover { background:rgba(var(--ink-rgb),.08); }
-.files-text-bar .files-code-toggle[aria-pressed="true"] { color:rgb(var(--ink-rgb)); }
+.files-text-bar .files-code-toggle { flex:none; }
+.files-text-bar .files-code-toggle[aria-pressed="true"] { background:rgba(var(--ink-rgb),.13); color:rgb(var(--ink-rgb)); }
+.files-text-bar .files-code-toggle + .files-code-toggle { margin-left:-4px; } /* 6px apart, as the toolbar's are */
 .files-text-bar .files-code-toggle[hidden] { display:none; }
 .files-text-bar .files-code-toggle.is-under, .files-code-main[hidden] { display:none; }
 /* Markdown formatted (markdown-view.js), where its text would be: the app's font, ink at different strengths, no colours of its own but the code's. */

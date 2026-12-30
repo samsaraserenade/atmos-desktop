@@ -43,6 +43,9 @@ export const UI = Object.freeze({
   // Duplicate: two sheets, a plus on the front one.
   duplicate: ui('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/><path d="M14 11v6M11 14h6"/>'),
   // The preview panel: a window with its right part set off.
+  // A text's own two: read formatted (an open book), and its outline (a list, its parts set in).
+  formatted: ui('<path d="M12 6.5C10 5 7 4.6 3.5 5v13.2c3.5-.4 6.5 0 8.5 1.5 2-1.5 5-1.9 8.5-1.5V5C17 4.6 14 5 12 6.5zM12 6.5v13.2"/>'),
+  outline: ui('<path d="M4 6h16M9 12h11M9 18h11M4.5 12h.01M4.5 18h.01"/>'),
   preview: ui('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14 4.5v15"/><path d="M16.5 8.5h1.5M16.5 11.5h1.5"/>'),
   // A terminal: a window with a prompt.
   terminal: ui('<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9 3 3-3 3M12.5 15h4.5"/>'),

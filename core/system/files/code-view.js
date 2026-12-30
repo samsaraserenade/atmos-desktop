@@ -24,6 +24,7 @@
 import { languageOf, lexLine, outlineOf } from './code.js';
 import { connectionsOf, linksOf } from './code-links.js';
 import { createMarkdownView } from './markdown-view.js';
+import { UI } from './icons.js';
 
 const SPARE = 24;          // lines drawn past the edges of what's in view
 const FOLDS_FROM = 60;     // an outline longer than this shows its sections, closed (if it has a few)
@@ -60,9 +61,10 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
-  toggle.className = 'files-code-toggle';
-  toggle.textContent = 'Outline';
-  toggle.title = 'Show or hide the outline';
+  toggle.className = 'files-tool files-code-toggle';
+  toggle.innerHTML = UI.outline;
+  toggle.setAttribute('aria-label', 'Outline');
+  toggle.title = 'Outline';
   bar.insertBefore(toggle, bar.querySelector('.files-text-save'));
 
   // ── Markdown, formatted ──
@@ -73,8 +75,9 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
     reader.element.hidden = true;
     box.after(reader.element);
     format.type = 'button';
-    format.className = 'files-code-toggle';
-    format.textContent = 'Formatted';
+    format.className = 'files-tool files-code-toggle';
+    format.innerHTML = UI.formatted;
+    format.setAttribute('aria-label', 'Formatted');
     format.title = 'Formatted, or its text to change';
     toggle.before(format);
     format.addEventListener('click', () => { formatted = !reading; read(formatted); focus(); });

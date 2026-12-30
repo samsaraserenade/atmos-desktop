@@ -619,6 +619,13 @@ function plantHome(home) {
     const blob = await waitFor(() => files.evaluate(() => ({ dialog: document.querySelector('.files-dialog h2')?.textContent || null })), value => value?.dialog, 30, 100);
     check('Space on a file that isn\'t text: its properties, as before', blob?.dialog === 'blob.dat', blob);
     await files.keyboard.press('Escape');
+    // Markdown: formatted, with two buttons over it (icons, named for a screen reader).
+    fs.writeFileSync(path.join(docs, 'page.md'), '# A page\n\nWords.\n\n## One\n\nMore.\n\n## Two\n\nThe last.\n');
+    await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].some(el => /page\.md/.test(el.textContent))), Boolean, 40, 100);
+    await pick('page.md');
+    const buttons = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-preview-head .files-code-toggle')].filter(el => el.offsetWidth).map(el => ({ name: el.getAttribute('aria-label'), size: [el.offsetWidth, el.offsetHeight].join(), icon: !!el.querySelector('svg'), on: el.getAttribute('aria-pressed') }))), now => now?.length === 2, 40, 100);
+    if (process.env.ATMOS_E2E_SHOTS === '1') await files.screenshot({ path: path.join(out, 'markdown.png') });
+    check('Markdown: Formatted and Outline are icon buttons', buttons?.map(one => one.name).join() === 'Formatted,Outline' && buttons.every(one => one.icon && one.size === '30,30') && buttons[0].on === 'true', buttons);
     // A code file's git history (history.js, 21 Dec 2026): a bar a commit, the last what's changed since.
     const code = path.join(docs, 'tool.js');
     const git = (...args) => execFileSync('/usr/bin/git', ['-c', 'user.name=T', '-c', 'user.email=t@t', ...args], { cwd: docs, env: { PATH: '/usr/bin:/bin', HOME: home }, stdio: 'ignore' });
