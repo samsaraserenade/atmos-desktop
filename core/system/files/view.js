@@ -236,6 +236,8 @@ export function createView(host, handlers) {
     now = Date.now();
     const total = items.length;
     fitCanvas();
+    // The headings end where the rows do: a scrollbar takes its width from the rows alone.
+    header.style.paddingRight = `${6 + Math.max(0, scroller.offsetWidth - scroller.clientWidth || 0)}px`;
     const from = Math.max(0, Math.floor((scroller.scrollTop - 4) / row) - OVERSCAN);
     const to = Math.min(total - 1, Math.ceil((scroller.scrollTop + scroller.clientHeight - 4) / row) + OVERSCAN);
     const firstShown = Math.max(0, Math.floor((scroller.scrollTop - 4) / row));
