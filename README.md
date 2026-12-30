@@ -13,10 +13,8 @@
 ![Opening Files and Settings from the launcher, turning the wallpaper's hue, dragging the desktop, and changing wallpapers](docs/images/canvas.webp)
 
 Atmos is a desktop for Arch Linux, inspired by Windows. No desktop icons, just
-a space you can drag around like a canvas.
-
-It's free, open source and a solo project, on a custom Wayland compositor based
-on Hyprland.
+a space you can drag around like a canvas. It's free, open source and a solo
+project, on a custom Wayland compositor based on Hyprland.
 
 ## Install
 
