@@ -7,7 +7,6 @@
 //   from inside Finance's panel (its frame has the keyboard):
 //   - Alt+\ opens the command bar, and again closes it;
 //   - Ctrl+` opens nothing: Settings has no key;
-//   - Alt+` held shows Alt+Tab's switcher, Alt up chooses;
 //   - Ctrl+R reloads the panel's frame, and nothing else;
 //   - Esc closes a menu the panel opened;
 //   from inside the Terminal (its shell has the keyboard):
@@ -114,24 +113,6 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
     await sleep(600);
     const settings = await settingsOpen();
     check('Ctrl+` in Finance\'s window doesn\'t open Settings: it has no key', settings === false, { settings });
-
-    current = 'Alt+` from Finance';
-    const switcher = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=switcher'));
-    await intoFrame();
-    await finance.keyboard.down('Alt');
-    await finance.keyboard.press('Backquote');
-    const held = await waitFor(() => switcher.evaluate(() => document.documentElement.dataset.switcher || null), mode => mode === 'hold');
-    const lit = await switcher.evaluate(() => document.querySelector('.switcher-entry.active .switcher-entry-label')?.textContent ?? null);
-    mark = hypr.evals.length;
-    await finance.keyboard.up('Alt');
-    const chosen = await waitFor(() => switcher.evaluate(() => document.documentElement.dataset.switcher || null), mode => mode === null);
-    // What was lit is chosen: a window comes to the front, or a panel of Atmos's shows in its window.
-    const showing = await waitFor(() => desktop(async () => {
-      const registry = await import('atmos-core/core/panel-registry.js');
-      return registry.listPanelPlugins().find(panel => panel.id === registry.getActivePanelPluginId())?.label ?? null;
-    }), label => label === lit, 30);
-    const focused = hypr.evals.slice(mark).some(text => text.includes('hl.dsp.focus'));
-    check('Alt+` held in Finance\'s window shows Alt+Tab\'s switcher; Alt up chooses what\'s lit', held === 'hold' && chosen === null && (showing === lit || focused), { held, lit, showing, chosen, evals: hypr.evals.slice(mark) });
 
     current = 'Esc from Finance';
     // Its answer doesn't matter here, and may still be on its way when the panel reloads below.

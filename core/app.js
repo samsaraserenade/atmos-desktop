@@ -19,7 +19,6 @@ import { loadSystemState,
 import { listInstalledPlugins,
          listInstalledServices }           from './js/core/extension-list.js';
 import { ensureDefaultPanelPlugin, setWindowedPanels } from './js/core/panel-registry.js';
-import { holdSwitcherHere }                 from './js/core/window-keys.js';
 import { startCanvasPan }                   from './js/core/canvas-pan.js';
 import { startDesktopMenu }                 from './js/core/desktop-menu.js';
 import { runBootHooks }                    from './js/core/boot-registry.js';
@@ -67,7 +66,6 @@ if (document.documentElement.dataset.shell !== undefined) {
 
 // Without them, one is shown here.
 ensureDefaultPanelPlugin();
-holdSwitcherHere();
 
 // The desktop as a canvas: a press on the bare desktop, held, moves the apps' windows with the pointer (in the session).
 startCanvasPan();

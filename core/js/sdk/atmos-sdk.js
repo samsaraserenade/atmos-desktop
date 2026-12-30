@@ -278,7 +278,7 @@ const sendKey = event => notify('ui.key', {
 });
 
 function forwardKeys() {
-  // Atmos's own keys (Alt+` the switcher, Alt+\ the command bar) are taken first, before anything of
+  // Atmos's own keys (Alt+\ the command bar) are taken first, before anything of
   // the extension's sees them (this runs before its code loads, and the
   // window's capture phase comes first), even while typing: an extension
   // can't take them, and none of them types anything.
@@ -288,9 +288,6 @@ function forwardKeys() {
     event.stopImmediatePropagation();
     sendKey(event);
   }, true);
-  // Alt coming up, for a switcher held from here (Atmos took the keyboard at
-  // Alt+`, but a quick tap can come up before it did).
-  window.addEventListener('keyup', event => { if (event.key === 'Alt') notify('ui.altup'); }, true);
   // The rest that aren't typing go on to Atmos, after the extension: listening
   // on window (bubbling) runs after its own document listeners, so a key it
   // handled (preventDefault) stays its own.

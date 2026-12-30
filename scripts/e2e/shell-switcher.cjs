@@ -12,8 +12,7 @@
 //   - by the keyboard alone, through linux/hyprland.lua itself (run by Lua
 //     with a stand-in for Hyprland's keys, hypr-keys.lua; its release binds
 //     never run, as on Hyprland on 8 October): Alt+Tab, Tab, Alt up switches;
-//     the arrows move and Enter switches; Esc lets go; those keys the apps' again once it's gone; Alt+` in
-//     Atmos's own window is the same Alt+Tab.
+//     the arrows move and Enter switches; Esc lets go; those keys the apps' again once it's gone.
 // Usage: node scripts/e2e/shell-switcher.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
@@ -296,21 +295,6 @@ const keysOn = async want => { for (let i = 0; i < 60 && keys.on !== want; i++) 
     await keyDown('Alt_L'); await keyUp('Alt_L');
     check('…closed: Esc, Enter, the arrows and Alt are the apps\' again (hyprland.lua says nothing)', keys.on === 'off' && keys.said.length === before, keys.said.slice(before));
 
-    current = 'Alt+` in Atmos\'s window';
-    await sleep(300);
-    await page.keyboard.down('Alt');
-    await page.keyboard.press('Backquote');
-    state = await waitDrawn(value => value.mode === 'hold');
-    const firstLit = state.lit;
-    await page.keyboard.press('Backquote');
-    state = await waitDrawn(value => value.lit !== firstLit);
-    const target = state.labels[state.lit];
-    const heldFromPage = await keysOn('hold');
-    mark = hypr.evals.length;
-    await page.keyboard.up('Alt');
-    const expected = lua.focusWindow({ Steam: '0xb2', Terminal: '0xc3', Viewer: '0xd4', Notes: '0xe5' }[target]);
-    check('Alt+` in Atmos\'s own window is the shell\'s Alt+Tab: held, ` moves on, Alt up there switches',
-      state.mode === 'hold' && heldFromPage && await told(expected, mark) && await placed('0xa4', isHidden, '', mark), { firstLit, state, target, evals: hypr.evals.slice(mark) });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

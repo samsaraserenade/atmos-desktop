@@ -875,8 +875,6 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       deps.frameBusy?.(reason, busy);
     },
     'ui.key': init => deps.dispatchKey?.(init),
-    // Alt came up in the frame (a held switcher, Alt+`, switches).
-    'ui.altup': () => deps.altUp?.(),
     'ui.pointerdown': () => deps.closeMenus?.(),
   };
 

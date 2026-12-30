@@ -2,7 +2,7 @@
  * The panels open in the Atmos session (taskbar-panels.js): each one shown
  * this session, in the order it was first opened. The taskbar lists them so,
  * and never reshuffles them as you switch (click by position); the switcher
- * (Alt+`) lists the same ones, most recent first. Closing one takes it off
+ * (Alt+Tab) lists the same ones, most recent first. Closing one takes it off
  * both until it's opened again.
  */
 export function createOpenPanels() {

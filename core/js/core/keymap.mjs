@@ -22,7 +22,6 @@
  *   browser  Atmos Browser's, in its panel and its pages.
  */
 
-const BACKQUOTE = Object.freeze({ codes: ['Backquote'], keys: ['`'] });
 // The \ | key: US \, UK's left of Z (IntlBackslash, whose key some layouts
 // report as 'Unidentified').
 const BACKSLASH = Object.freeze({ codes: ['IntlBackslash'], keys: ['\\', '|'] });
@@ -33,8 +32,6 @@ const binding = (id, group, label, display, match, extra = {}) => Object.freeze(
 
 export const BINDINGS = Object.freeze([
   // ── Atmos ──
-  binding('switcher', 'atmos', 'Switch panels', 'Alt+`',
-    { alt: true, ctrl: false, shift: false, ...BACKQUOTE }),
   binding('command-bar', 'atmos', 'Launcher', 'Alt+\\',
     { alt: true, ctrl: false, ...BACKSLASH }),
 
@@ -96,7 +93,7 @@ export function bindingFor(event, group = null) {
   return null;
 }
 
-/** The id of Atmos's own binding an event is ('switcher', 'command-bar'), or null. */
+/** The id of Atmos's own binding an event is ('command-bar'), or null. */
 export function atmosKeyFor(event) {
   return bindingFor(event, 'atmos')?.id || null;
 }
@@ -108,9 +105,8 @@ export function atmosKeysForFrames() {
 
 /**
  * Whether Atmos's page takes a key a frame hands over (its SDK's `ui.key`,
- * which the frame host dispatches on the page): Atmos's own keys; Esc (with
- * Alt, it lets go of a held switcher); Alt+Shift+` (back one in it); F11 (a
- * panel's window full screen, or back); and the keys full-access extensions'
+ * which the frame host dispatches on the page): Atmos's own keys; Esc;
+ * F11 (a panel's window full screen, or back); and the keys full-access extensions'
  * background frames declare (`globalCodes`), without Ctrl or Alt. Nothing
  * on the page takes any other, so no other is passed on: a frame's script
  * can make keys up.
@@ -121,7 +117,6 @@ export function takenFromFrames(event, globalCodes = []) {
   const ctrl = !!event.ctrlKey || !!event.metaKey;
   const alt = !!event.altKey;
   if (key === 'Escape' || key === 'F11' || atmosKeyFor(event)) return true;
-  if (alt && !!event.shiftKey && !ctrl && event.code === 'Backquote') return true;
   return !ctrl && !alt && [...globalCodes].includes(String(event.code ?? ''));
 }
 

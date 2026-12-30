@@ -279,9 +279,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     step: back => ipcRenderer.invoke('switcher:step', back === true),
     // A tile middle-clicked: that window (or panel) closed.
     close: index => ipcRenderer.invoke('switcher:close', Number(index)),
-    // Alt+` in Atmos's window, with the shell's windows: Alt+Tab's switcher held (back: Shift), and let go (Alt up).
-    hold: back => ipcRenderer.invoke('switcher:hold', back === true),
-    release: () => ipcRenderer.invoke('switcher:release'),
     size: (width, height) => ipcRenderer.invoke('switcher:size', { width: Number(width), height: Number(height) }),
   },
   // Between the desktop window and the shell's windows (shell-windows.cjs):

@@ -18,7 +18,7 @@
  *               opens it in the browser; on a path that's there, shows it in
  *               Files. Ctrl+click too, the only way in a program that takes the
  *               mouse (terminal-model.js linkPress)
- *   Keys        Atmos's own (Alt+`, Alt+\, Ctrl+`, Ctrl+Shift+`) are taken
+ *   Keys        Atmos's own (Alt+\) are taken
  *               before the terminal sees them (shortcuts.js); everything
  *               else, Ctrl+R and Ctrl+C included, is the shell's
  *

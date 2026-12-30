@@ -10,8 +10,8 @@ const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'C
 
 /**
  * Atmos's and the browser's own shortcuts, taken before a page sees them
- * (Electron's before-input-event): a command name ('switcher', 'command-bar',
- * or one of the browser's), or null for keys that
+ * (Electron's before-input-event): a command name ('command-bar', or one of the
+ * browser's), or null for keys that
  * belong to the page. The table is keymap.mjs, shared with Atmos's page, the
  * SDK and Settings. Single keys are never taken from a page.
  */

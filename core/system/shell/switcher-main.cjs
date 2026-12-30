@@ -74,13 +74,6 @@ function createSwitcherMain({ page: _page, roles: _roles, ROLE, shell: _shell, w
     return true;
   }
   _page.handle('switcher:close', [ROLE.shell], (_event, index) => _closeEntry(Number(index)));
-  // Alt+` in Atmos's own window (window-keys.js), with the shell's windows: Alt+Tab's
-  // switcher, held (on, or back with Shift), and Alt coming up there chooses.
-  _page.handle('switcher:hold', [ROLE.desktop, ROLE.panel, ROLE.shell], (_event, back) => {
-    if (!_switcher) return null;
-    return (back === true ? _switcher.previous() : _switcher.next()) ? true : null;
-  });
-  _page.handle('switcher:release', [ROLE.desktop, ROLE.panel, ROLE.shell], () => (_switcher?.commit() ? true : null));
 
   /** Made with the shell's windows (shell-main.cjs): once, as Atmos starts. */
   function start() {

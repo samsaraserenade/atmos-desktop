@@ -18,7 +18,7 @@ import { atmosKeyFor } from './keymap.mjs';
 const _handlers = new Map();
 const _escapeLayers = new Set();
 
-/** Run `fn(event)` when Atmos's key `id` ('switcher', 'command-bar') is pressed. */
+/** Run `fn(event)` when Atmos's key `id` ('command-bar') is pressed. */
 export function onShortcut(id, fn) {
   _handlers.set(id, fn);
   return () => { if (_handlers.get(id) === fn) _handlers.delete(id); };
@@ -61,8 +61,8 @@ function onShortcutKey(event) {
   if (id) {
     event.preventDefault();
     event.stopImmediatePropagation();
-    // Held down, only the switcher moves on; the rest would flicker.
-    if (event.repeat && id !== 'switcher') return;
+    // Held down, it would flicker.
+    if (event.repeat) return;
     runShortcut(id, event);
     return;
   }

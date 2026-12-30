@@ -1109,8 +1109,6 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
     dispatchKey(init) {
       if (_hasKeyboard(iframe) && takenFromFrames(init, _globalKeyCodes)) _dispatchKey(init);
     },
-    // Not only while it has the keyboard: the switcher took it at Alt+`.
-    altUp() { window.dispatchEvent(new Event('atmos:alt-up')); },
     openMenu(x, y, items, onChange) {
       if (surface.type === 'boot') return Promise.reject(new Error('background frames cannot open menus'));
       const rect = iframe.getBoundingClientRect();

@@ -19,7 +19,7 @@ test('a click, a key or a tap is noted for its own window; Esc, modifiers, held 
   followInput(terminal, clock, () => now);
   const key = (contents, input) => contents.emit('before-input-event', {}, { type: 'keyDown', ...input });
 
-  for (const input of [{ key: 'Escape' }, { key: 'Control', control: true }, { key: 'a', isAutoRepeat: true }, { key: '`', code: 'Backquote', alt: true }, { key: 'a', type: 'keyUp' }]) {
+  for (const input of [{ key: 'Escape' }, { key: 'Control', control: true }, { key: 'a', isAutoRepeat: true }, { key: '\\', code: 'IntlBackslash', alt: true }, { key: 'a', type: 'keyUp' }]) {
     key(files, input);
     assert.equal(clock.has(1), false, JSON.stringify(input));
   }

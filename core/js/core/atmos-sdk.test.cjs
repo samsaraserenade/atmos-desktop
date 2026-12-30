@@ -508,16 +508,14 @@ test('keys: Atmos\'s are taken before the extension sees them, even typing; a de
     env.window.dispatchEvent(event);
     return event;
   };
-  const switcher = press({ key: '`', code: 'Backquote', altKey: true });
-  assert.ok(switcher.defaultPrevented, 'it types nothing');
+  const launcher = press({ key: '\\', code: 'IntlBackslash', altKey: true });
+  assert.ok(launcher.defaultPrevented, 'it types nothing');
   assert.deepEqual(seen, [], 'the extension never saw it');
   assert.deepEqual((await next(message => message.method === 'ui.key')).args[0], {
-    key: '`', code: 'Backquote', ctrlKey: false, shiftKey: false, altKey: true, metaKey: false,
+    key: '\\', code: 'IntlBackslash', ctrlKey: false, shiftKey: false, altKey: true, metaKey: false,
   });
   press({ key: '¬', code: 'Backquote', ctrlKey: true, shiftKey: true });
   assert.equal((await next(message => message.method === 'ui.key')).args[0].shiftKey, true, 'Ctrl+Shift+` (the sidebar)');
-  press({ key: 'Alt', code: 'AltLeft' }, 'keyup');
-  await next(message => message.method === 'ui.altup');
 
   // Space, declared by a background frame: Atmos's, and the frame doesn't
   // also scroll.

@@ -4,8 +4,7 @@
  * moves on (Shift+Tab back) as do the arrows, Alt coming up or Enter
  * chooses, Delete closes, Esc lets go. Hyprland's binds say each (hyprland.lua →
  * atmos-control → main.js), wherever the keyboard is. The keyboard never
- * moves: it stays with the window you're in until you choose. Alt+` in
- * Atmos's window holds the same one (window-keys.js).
+ * moves: it stays with the window you're in until you choose.
  *
  * What it lists: every window (a game's too, on a workspace of its own) and
  * the minimised ones, most recently used first; not Atmos's own window (it's

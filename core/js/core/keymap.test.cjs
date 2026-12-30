@@ -35,27 +35,25 @@ test('Atmos\'s keys are Ctrl or Alt chords, never AltGr, and never a key that ty
   const keymap = await load();
   const atmos = keymap.BINDINGS.filter(item => item.group === 'atmos');
   assert.deepEqual(atmos.map(item => `${item.id} ${item.display}`), [
-    'switcher Alt+`', 'command-bar Alt+\\',
+    'command-bar Alt+\\',
   ]);
   for (const item of atmos) {
     assert.ok(item.match.ctrl !== item.match.alt, `${item.id}: Ctrl or Alt, not both (AltGr types)`);
   }
-  assert.equal(keymap.atmosKeyFor({ key: '`', code: 'Backquote', altKey: true }), 'switcher');
-  assert.equal(keymap.atmosKeyFor({ key: '`', code: 'Backquote', ctrlKey: true }), null, 'Settings has no key: it\'s in the launcher');
+  for (const mods of [{ altKey: true }, { altKey: true, shiftKey: true }, { ctrlKey: true }, { ctrlKey: true, shiftKey: true }]) assert.equal(keymap.atmosKeyFor({ key: '`', code: 'Backquote', ...mods }), null, 'nothing is on `');
   assert.equal(keymap.atmosKeyFor({ key: '\\', code: 'Backslash', altKey: true }), 'command-bar');
-  assert.equal(keymap.atmosKeyFor({ key: '¬', code: 'Backquote', ctrlKey: true, shiftKey: true }), null, 'Ctrl+Shift+` went with the sidebar');
   assert.equal(keymap.atmosKeyFor({ key: '\\', code: 'IntlBackslash', altKey: true }), 'command-bar');
   assert.equal(keymap.atmosKeyFor({ key: 'Tab', code: 'Tab', ctrlKey: true }), null, 'Ctrl+Tab is the browser\'s tabs, no longer Task View');
   assert.equal(keymap.atmosKeyFor({ key: 'Tab', code: 'Tab' }), null, 'Tab is never Atmos\'s');
   assert.equal(keymap.atmosKeyFor({ key: 'V', code: 'KeyV', ctrlKey: true, shiftKey: true }), null, 'Ctrl+Shift+V is paste as plain text');
   // Electron's Input names its modifiers otherwise.
-  assert.equal(keymap.atmosKeyFor({ key: '`', code: 'Backquote', alt: true }), 'switcher');
+  assert.equal(keymap.atmosKeyFor({ key: '\\', code: 'IntlBackslash', alt: true }), 'command-bar');
 });
 
 test('what a frame is given matches as the table does', async () => {
   const keymap = await load();
   const forFrames = keymap.atmosKeysForFrames();
-  assert.deepEqual(forFrames.map(m => m.id), ['switcher', 'command-bar']);
+  assert.deepEqual(forFrames.map(m => m.id), ['command-bar']);
   assert.deepEqual(JSON.parse(JSON.stringify(forFrames)), forFrames, 'plain data (posted to the frame)');
 });
 
@@ -69,8 +67,6 @@ test('the keys Atmos\'s page takes from a frame: every one a handler takes, no o
   for (const event of presses(keymap)) {
     if (keymap.atmosKeyFor(event)) assert.equal(taken(event), true, `Atmos's own: ${JSON.stringify(event)}`);
   }
-  assert.equal(taken({ key: '`', code: 'Backquote', altKey: true }), true, 'Alt+`, the switcher');
-  assert.equal(taken({ key: '~', code: 'Backquote', altKey: true, shiftKey: true }), true, 'Alt+Shift+`, back one in it');
   for (const init of [{}, { altKey: true }, { shiftKey: true }]) assert.equal(taken({ key: 'Escape', code: 'Escape', ...init }), true, `Esc ${JSON.stringify(init)}`);
   assert.equal(taken({ key: 'F11', code: 'F11' }), true, 'F11: a panel\'s window full screen');
   assert.equal(taken({ key: ' ', code: 'Space' }, ['Space']), true, 'a key a background frame declared');
@@ -113,7 +109,7 @@ test('Settings → Keyboard & Mouse lists every shortcut once (the commands are 
   const sections = keymap.shortcutSections();
   assert.deepEqual(sections.map(section => section.title), ['Atmos', 'Atmos Browser']);
   const atmos = sections[0].rows.map(row => row.display);
-  assert.deepEqual(atmos, ['Alt+`', 'Alt+\\', 'Ctrl+R', 'Esc']);
+  assert.deepEqual(atmos, ['Alt+\\', 'Ctrl+R', 'Esc']);
   for (const row of sections.flatMap(section => section.rows)) assert.ok(row.label && row.display, row.id);
   const browser = sections[1].rows.map(row => row.id);
   assert.ok(browser.includes('new-tab') && browser.includes('tab-1') && !browser.includes('tab-2'), 'Ctrl+1…8 is one row');
