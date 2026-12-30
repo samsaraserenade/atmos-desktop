@@ -33,7 +33,7 @@ const SNAP_LAYOUTS_LINGER_MS = 400;
 /** A monitor back: this long for Hyprland to set its mode and hand its workspaces back before the shell's windows are looked at. */
 const MONITOR_SETTLE_MS = 1500;
 
-function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onBarJoin = () => {} }) {
+function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onBarJoin = () => {}, onScreens = () => {} }) {
   const windows = new Map();   // surface -> BrowserWindow
   const named = new Map();     // address -> surface, for another screen's: known by its first title
   const lastOn = new Map();    // address -> the screen's id a window was last on
@@ -193,6 +193,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     const wanted = new Set((screen.others || []).filter(other => other.whole && SCREEN_NAME.test(other.name)).flatMap(other => PER_SCREEN.map(kind => `${kind}@${other.name}`)));
     for (const [surface, win] of [...windows]) if (screenOf(surface) && !wanted.has(surface)) { windows.delete(surface); if (!win.isDestroyed()) win.destroy(); }
     for (const surface of wanted) if (!windows.has(surface)) create(surface);
+    onScreens();
   }
 
   function targetFor(surface) {
@@ -531,6 +532,19 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       if (!text) return false;
       tell(text, 'raising the desktop');
       return true;
+    },
+    /** The other screens with a taskbar, by name. */
+    screens: () => [...windows.keys()].filter(surface => kindOf(surface) === 'taskbar' && screenOf(surface)).map(screenOf),
+    /**
+     * Whose taskbar the pointer is over as a taskbar's page drags to `x` of it: { screen, side, own }. Its last point is
+     * the screen beside it (a pointer that can't leave the window stops there); none beside it: its own.
+     */
+    taskbarAt(page, x) {
+      const own = areaOf(screenOfPage(page)), at = own.x + x + (x >= own.width - 1 ? 2 : x <= 0 ? -2 : 0);
+      const beside = area => at >= area.x && at < area.x + area.width && area.y < own.y + own.height && own.y < area.y + area.height;
+      const over = [own, areaOf(null), ...this.screens().map(areaOf)].find(beside) ?? own;
+      const part = (at - over.x) / over.width;
+      return { screen: over.name, side: part < 1 / 3 ? 'left' : part > 2 / 3 ? 'right' : 'centre', own: over.name === own.name };
     },
     /** The screen the launcher opens on next, by name (the one you're on). */
     barOn(name) { if (!bar.shown) bar.on = areaOf(name).name; },

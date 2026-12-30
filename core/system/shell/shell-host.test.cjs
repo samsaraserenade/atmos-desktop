@@ -222,6 +222,12 @@ test('another screen: a taskbar and a wallpaper of its own, placed there; the la
   assert.equal(named('Atmos Taskbar @DP-2').title, 'Atmos Taskbar', 'titled as the main one from then on');
   list = list.map(window => (window.address === '0xd' ? { ...window, title: 'Atmos Taskbar' } : window));
   const page = named('Atmos Taskbar @DP-2').webContents;
+  assert.deepEqual(host.screens(), ['DP-2']);
+  assert.deepEqual(host.taskbarAt(page, 640), { screen: 'DP-2', side: 'centre', own: true });
+  assert.deepEqual(host.taskbarAt(page, 0), { screen: null, side: 'right', own: false }, 'its left end: the main one beside it');
+  assert.deepEqual(host.taskbarAt(page, 1279), { screen: 'DP-2', side: 'right', own: true }, 'its right end: nothing beside it');
+  assert.deepEqual(host.taskbarAt(named('Atmos Taskbar').webContents, 1919), { screen: 'DP-2', side: 'left', own: false });
+  assert.deepEqual(host.taskbarAt(named('Atmos Taskbar').webContents, 3000), { screen: 'DP-2', side: 'right', own: false }, 'a pointer gone past the end');
   host.barOn('DP-2'); host.showBar();
   assert.match(kept('0xb'), /^1920, 240, 560, 480, 'DP-2'$/);
   assert.deepEqual(joins.at(-1), [true, true, 'DP-2']);

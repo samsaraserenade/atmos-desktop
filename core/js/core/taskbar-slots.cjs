@@ -10,7 +10,8 @@
  *
  * A slot is known by its extension's ref ('plugin:weather'). What's on, in
  * order, is kept in `file` (taskbar-slots.json in Atmos's data folder):
- * { format: 2, on: [key], sides: { key: 'left' | 'centre' } } (not in `sides`: at the right)
+ * { format: 2, on: [key], sides: { key: 'left' | 'centre' }, screens: { key: name } } (not in `sides`: at the right;
+ * not in `screens`, or that one unplugged: on the main screen's taskbar)
  *
  * What a slot says is data, never markup: `text`, a smaller `sub` under it,
  * `title` for its tooltip, `image` a small picture after them (a song's
@@ -63,18 +64,21 @@ function keysOf(list) {
 /**
  * `known()`: the slots there are now, [{ key, label, icon, opens, popup, click, own, on }]
  * (those of the extensions running; `on`, for an `own` one: switched on); `tell(list)`: the taskbar's
- * new list; `centred()`: whether the apps were centred before their place was kept here (display.conf's, until 23 Dec 2026).
+ * new list; `screens()`: the other screens with a taskbar, by name; `centred()`: whether the apps were centred before their place was kept here (display.conf's, until 23 Dec 2026).
  */
-function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl = fs, timers = { setTimeout, clearTimeout }, now = Date.now } = {}) {
+function createTaskbarSlots({ file, known, tell, screens = () => [], centred = () => false, fsImpl = fs, timers = { setTimeout, clearTimeout }, now = Date.now } = {}) {
   let on = [...FROM_THE_START];
   const sides = new Map(); // key -> 'left' or 'centre'
   const put = (key, side) => { if (side === 'right') sides.delete(key); else if (SIDES.includes(side)) sides.set(key, side); };
+  const elsewhere = new Map(); // key -> another screen than the main one, by name
+  const isScreen = name => typeof name === 'string' && name.length > 0 && name.length <= 64;
   try {
     const saved = JSON.parse(fsImpl.readFileSync(file, 'utf8'));
     if (saved?.format === 2 && Array.isArray(saved.on)) {
       on = keysOf(saved.on);
       for (const key of [RECORDER, NOTICE]) if (!on.includes(key)) on.unshift(key);
       for (const key of on) if (saved.sides && Object.hasOwn(saved.sides, key)) put(key, saved.sides[key]);
+      for (const key of on) if (saved.screens && Object.hasOwn(saved.screens, key) && isScreen(saved.screens[key])) elsewhere.set(key, saved.screens[key]);
     }
   } catch { /* none kept: Atmos's own */ }
   const said = new Map(); // key -> what it shows
@@ -84,7 +88,7 @@ function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl =
   function save() {
     try {
       fsImpl.mkdirSync(path.dirname(file), { recursive: true });
-      fsImpl.writeFileSync(`${file}.tmp`, JSON.stringify({ format: 2, on, sides: Object.fromEntries(sides) }));
+      fsImpl.writeFileSync(`${file}.tmp`, JSON.stringify({ format: 2, on, sides: Object.fromEntries(sides), ...(elsewhere.size && { screens: Object.fromEntries(elsewhere) }) }));
       fsImpl.renameSync(`${file}.tmp`, file);
     } catch { /* kept for this run */ }
   }
@@ -106,15 +110,16 @@ function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl =
   }
 
   /**
-   * What the taskbar draws, in order: [{ key, label, icon, opens, popup, click, side, shows }]
-   * (`shows` null: nothing to show now; Atmos's own among them, the apps' and the recorder's their places alone). An extension that isn't running, or is off, is passed over, its place kept.
+   * What the taskbar draws, in order: [{ key, label, icon, opens, popup, click, side, screen, shows }]
+   * (`screen`: another than the main one, where it's there; `shows` null: nothing to show now; Atmos's own among them, the apps' and the recorder's their places alone). An extension that isn't running, or is off, is passed over, its place kept.
    */
   function drawn() {
     adopt();
     const slots = new Map(known().filter(slot => !slot.own || slot.on).map(({ own, on: _on, ...slot }) => [slot.key, slot]));
     for (const key of OWN) slots.set(key, { key });
     if (notice) slots.set(NOTICE, { key: NOTICE, label: 'Notification', icon: notice.icon, opens: true, popup: false, click: true });
-    return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), side: sides.get(key) ?? 'right', shows: (key === NOTICE ? notice?.shows : said.get(key)) ?? null }));
+    const there = screens();
+    return on.filter(key => slots.has(key)).map(key => ({ ...slots.get(key), side: sides.get(key) ?? 'right', ...(there.includes(elsewhere.get(key)) && { screen: elsewhere.get(key) }), shows: (key === NOTICE ? notice?.shows : said.get(key)) ?? null }));
   }
 
   /** The taskbar told now, if what it draws changed. */
@@ -157,6 +162,16 @@ function createTaskbarSlots({ file, known, tell, centred = () => false, fsImpl =
       if (wanted === on.includes(key)) return true;
       if (wanted && on.length >= MAX_ON) return false;
       if (wanted) add([key]); else on = on.filter(item => item !== key);
+      save();
+      refresh();
+      return true;
+    },
+    /** One dragged over to another screen's taskbar, by name (null: the main one's), and which end of it. Never the apps, which each has its own of, nor the recorder's mark. */
+    moveTo(key, screen, side) {
+      if (!on.includes(key) || key === APPS || key === RECORDER || !(screen === null || isScreen(screen))) return false;
+      if ((elsewhere.get(key) ?? null) === screen && (sides.get(key) ?? 'right') === side) return true;
+      if (screen === null) elsewhere.delete(key); else elsewhere.set(key, screen);
+      put(key, side);
       save();
       refresh();
       return true;

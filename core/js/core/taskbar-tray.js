@@ -51,9 +51,10 @@ export function toggleFlyout(owner, { kind, data = null, align = 'right', key = 
 // click is its extension's own where it says so (Now Playing's pauses), else
 // opens its small panel above it, else its extension's panel, if it has either.
 const link = window.atmosCore?.shellLink;
-let slots = [];        // the main process's list
+let every = [];        // the main process's list
+let slots = [];        // this screen's of them, and the apps' place
 let slotDrag = null;
-const otherScreen = !!document.documentElement.dataset.screen;
+const thisScreen = document.documentElement.dataset.screen ?? null, otherScreen = thisScreen !== null; // another than the main one, by name
 
 function drawSlot(element, { key, label, icon, opens, shows }) {
   if (key === 'notice' ? !shows : (element.hidden = !shows)) return; // a notification shows and hides itself (moveNotice)
@@ -131,10 +132,10 @@ function drawSlots() {
 /** The slots as they stand on the bar after a drag, kept. */
 function keepSlots() {
   const shown = trays().flatMap(tray => [...tray.querySelectorAll(MOVABLE)].map(element => ({ key: element.dataset.tray, side: tray.dataset.side })));
-  const drawn = shown.map(({ key, side }) => ({ ...slots.find(item => item.key === key), ...(side && { side }) }));
+  const drawn = shown.map(({ key, side }) => ({ ...every.find(item => item.key === key), ...(side && { side }) }));
   let at = 0;
   slots = slots.map(item => (shown.some(each => each.key === item.key) ? drawn[at++] : item));
-  if (!otherScreen) void window.atmosCore?.taskbar?.arrangeSlots?.(slots.map(item => item.key), Object.fromEntries(shown.filter(item => item.side).map(item => [item.key, item.side])));
+  void window.atmosCore?.taskbar?.arrangeSlots?.(slots.map(item => item.key), Object.fromEntries(shown.filter(item => item.side).map(item => [item.key, item.side])));
   drawSlots();
 }
 
@@ -152,8 +153,9 @@ function setupSlots() {
   const bar = document.getElementById('sidebar-footer'), tray = trays().at(-1);
   const api = window.atmosCore?.taskbar;
   if (!tray) return;
-  // Another screen's taskbar has the apps alone.
-  const take = list => { slots = Array.isArray(list) ? list.filter(item => !otherScreen || item.key === 'apps') : []; drawSlots(); };
+  // Each on one screen's taskbar, the main one's until you drag it over; the apps' place is every one's.
+  const mine = item => !asFlyouts || item.key === 'apps' || (item.screen ?? null) === thisScreen;
+  const take = list => { every = Array.isArray(list) ? list : []; slots = every.filter(mine); drawSlots(); };
   let told = false;
   link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } else if (topic === 'notification-sound' && !otherScreen) playNotificationSound(); });
   void Promise.resolve(api?.slots?.()).then(list => { if (!told) take(list); }, () => {});
@@ -168,7 +170,10 @@ function setupSlots() {
     if (key === 'notice' && event.key === 'Delete') { away(event); return; }
     if (key && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openSlot(key); }
   });
-  if (tray.dataset.side) { slotDrag = dragSlots(bar, { onDrop: keepSlots, onCancel: drawSlots }); return; }
+  if (tray.dataset.side) { slotDrag = dragSlots(bar, {
+    onDrop: keepSlots, onCancel: drawSlots,
+    onOver: (item, x) => (item.matches('.taskbar-slot') ? api?.slotOver?.(item.dataset.tray, x) : false),
+  }); return; }
   slotDrag = tabDrag(tray, {
     items: MOVABLE, capture: 'move', glide: false, strip: 'is-arranging', held: 'is-dragging',
     onDrop(element, from, to) {

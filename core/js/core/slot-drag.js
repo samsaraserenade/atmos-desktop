@@ -10,7 +10,8 @@
  *
  *   const drag = slotDrag(bar, {
  *     onDrop() { … },    // read the places from the bar, keep them
- *     onCancel() { … },  // draw them again as they were
+ *     onCancel() { … },  // draw them again as they were; let go on another screen's too
+ *     onOver(item, x) { … }, // at the bar's end or past it, until it's back: whether it's on another screen's taskbar now (a promise)
  *   });
  */
 import { sideAt, passes } from './taskbar-model.js';
@@ -19,8 +20,8 @@ const FROM_PX = 6;
 const GLIDE = { duration: 170, easing: 'cubic-bezier(.2, .7, .2, 1)' };
 export const MOVABLE = ':is(.taskbar-slot, .taskbar-record, .taskbar-panels):not([hidden], :empty)';
 
-export function slotDrag(bar, { onDrop, onCancel } = {}) {
-  let press = null; // { item, x, pointer, moved, grab, shift }
+export function slotDrag(bar, { onDrop, onCancel, onOver } = {}) {
+  let press = null; // { item, x, pointer, moved, grab, shift, away, asked }
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const glide = (element, from) => {
     for (const animation of element.getAnimations()) if (animation.id === 'slot-glide') animation.cancel();
@@ -69,6 +70,16 @@ export function slotDrag(bar, { onDrop, onCancel } = {}) {
     item.style.transform = `translateX(${press.shift}px)`;
   }
 
+  /** Past the bar's end: on another screen's taskbar, if there's one beside it, and not drawn here meanwhile. */
+  function over(held, x) {
+    const asked = held.asked = Promise.resolve(onOver(held.item, x)).catch(() => false).then(away => {
+      if (held.asked !== asked) return;
+      held.asked = null;
+      held.away = away === true;
+      held.item.style.visibility = held.away ? 'hidden' : '';
+    });
+  }
+
   bar.addEventListener('pointerdown', event => {
     const item = event.button === 0 && !press ? event.target.closest(MOVABLE) : null;
     if (item) press = { item, x: event.clientX, pointer: event.pointerId, moved: false, grab: event.clientX - item.getBoundingClientRect().left, shift: 0 };
@@ -85,16 +96,22 @@ export function slotDrag(bar, { onDrop, onCancel } = {}) {
       try { bar.setPointerCapture(event.pointerId); } catch { /* let go already */ }
       press.item.classList.add('is-dragging');
     }
-    follow(event.clientX);
+    if (onOver && (press.away || press.asked || event.clientX <= 0 || event.clientX >= bar.clientWidth - 1)) over(press, event.clientX);
+    if (!press.away) follow(event.clientX);
   });
-  const up = event => {
+  const up = async event => {
     if (press?.pointer !== event.pointerId) return;
-    const { item, moved, shift } = press;
+    const held = press, { item, moved } = held;
+    if (!moved) { press = null; return; }
+    held.pointer = null; // let go: what it was last over is still to be said
+    while (held.asked) await held.asked;
+    // Taken away by the system: back here.
+    if (held.away && event.type !== 'pointerup') await Promise.resolve(onOver(item, bar.clientWidth / 2)).catch(() => {});
     press = null;
-    if (!moved) return;
+    item.style.visibility = '';
     item.classList.remove('is-dragging');
     item.style.transform = '';
-    if (event.type === 'pointerup') { glide(item, shift); onDrop?.(); } else onCancel?.();
+    if (event.type === 'pointerup' && !held.away) { glide(item, held.shift); onDrop?.(); } else onCancel?.();
   };
   bar.addEventListener('pointerup', up);
   bar.addEventListener('pointercancel', up);

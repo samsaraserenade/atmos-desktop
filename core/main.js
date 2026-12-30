@@ -969,6 +969,7 @@ const { specs: _panelWindowSpecs, runs: _panelWindowRuns, surfaceOf: _surfaceOf 
 const _intro = createIntroMain({ page: _page, ROLE, shell: () => _shell, shellCache: _shellCache, toShell: (topic, payload) => _toShell(topic, payload) });
 const _switcher = createSwitcherMain({ page: _page, roles: _roles, ROLE, shell: () => _shell, windows: () => _windows, withIcons: _withIcons });
 const { start: _startShell } = createShellMain({
+  onScreens: () => _taskbarSlots().refresh(),
   electron: { app, BrowserWindow }, roles: _roles, ROLE, coreDir: __dirname, shellMode: () => _shellMode, windows: () => _windows, shellGuard: _shellGuard,
   shellCache: _shellCache, toShell: (topic, payload) => _toShell(topic, payload), relaunchAtmos: _relaunchAtmos,
   hyprEvalOften: _hyprEvalOften, hyprEvalOk: _hyprEvalOk, hyprMonitors: _hyprMonitors, fontDefaults: () => _fontDefaults(),

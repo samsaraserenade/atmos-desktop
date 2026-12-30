@@ -9,11 +9,11 @@ const { createTaskbarSlots, cleanSlot, isSlotKey } = require('./taskbar-slots.cj
 const slot = (key, label = key) => ({ key, label, icon: null, opens: false, own: false, on: true });
 const own = (key, label) => ({ ...slot(key, label), own: true });
 const OWN = ['apps', 'record', 'notice'];
-function made({ centred, file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-slots-')), 'taskbar-slots.json'), known = [own('plugin:clock', 'Clock'), slot('plugin:weather', 'Weather'), slot('plugin:words', 'Word Clock')] } = {}) {
+function made({ centred, screens, file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-slots-')), 'taskbar-slots.json'), known = [own('plugin:clock', 'Clock'), slot('plugin:weather', 'Weather'), slot('plugin:words', 'Word Clock')] } = {}) {
   const told = [], queue = [];
   const world = { known, told, file };
   world.slots = createTaskbarSlots({
-    file, known: () => world.known, centred, tell: list => told.push(list.filter(item => !OWN.includes(item.key))),
+    file, known: () => world.known, centred, screens, tell: list => told.push(list.filter(item => !OWN.includes(item.key))),
     timers: { setTimeout: fn => { queue.push(fn); return queue.length; }, clearTimeout() {} },
   });
   world.all = world.slots.drawn;
@@ -96,6 +96,25 @@ test('its place: at the right till it\'s dragged to the left or the centre; kept
   assert.deepEqual(sides(w), ['weather right', 'clock centre']);
   fs.writeFileSync(w.file, JSON.stringify({ format: 2, on: ['plugin:clock'], sides: { 'plugin:clock': 'nowhere' } }));
   assert.deepEqual(sides(made({ file: w.file })), ['clock right']);
+});
+
+test('on another screen\'s taskbar: moved there and back, kept; on the main one while that screen isn\'t there', () => {
+  let there = ['DP-2'];
+  const w = made({ screens: () => there }), at = world => world.slots.drawn().map(item => `${item.key.slice(7)} ${item.screen ?? 'main'} ${item.side}`);
+  assert.equal(w.slots.moveTo('plugin:clock', 'DP-2', 'left'), true);
+  assert.deepEqual(w.told.at(-1).map(item => item.screen), ['DP-2'], 'the taskbars told');
+  assert.deepEqual(at(w), ['clock DP-2 left']);
+  assert.deepEqual(at(made({ file: w.file, screens: () => there })), ['clock DP-2 left'], 'kept');
+  there = [];
+  w.slots.refresh();
+  assert.deepEqual(at(w), ['clock main left'], 'unplugged');
+  assert.equal(w.told.at(-1)[0].screen, undefined);
+  w.slots.arrange(['plugin:clock'], { 'plugin:clock': 'right' });
+  there = ['DP-2'];
+  assert.deepEqual(at(w), ['clock DP-2 right'], 'back with it');
+  w.slots.moveTo('plugin:clock', null, 'centre');
+  assert.deepEqual(at(w), ['clock main centre']);
+  for (const [key, screen] of [['apps', 'DP-2'], ['record', 'DP-2'], ['plugin:other', 'DP-2'], ['plugin:clock', ''], ['plugin:clock', undefined], ['plugin:clock', 'x'.repeat(65)]]) assert.equal(w.slots.moveTo(key, screen, 'left'), false);
 });
 
 test('the recorder\'s mark: placed as the slots are, first until you move it, never turned off', () => {

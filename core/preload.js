@@ -313,6 +313,8 @@ contextBridge.exposeInMainWorld('atmosCore', {
     onSlotClick: fn => { ipcRenderer.on('taskbar:slot-clicked', (_event, key) => fn(key)); },
     arrangeSlots: (keys, places) => ipcRenderer.invoke('taskbar:arrange-slots', Array.isArray(keys) ? keys.map(String) : [],
       places && typeof places === 'object' ? Object.fromEntries(Object.entries(places).map(([key, side]) => [key, String(side)])) : {}),
+    // One dragged past the bar's end, to `x` of it: resolves to whether it's on another screen's taskbar now.
+    slotOver: (key, x) => ipcRenderer.invoke('taskbar:slot-over', String(key), Number(x)),
     turnSlot: (key, on) => ipcRenderer.invoke('taskbar:slot-turn', String(key), on === true),
     saySlot: (kind, id, value) => ipcRenderer.invoke('taskbar:slot-say', String(kind), String(id),
       value && typeof value === 'object' ? { text: value.text, sub: value.sub, title: value.title, image: typeof value.image === 'string' ? value.image : null, dim: value.dim === true } : null),

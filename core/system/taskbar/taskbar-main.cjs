@@ -78,6 +78,7 @@ function createTaskbarMain({
   const _taskbarSlots = () => (_slotsStore ??= createTaskbarSlots({
     file: path.join(app.getPath('userData'), 'taskbar-slots.json'),
     known: _knownSlots,
+    screens: () => _shell()?.screens() ?? [],
     centred: () => { try { return /^taskbar-centre 1$/m.test(fs.readFileSync(path.join(app.getPath('userData'), 'display.conf'), 'utf8')); } catch { return false; } },
     tell: list => { for (const contents of _roles.contentsOf([ROLE.shell, ROLE.desktop])) contents.send('shell:message', 'slots', { list }); },
   }));
@@ -88,6 +89,13 @@ function createTaskbarMain({
   }
   _page.handle('taskbar:slots', [ROLE.shell, ROLE.desktop], () => _taskbarSlots().drawn());
   _page.handle('taskbar:arrange-slots', [ROLE.shell, ROLE.desktop], (_event, keys, places) => _taskbarSlots().arrange(keys, places));
+  // One dragged past the bar's end, to `x` of it: on that screen's taskbar from now, or back. Whether it's on another.
+  _page.handle('taskbar:slot-over', [ROLE.shell], (event, key, x) => {
+    const over = Number.isFinite(x) && _shell()?.taskbarAt(event.sender, x);
+    // Still on its own, as it was.
+    if (over && over.own && (_taskbarSlots().drawn().find(slot => slot.key === key)?.screen ?? null) === over.screen) return false;
+    return !!over && _taskbarSlots().moveTo(key, over.screen, over.side) && !over.own;
+  });
   // A click on one that takes it itself ("click" in contributes.taskbar): to its frames (extension-frame-host.js).
   _page.handle('taskbar:slot-click', [ROLE.shell, ROLE.desktop], (_event, key) => {
     if (!_taskbarSlots().drawn().some(slot => slot.key === key && slot.click && slot.shows)) return false;
