@@ -6,6 +6,10 @@
   </picture>
 </p>
 
+> **Status: early, but I use it every day.** Updates come often and things still
+> change. Multiple monitors work, in beta: tell me what's weird. Nobody outside
+> has audited the security yet, so only install plugins from people you trust.
+
 ![Opening Files and Settings from the launcher, turning the wallpaper's hue, dragging the desktop, and changing wallpapers](docs/images/canvas.webp)
 
 Atmos is a desktop for Arch Linux, inspired by Windows. No desktop icons, just
@@ -15,8 +19,6 @@ It's free, open source and a solo project, on a custom Wayland compositor based
 on Hyprland.
 
 ## Install
-
-Multiple monitors work, in beta. Tell me what's weird.
 
 **Step 1:** Boot the latest [Arch ISO](https://archlinux.org/download/), run
 archinstall and set:
