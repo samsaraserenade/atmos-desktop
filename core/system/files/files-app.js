@@ -448,7 +448,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const drive = driveHere(tab);
       if (drive) return { key: `drive:${M.keyOf(drive.location.path)}`, kind: 'drive', name: drive.label, path: drive.location.path };
       const title = tab ? locationLabel(tab.location) : '';
-      return { key: `none:${tab?.id}:${title}`, kind: 'none' };
+      const trashed = items.length > 0; // (what's in the Trash isn't read)
+      return { key: `none:${tab?.id}:${title}:${trashed}`, kind: 'none', trashed };
     }
     if (items.length > 1) {
       const sizes = selectionSizes(items);
@@ -456,10 +457,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     }
     const item = items[0];
     const kind = M.isFolder(item) ? 'folder' : M.openRoute(item) === 'viewer' && M.extensionOf(item.name) !== 'svg' ? (M.kindOf(item) === 'video' ? 'video' : 'image')
-      : M.openRoute(item) === 'audio' ? 'audio' : isPackage(item) ? 'package' : lookable(item) ? 'text' : 'info';
+      : M.openRoute(item) === 'audio' ? 'audio' : isPackage(item) ? 'package' : M.isProgramWithIcon(item) ? 'program' : lookable(item) ? 'text' : 'info';
     return {
-      key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
+      key: `${kind}:${M.itemKey(item)}:${item.mtime ?? ''}:${item.size ?? ''}:${kind === 'program' ? tab.thumbs.get(M.itemKey(item)) ?? '' : ''}`, base: `${tab.id}:${M.itemKey(item)}`, kind, name: item.name, path: pathOf(tab, item),
       icon: kindIcon(M.kindOf(item)),
+      wordless: ['archive', 'program', 'font', 'pdf', 'ebook', 'presentation'].includes(M.kindOf(item)), // never text: its size isn't why
+      picture: kind === 'program' ? tab.thumbs.get(M.itemKey(item)) : null, // its own icon, once read
       // A folder: what's in it, in this tab's order; one pressed, there with it chosen.
       inside: kind === 'folder' ? wanted => insideOf(pathOf(tab, item), tab, wanted) : null,
       openInside: child => { go(tab, { kind: 'folder', path: pathOf(tab, item) }, { then: { select: M.itemKey(child) } }); view.focus(); },
@@ -631,7 +634,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   const trashEntry = item => ({
     name: item.name, id: item.id, kind: item.kind, target: null, size: item.size, mtime: item.deletedAt, hidden: false,
     trash: item.trash, original: item.original, damaged: item.damaged,
-    typeLabel: item.damaged ? 'No record of where it came from' : `From ${M.displayOf(M.parentOf(item.original))}`,
+    typeLabel: item.damaged ? 'No record' : M.displayOf(M.parentOf(item.original)),
     title: item.damaged ? M.displayOf(item.name) : M.displayOf(item.original),
   });
 
@@ -964,7 +967,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (!url) return;
     tab.thumbs.set(key, url);
     if (program?.name || program?.version) tab.programs.set(key, program);
-    if (tab === active) view.setThumbs(tab.thumbs, tab.programs);
+    if (tab !== active) return;
+    view.setThumbs(tab.thumbs, tab.programs);
+    if (program && tab.selected.has(key)) schedulePreview();
   }
   api.onThumb((id, where, name, url, program) => {
     const tab = tabs.find(item => item.id === id);
@@ -978,6 +983,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const searching = tab.location.kind === 'search';
     view.setSort(searching ? tab.searchSort : prefs.sort);
     view.setFolders(searching);
+    view.setHeadings(tab.location.kind === 'trash' ? { modified: 'Deleted', type: 'From' } : {});
     view.setItems(tab.visible, { keepScroll: !resetScroll });
     view.setState({ selected: tab.selected, focus: tab.focus, cut: cutKeys(tab) });
     view.setThumbs(tab.thumbs, tab.programs);

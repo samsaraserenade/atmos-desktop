@@ -13,6 +13,7 @@
  *   folder    what's in it, as the list would have it; one pressed: the folder opened, with it chosen
  *   drive     how full it is and what could be cleared (cleanup.js)
  *   package   an Atmos package (.atmos): what it is, what it asks for, and Install (package.js)
+ *   program   its own icon, large (an AppImage's, a jar's)
  *   anything  that it has no preview (its details are Properties': Space)
  *   several   how many, and their size together
  *
@@ -139,7 +140,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     const conversion = () => (subject.convert ? [(convert = createConvert({ ...subject.convert, onEscape })).element] : []);
     switch (subject.kind) {
       case 'none':
-        body.append(note('Choose a file to see it here', 'files-preview-empty'));
+        body.append(note(subject.trashed ? 'Restore it to see it here' : 'Choose a file to see it here', 'files-preview-empty'));
         return;
       case 'drive':
         cleanup = createCleanup({ api, path: subject.path, ...drive });
@@ -152,11 +153,18 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
         if (still() && size) pending.replaceWith(facts([['Size together', size]]));
         return;
       }
+      case 'program': {
+        const face = document.createElement('div');
+        face.className = 'files-preview-program';
+        if (subject.picture) { const own = document.createElement('img'); own.src = subject.picture; own.alt = ''; face.append(own); } else face.innerHTML = subject.icon;
+        body.append(face);
+        return;
+      }
       case 'text': {
         let read;
         try { read = await api.readText(subject.path); } catch (error) {
           if (!still()) return;
-          body.append(note(error.code === 'ETOOBIG' ? 'Too big to show here (2 MB at most)' : error.code === 'ENOTTEXT' ? NO_LOOK : M.errorText(error.code), 'files-preview-empty'));
+          body.append(note(error.code === 'ETOOBIG' && !subject.wordless ? 'Too big to show here (2 MB at most)' : ['ETOOBIG', 'ENOTTEXT'].includes(error.code) ? NO_LOOK : M.errorText(error.code), 'files-preview-empty'));
           return;
         }
         if (!still()) return;

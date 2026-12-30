@@ -118,6 +118,12 @@ function plantHome(home) {
     check('an AppImage shows its own icon and name, its file and version after it', appRow?.thumb && appRow.sub === 'Test.AppImage · 1.2.3', rows);
     check('a jar shows its own icon and its manifest\'s name, its version once (its file\'s name says it)', jar?.thumb && jar.sub === 'thing-9.9.jar', rows);
     check('a plain file keeps its name and icon', rows.some(row => row.name === 'readme.txt' && !row.thumb && !row.sub), rows);
+    // One chosen: its own icon, large, not what's wrong with reading it as text (30 Dec 2026).
+    if (await files.evaluate(() => document.querySelector('.files-preview')?.hidden !== false)) await files.keyboard.press('Alt+p');
+    await files.locator('.files-item', { hasText: 'Test App' }).first().click();
+    const face = await waitFor(() => files.evaluate(() => { const own = document.querySelector('.files-preview-program img'); return own && { width: own.offsetWidth, src: own.getAttribute('src'), row: document.querySelector('.files-item.selected .files-thumb')?.getAttribute('src'), text: document.querySelector('.files-preview-body').textContent.trim() }; }), Boolean, 40, 100);
+    await files.screenshot({ path: path.join(out, '11-program.png') });
+    check('a program chosen: its own icon, large, and no words', face?.width === 128 && face.src === face.row && face.text === '', face);
     check('nothing inside a program ran', !fs.existsSync(path.join(home, 'RAN')));
 
     current = 'running one';

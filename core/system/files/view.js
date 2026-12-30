@@ -22,6 +22,7 @@
  *   pageRows(), itemElement(index), scrollState(),
  *   setDropTarget(index | null) (the item a drag is over, marked),
  *   setFolders(on) (search results: a Folder column, where each one is),
+ *   setHeadings({ modified, type }) (the Trash's: when it was deleted, where it's from),
  *   setRowSize(px) (each row's height; icons and thumbnails grow with it),
  *   (the columns fit what's in them, against the right edge; the name has the rest: fitColumns)
  *   setSong({ key, playing, at, length, bar } | null) the song playing: its row is its player, the scrubber where its
@@ -73,6 +74,7 @@ export function createView(host, handlers) {
   let dropTarget = null;  // the index a drag is over
   let range = '';
   let now = Date.now();
+  let named = {}; // headings a place names its own way (setHeadings)
   let row = ROW_SIZES.normal; // a row's height now (setRowSize)
 
   for (const column of COLUMNS) {
@@ -108,7 +110,7 @@ export function createView(host, handlers) {
     };
     for (const { key, label } of COLUMNS) {
       if (!texts[key]) continue;
-      const width = Math.max(widthOf(texts[key], rowFont), widthOf([label], headFont) + 16); // 16: its arrow
+      const width = Math.max(widthOf(texts[key], rowFont), widthOf([named[key] || label], headFont) + 16); // 16: its arrow
       root.style.setProperty(`--files-col-${key}`, `${Math.ceil(width) + 21}px`); // 20: a cell's own space
     }
   }
@@ -439,6 +441,12 @@ export function createView(host, handlers) {
     },
     /** Search results: the Folder column shown (each one's folder, from where the search began). */
     setFolders(on) { if ((root.dataset.folders === '1') !== !!on) { if (on) root.dataset.folders = '1'; else delete root.dataset.folders; for (const element of drawn.values()) element._item = null; schedule(); } },
+    setHeadings(next) {
+      if (JSON.stringify(next) === JSON.stringify(named)) return;
+      named = next;
+      for (const { key, label } of COLUMNS) header.querySelector(`[data-sort="${key}"] span`).textContent = named[key] || label;
+      fitColumns();
+    },
     /** Thumbnails by item key (model.js itemKey): drawn in place of the icons. */
     setThumbs(next, nextPrograms = programs) { thumbs = next; programs = nextPrograms; schedule(); },
     /** A program's own { name, version } (an AppImage's, a jar's), once read; else null. */

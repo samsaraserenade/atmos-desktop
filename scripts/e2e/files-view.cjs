@@ -683,6 +683,25 @@ function plantHome(home) {
     const after = await waitFor(timeline, value => value?.lit?.length === 0, 30, 100);
     check('…Esc: as before, nothing on the disk touched', after?.lit?.length === 0 && after.value === fs.readFileSync(code, 'utf8') && after.value.endsWith('one();\n'), after);
     await files.keyboard.press('Escape'); // the keys back to the list
+    // A big archive isn't "too big": there's no look at one of any size.
+    fs.writeFileSync(path.join(docs, 'disc.iso'), ''); fs.truncateSync(path.join(docs, 'disc.iso'), 5 * 1024 ** 2);
+    await waitFor(() => files.locator('.files-item', { hasText: 'disc.iso' }).count(), n => n === 1, 40, 100);
+    await files.locator('.files-item', { hasText: 'disc.iso' }).first().click();
+    const disc = await waitFor(() => files.locator('.files-preview-body').textContent(), text => /preview|big/.test(text || ''), 40, 100);
+    fs.rmSync(path.join(docs, 'disc.iso'));
+    check('a big archive: no preview for it, not "too big"', disc === 'No preview for this kind of file', disc);
+    // The Trash: its headings are its own, and one chosen says how to see it (30 Dec 2026).
+    const binned = path.join(xdg.XDG_DATA_HOME, 'Trash', 'files', 'gone.txt'), record = path.join(xdg.XDG_DATA_HOME, 'Trash', 'info', 'gone.txt.trashinfo');
+    for (const file of [binned, record]) fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(binned, 'gone'); fs.writeFileSync(record, `[Trash Info]\nPath=${docs}/gone.txt\nDeletionDate=2026-12-01T10:00:00\n`);
+    await files.locator('.files-place', { hasText: 'Trash' }).first().click();
+    await files.locator('.files-item', { hasText: 'gone.txt' }).first().click();
+    const columnNames = () => files.evaluate(() => [...document.querySelectorAll('.files-column')].filter(el => el.offsetWidth).map(el => el.querySelector('span').textContent).join());
+    const inTrash = await waitFor(async () => ({ heads: await columnNames(), from: await files.locator('.files-item .files-col-type').first().textContent(), panel: await files.locator('.files-preview-body').textContent() }), now => /Restore/.test(now?.panel || ''), 40, 100);
+    fs.rmSync(binned); fs.rmSync(record);
+    await files.locator('.files-place', { hasText: 'Home' }).first().click();
+    const homeHeads = await waitFor(columnNames, heads => heads === 'Name,Modified,Size,Type', 40, 100);
+    check('the Trash: when it was deleted and where from; one chosen: restore it to see it; elsewhere the usual headings', inTrash?.heads === 'Name,Deleted,Size,From' && inTrash.from === docs && inTrash.panel === 'Restore it to see it here' && homeHeads === 'Name,Modified,Size,Type', { inTrash, homeHeads });
     await files.keyboard.press('Alt+p');
     const hidden = await waitFor(() => files.evaluate(() => !!document.querySelector('.files-preview')?.hidden), Boolean, 20, 100);
     check('Alt+P hides the panel', hidden, hidden);

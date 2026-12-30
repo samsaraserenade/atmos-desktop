@@ -254,7 +254,7 @@ export function comparator({ key = 'name', descending = false, mixed = false } =
     name: byName,
     modified: (a, b) => (a.mtime ?? 0) - (b.mtime ?? 0),
     size: (a, b) => sizeKey(a) - sizeKey(b),
-    type: (a, b) => collator.compare(typeLabel(a), typeLabel(b)),
+    type: (a, b) => collator.compare(a.typeLabel || typeLabel(a), b.typeLabel || typeLabel(b)),
     folder: (a, b) => collator.compare(displayOf(a.rel ?? ''), displayOf(b.rel ?? '')),
     relevance: (a, b) => ((a.rank ?? 2) - (b.rank ?? 2)) || (pathLength(a) - pathLength(b)),
   }[key] || byName;
@@ -309,7 +309,7 @@ function factsComparator({ key = 'name', descending = false, mixed = false } = {
     name: byName,
     modified: (a, b) => (a.entry.mtime ?? 0) - (b.entry.mtime ?? 0),
     size: (a, b) => sizeKey(a.entry) - sizeKey(b.entry),
-    type: (a, b) => collator.compare(a.type ??= typeLabel(a.entry), b.type ??= typeLabel(b.entry)),
+    type: (a, b) => collator.compare(a.type ??= a.entry.typeLabel || typeLabel(a.entry), b.type ??= b.entry.typeLabel || typeLabel(b.entry)),
     folder: (a, b) => collator.compare(a.rel ??= displayOf(a.entry.rel ?? ''), b.rel ??= displayOf(b.entry.rel ?? '')),
     relevance: (a, b) => ((a.entry.rank ?? 2) - (b.entry.rank ?? 2)) || (pathLength(a) - pathLength(b)),
   }[key] || byName;
