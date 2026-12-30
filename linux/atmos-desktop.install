@@ -16,7 +16,7 @@ post_install() {
 
 post_upgrade() {
   _old_bars
-  echo "Log out and back in for the new session files to take effect."
+  echo "Log out and back in to finish the update. Until then, plugins you open can stay blank."
 }
 
 post_remove() {

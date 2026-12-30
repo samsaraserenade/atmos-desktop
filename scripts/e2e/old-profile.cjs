@@ -92,15 +92,15 @@ const ownFiles = () => fs.readdirSync(installRoot).filter(name => /^(extension|p
         await core.extensionManager.checkForUpdates();
         for (const [kind, id] of [['plugin', 'sample'], ['service', 'vault']]) await core.extensionManager.install(kind, id);
         const list = [...await core.listPlugins(), ...await core.listServices()];
-        for (const id of ['greeter', 'skyloom', 'reader', 'sleeper']) { const e = list.find(item => item.id === id); await core.approvePlugin(e.kind, e.id, e.fingerprint); }
-        await core.setPluginEnabled('plugin', 'sleeper', false);
+        for (const id of ['greeter', 'skyloom', 'reader', 'sleeper']) { const e = list.find(item => item.id === id); await (core.approvePlugin ?? core.approveExtension)(e.kind, e.id, e.fingerprint); }
+        await (core.setPluginEnabled ?? core.setExtensionEnabled)('plugin', 'sleeper', false);
       });
     });
     let last = await start(old, look);
     // Official ones installed wait for a yes once more, where Atmos asks for it.
     if (Object.values(last.list).some(what => /pending|needs|approval/.test(what))) await start(old, async page => page.evaluate(async () => {
       const core = window.atmosCore;
-      for (const e of [...await core.listPlugins(), ...await core.listServices()]) if (['sample', 'vault'].includes(e.id) && !e.active) await core.approvePlugin(e.kind, e.id, e.fingerprint);
+      for (const e of [...await core.listPlugins(), ...await core.listServices()]) if (['sample', 'vault'].includes(e.id) && !e.active) await (core.approvePlugin ?? core.approveExtension)(e.kind, e.id, e.fingerprint);
     }));
     last = await start(old, look);
     check('the Atmos before: what was installed and approved runs, what was turned off or waits doesn\'t', last.heard?.join() === 'blue,Hello, Rev' && last.keys === 'the only copy' && last.vault > 0 && last.starts.sample && last.starts.skyloom
