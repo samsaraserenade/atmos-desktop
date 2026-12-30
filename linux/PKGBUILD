@@ -173,7 +173,6 @@ package() {
   # Folders, pictures and videos opened anywhere show in Files' viewer, in Atmos's session only (atmos-session).
   install -Dm0644 "$l/system/atmos-viewer.desktop" "$pkgdir/usr/share/applications/atmos-viewer.desktop"
   install -Dm0644 "$l/system/mimeapps.list" "$pkgdir/usr/lib/atmos/xdg/mimeapps.list"
-  install -Dm0644 "$l/system/kritarc" "$pkgdir/usr/lib/atmos/xdg/kritarc"
   # Atmos itself, readable by everyone and written by no one but pacman.
   if [ -n "$_app" ]; then
     install -d "$pkgdir/usr/lib/atmos/app"
