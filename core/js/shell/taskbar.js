@@ -27,6 +27,9 @@
  *            centre moves right for them.
  *            Past it, at the far end, a thin Show desktop strip.
  *
+ * On another screen than the main one (`screen`): the apps open there and
+ * nothing else. One Atmos button and one clock, on the main one.
+ *
  * The window is the bar and nothing else (Hyprland blurs a window's whole
  * rectangle): the tray's popovers and an app's list of windows are flyouts,
  * windows of their own (js/shell/flyout.js). With auto-hide only its bottom
@@ -44,6 +47,7 @@ import { imageIcon, ICON_DATA } from './icons.js';
 const core = window.atmosCore;
 const link = core?.shellLink;
 const MINIMISED = 'special:atmos-minimised';
+const screen = document.documentElement.dataset.screen ?? null; // another than the main one, by name
 
 let windows = [];         // the window model's list
 let order = [];           // the native windows' addresses, in the order they opened
@@ -73,6 +77,7 @@ for (const slot of TRAY_ORDER) {
   element.dataset.tray = slot;
   tray.append(element);
 }
+if (screen) for (const mine of bar.querySelectorAll('.sidebar-footer-brand, .taskbar-show-desktop')) mine.hidden = true;
 document.body.append(bar);
 const entriesHost = bar.querySelector('.taskbar-panels');
 const wordmark = bar.querySelector('.sidebar-footer-name');
@@ -107,7 +112,10 @@ function takeAsks(payload) { asks = new Set(Array.isArray(payload?.keys) ? paylo
 function render() {
   // A drag along the bar: drawn again once it's dropped.
   if (drag?.dragging) return;
-  ({ order, groups } = groupWindows(windows, order, MINIMISED));
+  const all = groupWindows(windows, order, MINIMISED);
+  order = all.order;
+  // This screen's own, each app in its place among all of them.
+  groups = groupWindows(windows.filter(window => (window.screen ?? null) === screen), order, MINIMISED).groups;
   const entries = groups.map(group => {
     const many = group.windows.length > 1;
     return { key: group.key, label: group.label, html: `
@@ -118,7 +126,7 @@ function render() {
     </button>` };
   });
   // Closed but kept running: its entry stays, marked so.
-  for (const app of apps.filter(item => item.hidden)) {
+  for (const app of screen ? [] : apps.filter(item => item.hidden)) {
     const key = `panel:${app.id}`;
     if (entries.some(entry => entry.key === key)) continue;
     entries.push({ key, html: `
@@ -130,7 +138,7 @@ function render() {
   }
   const arranged = arrangeEntries(entries, yours);
   // Your order is what's drawn, once all that's open is known: an app gone leaves it (back at the end later).
-  if (known) yours = arranged.map(entry => entry.key);
+  if (known) yours = arrangeEntries([...entries, ...all.groups.filter(group => !entries.some(entry => entry.key === group.key))], yours).map(entry => entry.key);
   const html = arranged.map(entry => entry.html).join('');
   // Most window changes (a title ticking, focus moving inside an app)
   // draw the same entries: then the ones there stay, and only their names are set
@@ -194,8 +202,9 @@ drag = tabDrag(entriesHost, {
     if (to !== from) {
       const drawnKeys = [...entriesHost.querySelectorAll('.taskbar-entry[data-key]')].map(item => item.dataset.key);
       const moved = moveKey(drawnKeys, entry.dataset.key, to);
-      // Anything kept but not drawn (an app the desktop hasn't said yet) after.
-      yours = [...moved, ...yours.filter(key => !moved.includes(key))];
+      // What isn't drawn here (another screen's, an app the desktop hasn't said yet) keeps its place.
+      const next = [...moved];
+      yours = [...yours.map(key => (moved.includes(key) ? next.shift() : key)), ...next];
       void core?.taskbar?.arrange(yours.filter(key => !key.startsWith('window:')));
     }
     drawn = null;
@@ -229,8 +238,7 @@ function takeTaskbarApps(payload) {
   render();
 }
 // ── The shutdown animation (intro.js; main.js _outBeforePower, shell:intro) ───
-// The main screen's taskbar alone plays it; `screen`: the name of another this one is on.
-const screen = document.documentElement.dataset.screen ?? null;
+// The main screen's taskbar alone plays it.
 let introMade = null;
 let wallpaperTone = null; // the wallpaper's average colour (core/system/wallpaper/tone.js)
 function introSays(said) {

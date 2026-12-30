@@ -30,6 +30,11 @@ test('a monitor added or gone: its output, either form (25 Oct 2026: the shell\'
   assert.deepEqual(parseEvent('monitorremovedv2>>0,HDMI-A-1,M28U'), { type: 'monitor', change: 'removed', output: 'HDMI-A-1' });
 });
 
+test('the screen you\'re on now, as the pointer or the keyboard goes to another', () => {
+  assert.deepEqual(parseEvent('focusedmon>>DP-2,2'), { type: 'screen', output: 'DP-2' });
+  assert.equal(parseEvent('focusedmon>>'), null);
+});
+
 test('anything else is ignored: unknown events, bad addresses and numbers, odd shapes', () => {
   for (const line of [
     'monitoradded>>', 'monitoraddedv2>>1', 'openlayer>>', 'closewindow>>0x55aa01', 'closewindow>>55AA01', 'closewindow>>55aa01 ', 'closewindow>>',

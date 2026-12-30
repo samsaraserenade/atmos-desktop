@@ -19,8 +19,9 @@
  * hypr.cjs's Lua, by address.
  *
  * Each screen but the main one has a taskbar and a wallpaper of its own
- * ('taskbar@DP-2'), made as it's plugged in and gone with it; the launcher
- * and the flyouts open on the screen they were asked from.
+ * ('taskbar@DP-2'), made as it's plugged in and gone with it: its taskbar has
+ * the apps open there and nothing else (one Atmos button, one clock). The
+ * launcher opens on the screen you're on, a flyout above its own button.
  */
 const { createKeyboardOwner } = require('../../js/core/keyboard-owner.cjs');
 const { lua, GAMES_WORKSPACE } = require('../../js/core/hypr.cjs');
@@ -35,6 +36,7 @@ const MONITOR_SETTLE_MS = 1500;
 function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onBarJoin = () => {} }) {
   const windows = new Map();   // surface -> BrowserWindow
   const named = new Map();     // address -> surface, for another screen's: known by its first title
+  const lastOn = new Map();    // address -> the screen's id a window was last on
   const under = new Set();     // the wallpapers put under every window
   const revealed = new Set();  // the other screens whose hidden taskbar is out
   let started = false;
@@ -238,9 +240,9 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     if (fullscreen !== state.fullscreen) state.fullscreen = fullscreen;
     if (active && !(ours(active) && surfaceOf(active))) lastApp = active.address;
     tellJoin();
-    for (const known of [shownOn, named, under]) for (const address of known.keys()) if (!list.some(window => window.address === address)) known.delete(address);
+    for (const known of [shownOn, lastOn, named, under]) for (const address of known.keys()) if (!list.some(window => window.address === address)) known.delete(address);
     for (const window of list) {
-      if (window.workspace?.id > 0) shownOn.set(window.address, window.workspace.id);
+      if (window.workspace?.id > 0) { shownOn.set(window.address, window.workspace.id); lastOn.set(window.address, window.monitor); }
       if (!ours(window)) continue;
       if (window.title === DESKTOP_TITLE) {
         // The whole screen, beneath the taskbar, as Windows' desktop: its
@@ -530,8 +532,13 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       tell(text, 'raising the desktop');
       return true;
     },
-    /** The launcher asked for from a page (another screen's taskbar): it opens there. */
-    barFrom(page) { if (!bar.shown) bar.on = screenOfPage(page); },
+    /** The screen the launcher opens on next, by name (the one you're on). */
+    barOn(name) { if (!bar.shown) bar.on = areaOf(name).name; },
+    /** The screen a window is on, by name, or null for the main one; minimised, the one it was on. */
+    screenOf(window) {
+      const id = window.workspace?.id > 0 ? window.monitor : lastOn.get(window.address);
+      return screen?.others?.find(other => other.id === id)?.name ?? null;
+    },
     /**
      * The command bar's window shown, with the keyboard (`focus`), over
      * whatever had it; that window is remembered to give the keyboard back to.

@@ -53,6 +53,7 @@ export function toggleFlyout(owner, { kind, data = null, align = 'right', key = 
 const link = window.atmosCore?.shellLink;
 let slots = [];        // the main process's list
 let slotDrag = null;
+const otherScreen = !!document.documentElement.dataset.screen;
 
 function drawSlot(element, { key, label, icon, opens, shows }) {
   if (key === 'notice' ? !shows : (element.hidden = !shows)) return; // a notification shows and hides itself (moveNotice)
@@ -133,7 +134,7 @@ function keepSlots() {
   const drawn = shown.map(({ key, side }) => ({ ...slots.find(item => item.key === key), ...(side && { side }) }));
   let at = 0;
   slots = slots.map(item => (shown.some(each => each.key === item.key) ? drawn[at++] : item));
-  void window.atmosCore?.taskbar?.arrangeSlots?.(slots.map(item => item.key), Object.fromEntries(shown.filter(item => item.side).map(item => [item.key, item.side])));
+  if (!otherScreen) void window.atmosCore?.taskbar?.arrangeSlots?.(slots.map(item => item.key), Object.fromEntries(shown.filter(item => item.side).map(item => [item.key, item.side])));
   drawSlots();
 }
 
@@ -151,9 +152,10 @@ function setupSlots() {
   const bar = document.getElementById('sidebar-footer'), tray = trays().at(-1);
   const api = window.atmosCore?.taskbar;
   if (!tray) return;
-  const take = list => { slots = Array.isArray(list) ? list : []; drawSlots(); };
+  // Another screen's taskbar has the apps alone.
+  const take = list => { slots = Array.isArray(list) ? list.filter(item => !otherScreen || item.key === 'apps') : []; drawSlots(); };
   let told = false;
-  link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } else if (topic === 'notification-sound' && !document.documentElement.dataset.screen) playNotificationSound(); });
+  link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } else if (topic === 'notification-sound' && !otherScreen) playNotificationSound(); });
   void Promise.resolve(api?.slots?.()).then(list => { if (!told) take(list); }, () => {});
   const keyOf = event => event.target.closest?.('.taskbar-slot')?.dataset.tray;
   bar.addEventListener('click', event => { const key = keyOf(event); if (key) openSlot(key); });
@@ -222,7 +224,7 @@ let started = false;
 export function startTray() {
   if (started) return;
   started = true;
-  setupRecording();
+  if (!otherScreen) setupRecording();
   setupSlots();
 }
 if (onDesktop && !inShell) startTray();

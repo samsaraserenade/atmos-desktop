@@ -107,6 +107,11 @@ function parseEvent(line) {
       const output = cleanText(name.endsWith('v2') ? fields(data, 3)?.[1] ?? '' : data).slice(0, 64);
       return output ? { type: 'monitor', change: name.startsWith('monitoradded') ? 'added' : 'removed', output } : null;
     }
+    // The screen you're on now (`focusedmon>>NAME,WORKSPACE`): the launcher opens there.
+    case 'focusedmon': {
+      const output = cleanText(fields(data, 2)?.[0] ?? '').slice(0, 64);
+      return output ? { type: 'screen', output } : null;
+    }
     // Hyprland read its config again (`hyprctl reload`): its Lua starts afresh, and what Atmos told it is gone.
     case 'configreloaded':
       return data === '' ? { type: 'reloaded' } : null;

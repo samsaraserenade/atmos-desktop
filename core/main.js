@@ -381,6 +381,7 @@ function createWindow() {
         // keyboard (a pop-up window gives it back to Atmos first). With the
         // shell's windows the bar is a window of its own: nothing comes forward.
         if (!_shellMode && !win.isFocused()) win.focus();
+        _shell?.barOn(_screenNow);
         win.webContents.send('atmos:launcher');
       }
       else void _mediaKeys.press(command);
@@ -893,6 +894,7 @@ function _startWindowModel() {
       }
       // A monitor back (turned on again at its button): the shell's windows left on no monitor are made again on it.
       // Added or gone, everything is laid out again: another may be the main one now.
+      if (event.type === 'screen') { _screenNow = event.output; return; }
       if (event.type === 'monitor') {
         void Promise.resolve(event.change === 'added' ? _shell?.monitorBack() : _shell?.monitorGone()).then(() => _windowLook.tellWorkArea())
           .catch(error => console.warn(`[shell] monitor ${event.change}: ${error.message}`));
@@ -905,13 +907,15 @@ function _startWindowModel() {
   });
   app.on('will-quit', () => { _windowEvents?.close(); _windows?.stop(); });
 }
-_page.handle('windows:list', [ROLE.desktop, ROLE.shell], () => (_windows ? _forPages(_withIcons(_windows.list()), { all: true }) : null));
+_page.handle('windows:list', [ROLE.desktop, ROLE.shell], () => (_windows ? _forPages(_onScreens(_withIcons(_windows.list())), { all: true }) : null));
 // Their icons sent once each, by id (window-icons.cjs; the preload puts them back).
 const _forPages = createWindowIcons();
+// Each with the screen it's on, by name, when that isn't the main one: a screen's taskbar has its own apps.
+const _onScreens = list => list.map(window => { const screen = _shell?.screenOf(window) ?? null; return screen ? { ...window, screen } : window; });
 /** The window list to the desktop and shell pages (windows:changed). */
 function _sendWindows(list) {
   _appNotifications.cameTo(list);
-  const shown = _forPages(_withIcons(list), { all: false });
+  const shown = _forPages(_onScreens(_withIcons(list)), { all: false });
   for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.shell])) contents.send('windows:changed', shown);
 }
 // The app of a native window. A change of the windows asks for each window's twice (their icons, the apps open): the
@@ -947,6 +951,7 @@ function _withIcons(list) {
 // ── The shell's windows (system/shell/shell-main.cjs) ─────────────────────────
 // The taskbar, the launcher, Alt+Tab and the flyouts, and the apps' own windows: each file of theirs given what it needs.
 let _shell = null;
+let _screenNow = null; // the screen you're on, by name, once you've been on more than one
 // The panels' own windows (panel-window-host.cjs; step 5), with the shell's.
 let _panelWindows = null;
 const _shellCache = new Map(); // what the desktop window last told the shell, for a shell window that starts later
@@ -1039,8 +1044,6 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
   }
   const message = checkMessage(TO_DESKTOP, topic, payload);
   if (!message) return;
-  // The launcher opens on the screen it was clicked on.
-  if (message.topic === 'command-bar') _shell?.barFrom(event.sender);
   // None of them brings the desktop window to the front: it covers the screen, and would hide every app.
   for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', message.topic, message.payload);
 });

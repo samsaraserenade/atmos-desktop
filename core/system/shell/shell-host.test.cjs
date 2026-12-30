@@ -222,11 +222,15 @@ test('another screen: a taskbar and a wallpaper of its own, placed there; the la
   assert.equal(named('Atmos Taskbar @DP-2').title, 'Atmos Taskbar', 'titled as the main one from then on');
   list = list.map(window => (window.address === '0xd' ? { ...window, title: 'Atmos Taskbar' } : window));
   const page = named('Atmos Taskbar @DP-2').webContents;
-  host.barFrom(page); host.showBar();
+  host.barOn('DP-2'); host.showBar();
   assert.match(kept('0xb'), /^1920, 240, 560, 480, 'DP-2'$/);
   assert.deepEqual(joins.at(-1), [true, true, 'DP-2']);
   host.hideBar(); host.showBar();
-  assert.equal(kept('0xb'), '0, 600, 560, 480', 'by its key: the main one');
+  assert.equal(kept('0xb'), '0, 600, 560, 480', 'the main one again');
+  host.hideBar(); host.barOn('DP-9'); host.showBar();
+  assert.equal(kept('0xb'), '0, 600, 560, 480', 'one that isn\'t there: the main one');
+  assert.equal(host.screenOf({ address: '0x1', monitor: 1, workspace: { id: 2 } }), 'DP-2');
+  assert.equal(host.screenOf({ address: '0x1', monitor: 0, workspace: { id: 1 } }), null);
   host.showFlyout({ anchor: 100, align: 'left', from: page });
   assert.match(kept('0xc'), /^2020, .*'DP-2'$/);
   list = [...list, { address: '0xf', kind: 'native', pid: 9, title: 'film', monitor: 1, workspace: { id: 2 }, fullscreen: 2, at: [1920, 0], size: [1280, 720] }];

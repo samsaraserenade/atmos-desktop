@@ -856,7 +856,17 @@ function atmosMax.tick()
         elseif window.floating and (window.fullscreen or 0) == 0 and not atmosMax.max[address] and not atmosOwn(window) then
             -- Where it is now (with its bar), for when it's maximised and put back.
             local r = outerRect(window)
-            if r and realSize(at(window.size, 1)) and realSize(at(window.size, 2)) then atmosMax.last[address] = r end
+            if r and realSize(at(window.size, 1)) and realSize(at(window.size, 2)) then
+                -- Just opened on another screen, bigger than it (an app that remembers the main one's size): fitted to it.
+                local area = not atmosMax.last[address] and not onMain(window) and atmosMax.areaOf(window)
+                if area and (r.width > area.width or r.height > area.height) then
+                    r.width, r.height = math.min(r.width, area.width), math.min(r.height, area.height)
+                    r.x = math.max(area.x, math.min(r.x, area.x + area.width - r.width))
+                    r.y = math.max(area.y, math.min(r.y, area.y + area.height - r.height))
+                    placeAt(window, r)
+                end
+                atmosMax.last[address] = r
+            end
         end
     end
     for _, list in ipairs({ atmosMax.max, atmosMax.last, atmosMax.pending, atmosSnap and atmosSnap.snapped or {}, atmosMax.square,
