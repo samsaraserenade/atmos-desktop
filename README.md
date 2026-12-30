@@ -16,7 +16,7 @@ on Hyprland.
 
 ## Install
 
-Atmos is made for one monitor for now.
+Multiple monitors work, in beta. Tell me what's weird.
 
 **Step 1:** Boot the latest [Arch ISO](https://archlinux.org/download/), run
 archinstall and set:
