@@ -229,6 +229,8 @@ function takeTaskbarApps(payload) {
   render();
 }
 // ── The shutdown animation (intro.js; main.js _outBeforePower, shell:intro) ───
+// The main screen's taskbar alone plays it; `screen`: the name of another this one is on.
+const screen = document.documentElement.dataset.screen ?? null;
 let introMade = null;
 let wallpaperTone = null; // the wallpaper's average colour (core/system/wallpaper/tone.js)
 function introSays(said) {
@@ -247,8 +249,8 @@ let stateIn = false;
 let windowsIn = false;
 function knownNow() { if (stateIn && windowsIn) known = true; }
 link?.onMessage((topic, payload) => {
-  if (topic === 'bar-join') joinBar(payload?.join);
-  if (topic === 'intro') introSays(payload);
+  if (topic === 'bar-join') joinBar(payload?.screen === screen ? payload.join : null);
+  if (topic === 'intro' && !screen) introSays(payload);
   if (topic === 'wallpaper-tone') wallpaperTone = payload?.rgb ?? null;
   if (topic === 'apps') { apps = Array.isArray(payload?.list) ? payload.list : []; render(); }
   if (topic === 'taskbar-apps') takeTaskbarApps(payload);
@@ -256,9 +258,9 @@ link?.onMessage((topic, payload) => {
   if (topic === 'settings-dot') showDot(payload);
 });
 void link?.state().then(state => {
-  if (state?.['bar-join']) joinBar(state['bar-join'].join);
+  if (state?.['bar-join']?.screen === screen) joinBar(state['bar-join'].join);
   if (state?.['wallpaper-tone']) wallpaperTone = state['wallpaper-tone'].rgb ?? null;
-  if (state?.intro) introSays(state.intro);
+  if (state?.intro && !screen) introSays(state.intro);
   if (Array.isArray(state?.apps?.list)) { apps = state.apps.list; render(); }
   if (state?.asks) takeAsks(state.asks);
   if (state?.['taskbar-apps']) takeTaskbarApps(state['taskbar-apps']);

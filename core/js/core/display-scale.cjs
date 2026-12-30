@@ -67,7 +67,7 @@ function scaleChoices(width, height, percents = SCALE_OPTIONS) {
 
 /**
  * The main screen from `hyprctl monitors -j`: the one at 0,0 (hyprland.lua atmosScreens keeps it there), never the one with
- * the pointer. `others`: the rest, each where its windows may go, in points.
+ * the pointer. `others`: the rest, each where its windows may go, in points, and all of it (`whole`).
  */
 function readMonitor(json) {
   const monitors = JSON.parse(json).filter(item => item.name !== 'FALLBACK' && !(item.mirrorOf && item.mirrorOf !== 'none'));
@@ -83,7 +83,8 @@ function readMonitor(json) {
 
 function otherScreen({ id, name, description, x, y, width, height, scale, reserved = [] }) {
   const [left = 0, top = 0, right = 0, bottom = 0] = reserved;
-  return { id, name: String(name), description: String(description || ''), x: x + left, y: y + top, width: Math.round(width / scale) - left - right, height: Math.round(height / scale) - top - bottom };
+  return { id, name: String(name), description: String(description || ''), x: x + left, y: y + top, width: Math.round(width / scale) - left - right, height: Math.round(height / scale) - top - bottom,
+    whole: { x, y, width: Math.round(width / scale), height: Math.round(height / scale) } };
 }
 
 // The Lua is hypr.cjs's (the one place Atmos builds Lua for Hyprland): only

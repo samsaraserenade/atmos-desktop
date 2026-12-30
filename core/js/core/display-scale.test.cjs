@@ -38,7 +38,7 @@ test('the screen from hyprctl: the main one, at 0,0, whichever has the pointer; 
   assert.equal(screen.name, 'HDMI-A-1');
   assert.equal(screen.scale, 1.25);
   assert.equal(screen.id, 0);
-  assert.deepEqual(screen.others, [{ id: 1, name: 'DP-1', description: '', x: -1440, y: 0, width: 1440, height: 780 }]);
+  assert.deepEqual(screen.others, [{ id: 1, name: 'DP-1', description: '', x: -1440, y: 0, width: 1440, height: 780, whole: { x: -1440, y: 0, width: 1440, height: 810 } }]);
   assert.throws(() => readMonitor('[]'), /No screen/);
 });
 

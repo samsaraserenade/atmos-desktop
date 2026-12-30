@@ -6,7 +6,10 @@
 import { followLook } from './look.js';
 import { forwardAtmosKeys } from '../core/window-keys.js';
 
-const surface = new URLSearchParams(location.search).get('surface');
+const asked = new URLSearchParams(location.search);
+const surface = asked.get('surface');
+// Another screen than the main one, by name.
+if (asked.get('screen')) document.documentElement.dataset.screen = asked.get('screen');
 document.documentElement.dataset.surface = surface || '';
 followLook();
 // Atmos's own keys while this window has the keyboard (the command bar, a flyout, Alt+Tab open to stay): the desktop window's to act on.
@@ -17,3 +20,4 @@ else if (surface === 'switcher') void import('./switcher.js');
 else if (surface === 'flyout') void import('./flyout.js');
 else if (surface === 'snip') void import('./snip.js');
 else if (surface === 'leave') void import('./leave.js');
+else if (surface === 'wallpaper') void import('./wallpaper.js');

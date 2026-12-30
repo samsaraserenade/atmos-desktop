@@ -7,7 +7,7 @@ import { wallpaperState } from './persist.js';
 import { ADJUSTMENTS } from './adjustments.js';
 import { mountWallpaperInteraction } from './interaction.js';
 import { watchLockLook } from '../lock/lock-look.js';
-import { watchTone } from './tone.js';
+import { watchLook, watchTone } from './tone.js';
 
 const styleUrl = new URL('./styles.css', import.meta.url).href;
 const icon = '<svg class="ctx-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -42,6 +42,7 @@ registerBootHook('wallpaper', {
     // The lock screen shows it, in the theme's colours (lock-look.js).
     watchLockLook(context);
     watchTone(context);
+    watchLook(context);
 
     // Set as Wallpaper in Atmos Files and Atmos Browser: what the main
     // process read or remembered, made the wallpaper here, and the answer back.

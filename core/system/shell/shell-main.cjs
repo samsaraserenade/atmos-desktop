@@ -42,9 +42,9 @@ function createShellMain({
       // The snap layouts flyout gone by itself (the pointer left it): its page emptied.
       onFlyoutGone: () => { _clipboardHidden(); _toShell('flyout', { type: 'hide' }); },
       // The launcher standing on the taskbar (or not): the taskbar draws no edge under it.
-      onBarJoin: (join, onTaskbar) => {
-        _shellCache.set('bar-join', { join, onTaskbar });
-        _toShell('bar-join', { join, onTaskbar });
+      onBarJoin: (join, onTaskbar, screen) => {
+        _shellCache.set('bar-join', { join, onTaskbar, screen });
+        _toShell('bar-join', { join, onTaskbar, screen });
         // The edge light along the launcher and the taskbar as one shape (the compositor's src/atmos/rim.cpp): what it shows, or nothing.
         void _hyprEvalOften(hyprLua.launcherShape(join)).catch(() => {});
       },

@@ -2339,15 +2339,15 @@ screens = {}; atmosScreens.settle(); print('SCREENS none: main ' .. atmosScreens
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trim().split('\n').filter(line => line.startsWith('SCREENS ')).map(line => line.slice(8)), [
     'one: main DP-1 | DP-1 0x0 1 54 ws1',
-    'two: main DP-1 | DP-1 0x0 1 54 ws1 | DP-2 auto auto 0 ws2',
+    'two: main DP-1 | DP-1 0x0 1 54 ws1 | DP-2 auto auto 54 ws2',
     'again: nil',
-    'chosen: main DP-2 | DP-1 auto auto 0 ws2 | DP-2 0x0 1 54 ws1',
+    'chosen: main DP-2 | DP-1 auto auto 54 ws2 | DP-2 0x0 1 54 ws1',
     'gone: main DP-1 | DP-1 0x0 1 54 ws1',
-    'back: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 auto auto 0 ws2',
+    'back: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 auto auto 54 ws2',
     'sized: screens',
-    'own: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 -1440x0 1.25 0 ws2',
+    'own: main DP-2 | DP-2 0x0 1 54 ws1 | DP-1 -1440x0 1.25 54 ws2',
     'edges: nil nil left right top',
-    'own-chosen: main DP-1 | DP-2 1440x0 auto 0 ws2 | DP-1 0x0 1.25 54 ws1',
+    'own-chosen: main DP-1 | DP-2 1440x0 auto 54 ws2 | DP-1 0x0 1.25 54 ws1',
     'none: main DP-1',
   ]);
 });

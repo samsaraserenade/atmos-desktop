@@ -9,10 +9,25 @@
  */
 
 /** Each shell window's title: Atmos sets it, hyprland.lua's rules match it (floating, no border); nothing more is given by title (own-windows.cjs). */
-const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snip: 'Atmos Snip', leave: 'Atmos Leave' });
-/** All of them, each pinned: on every workspace, over every other window. */
+const SHELL_TITLES = Object.freeze({ taskbar: 'Atmos Taskbar', bar: 'Atmos Command Bar', switcher: 'Atmos Switcher', flyout: 'Atmos Flyout', snip: 'Atmos Snip', leave: 'Atmos Leave', wallpaper: 'Atmos Wallpaper' });
+/** All of them, each pinned (on every workspace, over every other window) but the wallpaper of another screen, which is under them all. */
 const SURFACES = Object.freeze(Object.keys(SHELL_TITLES));
 const DESKTOP_TITLE = 'ATMOS';
+/** What each screen but the main one has of its own, as 'taskbar@DP-2'; its title ends in the screen's name until Atmos knows its window. */
+const PER_SCREEN = Object.freeze(['wallpaper', 'taskbar']);
+const SCREEN_NAME = /^[A-Za-z0-9-]{1,32}$/;
+const kindOf = surface => surface.split('@')[0];
+const screenOf = surface => surface.split('@')[1] ?? null;
+const titleOf = surface => SHELL_TITLES[kindOf(surface)] + (screenOf(surface) ? ` @${screenOf(surface)}` : '');
+/** The surface a title names ('taskbar', 'taskbar@DP-2'), or null. */
+function surfaceOfTitle(title) {
+  for (const kind of SURFACES) {
+    if (title === SHELL_TITLES[kind]) return kind;
+    const name = PER_SCREEN.includes(kind) && String(title).startsWith(`${SHELL_TITLES[kind]} @`) ? title.slice(SHELL_TITLES[kind].length + 2) : '';
+    if (SCREEN_NAME.test(name)) return `${kind}@${name}`;
+  }
+  return null;
+}
 const TASKBAR_HEIGHT = 54;
 /** What stays on screen of an auto-hidden taskbar: the bottom edge, which brings it back. */
 const REVEAL_STRIP = 2;
@@ -248,6 +263,9 @@ const TO_SHELL = Object.freeze({
   // …and (`grid`, optional) its colours across the screen as lights, for the ambient edge light (edge-light-presets.cjs isToneGrid).
   'wallpaper-tone': payload => (payload?.rgb === null || (Array.isArray(payload?.rgb) && payload.rgb.length === 3 && payload.rgb.every(value => Number.isInteger(value) && value >= 0 && value <= 255)))
     && (payload.grid === undefined || payload.grid === null || isToneGrid(payload.grid)),
+  // The wallpaper as the desktop window draws it, for the other screens (js/shell/wallpaper.js); `image`: a new one each time it changes.
+  'wallpaper-look': payload => !!payload && (payload.image === null || text(payload.image, 200)) && (payload.video === null || (text(payload.video, 100) && payload.video.startsWith('atmos-wallpaper://current/')))
+    && text(payload.filter, 200) && text(payload.blur, 40) && text(payload.position, 60) && typeof payload.paused === 'boolean',
   'settings-dot': payload => [null, 'attention', 'update'].includes(payload?.state ?? null) && (payload?.said === undefined || text(payload.said, 600)),
   // The theme as the desktop window draws it: its colours (r,g,b), light or dark, the font, the glass.
   appearance: payload => {
@@ -329,6 +347,6 @@ function checkMessage(table, topic, payload) {
 }
 
 module.exports = {
-  SHELL_TITLES, SURFACES, snipPlace, shotPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
+  SHELL_TITLES, SURFACES, PER_SCREEN, SCREEN_NAME, kindOf, screenOf, titleOf, surfaceOfTitle, snipPlace, shotPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
   checkFlyout, taskbarPlace, barPlace, switcherPlace, flyoutPlace, taskbarClick, TO_DESKTOP, TO_SHELL, checkMessage,
 };

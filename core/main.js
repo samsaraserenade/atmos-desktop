@@ -246,7 +246,7 @@ function _registerAtmosAppProtocol() {
       // The shell's windows (shell-host.cjs): Atmos's own scripts and styles,
       // images as data: (apps' icons) or from extensions' folders (panels'
       // icons); no frames, no web pages, nothing fetched.
-      else if (page === 'shell.html') headers['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: atmos-ext:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+      else if (page === 'shell.html') headers['Content-Security-Policy'] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: atmos-ext:; media-src atmos-wallpaper:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
       else if (/^(text\/html|application\/xhtml\+xml|image\/svg\+xml)\b/.test(headers['Content-Type'])) headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
       return new Response(buf, { status: 200, headers });
     } catch (e) {
@@ -1039,6 +1039,8 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
   }
   const message = checkMessage(TO_DESKTOP, topic, payload);
   if (!message) return;
+  // The launcher opens on the screen it was clicked on.
+  if (message.topic === 'command-bar') _shell?.barFrom(event.sender);
   // None of them brings the desktop window to the front: it covers the screen, and would hide every app.
   for (const contents of _roles.contentsOf([ROLE.desktop])) contents.send('shell:message', message.topic, message.payload);
 });
@@ -1102,7 +1104,7 @@ _page.handle('taskbar:close-windows', [ROLE.shell], (_event, key) => {
 _page.handle('taskbar:place', [ROLE.shell], (_event, patch) => _shell?.taskbar({
   ...(typeof patch?.revealed === 'boolean' ? { revealed: patch.revealed } : {}),
   ...(Number.isFinite(patch?.grow) ? { grow: patch.grow } : {}),
-}) ?? null);
+}, _event.sender) ?? null);
 
 // ── The background window and the relay (system/extensions/background-main.cjs) ──
 // The hidden window that runs extensions' boot frames, and what one window's frames ask of another.

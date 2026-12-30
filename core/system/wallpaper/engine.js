@@ -136,6 +136,12 @@ function playIfSeen() {
 
 /** Whether a video wallpaper is playing now (false with none). */
 function videoPlaying() { return !!videoEl && !videoEl.paused; }
+/** Your wallpaper as it's drawn, for the other screens (js/shell/wallpaper.js): the image is read there from where it's saved. */
+export function screenLook() {
+  const value = effective({ forAWhile: false });
+  return { image: persistentImage || null, video: persistentVideo?.url ?? null, filter: filterOf(value), blur: value.glassBlur > 0 ? `blur(${value.glassBlur}px)` : 'none',
+    position: `${value.positionX}% ${value.positionY}%`, paused: !!hiddenWhy };
+}
 /** The video wallpaper's name, or null. */
 export function videoName() { return persistentVideo?.name ?? null; }
 

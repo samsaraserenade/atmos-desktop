@@ -24,6 +24,8 @@ test('a role only for a window of Atmos\'s own process; a title alone says nothi
   assert.equal(roleOf(win('0xb1', { kind: 'panel', pid: SELF, title: 'Finance', panel: 'finance' }), SELF), null, 'a panel\'s window: an app\'s');
   assert.equal(roleOf(win('0xb2', { kind: 'atmos', pid: SELF, title: 'Sign in' }), SELF), null, 'a pop-up of Atmos\'s');
   assert.equal(roleOf(win('0xb3', { kind: 'atmos', pid: SELF, title: 'Atmos Taskbar evil' }), SELF), null);
+  assert.equal(roleOf(win('0xb4', { kind: 'atmos', pid: SELF, title: 'Atmos Taskbar @DP-2' }), SELF), 'taskbar', 'another screen\'s, as it opens');
+  assert.equal(roleOf(win('0xb5', { kind: 'atmos', pid: SELF, title: 'Atmos Flyout @DP-2' }), SELF), null, 'there\'s one of those');
   assert.equal(roleOf(null, SELF), null);
 });
 

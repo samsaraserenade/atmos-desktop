@@ -32,9 +32,10 @@ function createFlyoutsMain({
   // A taskbar flyout (the volume, the calendar, an app's windows): its own
   // window, the size of what it draws, above the taskbar's button, with the
   // keyboard while it's open. The taskbar asks; the flyout's page draws it.
-  _page.handle('flyout:open', [ROLE.shell], (_event, request) => {
+  _page.handle('flyout:open', [ROLE.shell], (event, request) => {
     const flyout = checkFlyout(request);
     if (!flyout || !_shell()) return null;
+    flyout.from = event.sender; // the taskbar it's above
     if (flyout.kind === 'slot') { _clipboardHidden(); if (_openSlotPopup(flyout)) return true; _toShell('flyout', { type: 'hide' }); return null; }
     // An app's menu: what it says is the main process's own. An Atmos app's
     // window: what closing it does, Quit. Nothing to say: no menu.

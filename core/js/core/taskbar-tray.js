@@ -153,7 +153,7 @@ function setupSlots() {
   if (!tray) return;
   const take = list => { slots = Array.isArray(list) ? list : []; drawSlots(); };
   let told = false;
-  link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } else if (topic === 'notification-sound') playNotificationSound(); });
+  link?.onMessage((topic, payload) => { if (topic === 'slots') { told = true; take(payload?.list); } else if (topic === 'notification-sound' && !document.documentElement.dataset.screen) playNotificationSound(); });
   void Promise.resolve(api?.slots?.()).then(list => { if (!told) take(list); }, () => {});
   const keyOf = event => event.target.closest?.('.taskbar-slot')?.dataset.tray;
   bar.addEventListener('click', event => { const key = keyOf(event); if (key) openSlot(key); });

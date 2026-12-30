@@ -123,7 +123,7 @@ function createTaskbarMain({
     _toShell('flyout', { type: 'hide' }); // closes its page too
     _shell()?.hideFlyout(focus);
   }
-  function _openSlotPopup({ data, anchor }) {
+  function _openSlotPopup({ data, anchor, from }) {
     const entry = _framedEntries().find(item => refOf(item) === data.key);
     const slot = entry && frames.describeSlot(entry, _filesOf(entry));
     const win = _shell()?.windowOf('flyout');
@@ -134,7 +134,7 @@ function createTaskbarMain({
       defaultFontFamily: _fontDefaults(),
     } });
     view.setBackgroundColor('#00000000');
-    const popup = { key: data.key, view, win, width: slot.popup.width, height: 0, anchor, shown: 0, takenBack: false };
+    const popup = { key: data.key, view, win, width: slot.popup.width, height: 0, anchor, from, shown: 0, takenBack: false };
     _roles.assign(view.webContents, { role: ROLE.panel, extensions: [data.key], panel: `slot:${entry.id}` });
     // The keyboard gone to another window: closed, unless it's Hyprland settling as it opens (keyboard-grace.js).
     popup.blurred = () => {
@@ -166,7 +166,7 @@ function createTaskbarMain({
       popup.shown = Date.now();
       clearTimeout(popup.late);
       _shell()?.flyoutSize({ width: popup.width + 2, height: popup.height + 2 });
-      _shell()?.showFlyout({ anchor: popup.anchor, align: 'right' });
+      _shell()?.showFlyout({ anchor: popup.anchor, align: 'right', from: popup.from });
       _focusSlotPopup(popup);
     }
     return true;

@@ -199,6 +199,17 @@ function atmosScreens.bring(window, shown)
     if type(place) == "table" and place.x and place.y then hl.dispatch(hl.dsp.window.move({ x = place.x, y = place.y, window = window })) end
     return true
 end
+-- One of Atmos's own onto the screen it's kept on: another's taskbar and wallpaper, the launcher or a flyout opened there.
+function atmosScreens.named(name)
+    if name == nil or name == atmosScreens.main or atmosScreens.count < 2 then return nil end
+    for _, monitor in ipairs(atmosScreens.list()) do if monitor.name == name then return monitor end end
+end
+local function ontoScreen(window, monitor)
+    local shows, on = monitor.active_workspace, window.workspace
+    if window.monitor and window.monitor.name == monitor.name and (shows == nil or on == nil or on.id == shows.id) then return false end
+    hl.dispatch(hl.dsp.window.move({ monitor = monitor.name, follow = false, window = window }))
+    return true
+end
 local function holds(monitor, x, y)
     return x >= monitor.x and y >= monitor.y and x < monitor.x + monitor.width / monitor.scale and y < monitor.y + monitor.height / monitor.scale
 end
@@ -269,7 +280,8 @@ local function sayScreen(monitor, main, mainX, mainY)
     else
         local x, y = placeOf(own)
         if x then rule.position = string.format("%dx%d", x - mainX, y - mainY) end
-        if not rule.reserved then rule.reserved_area = rule.reserved_area or { bottom = 0 } end
+        -- Its own taskbar's space too.
+        if not rule.reserved then rule.reserved_area = rule.reserved_area or { bottom = atmosScreens.autohide and 0 or TASKBAR_HEIGHT } end
     end
     -- Only a change is said.
     local said = {}
@@ -337,16 +349,19 @@ function atmosScreens.settle()
     atmosScreens.first = atmosScreens.first or main.name
     local mainX, mainY = placeOf(ownRule(main))
     for _, monitor in ipairs(list) do sayScreen(monitor, main, mainX or 0, mainY or 0) end
-    -- A size changed (the resolution, a scale): Atmos lays the main one out again, its windows on another are fitted here.
+    -- A size changed (the resolution, a scale): Atmos lays its own windows out again; the apps' on another screen are fitted here.
     local sizes = {}
     for _, monitor in ipairs(list) do
         local size = string.format("%.0fx%.0f", monitor.width / monitor.scale, monitor.height / monitor.scale)
+        -- The space kept there as well: its taskbar's, come or gone.
+        if monitor.name ~= main.name then size = size .. "-" .. tostring(type(monitor.reserved) == "table" and monitor.reserved.bottom or 0) end
         sizes[monitor.name] = size
         if monitor.name == main.name then
             if atmosScreens.mainSize and atmosScreens.mainSize ~= size then atmosTell("screens") end
             atmosScreens.mainSize = size
         elseif atmosScreens.sizes[monitor.name] and atmosScreens.sizes[monitor.name] ~= size then
             atmosScreens.refit(monitor)
+            atmosTell("screens")
         end
     end
     atmosScreens.sizes = sizes
@@ -507,7 +522,8 @@ local ATMOS_CLASS = "^(atmos)$"
 local ATMOS_TITLE = "^(Atmos|ATMOS)$"
 -- The shell's own windows (shell-windows.cjs SHELL_TITLES).
 -- (The snipping tool's overlay, "Atmos Snip": the frozen screen to choose from, Atmos's own.)
-local SHELL_TITLE = "^(Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave)$"
+-- (Another screen's taskbar and wallpaper open with its name after theirs.)
+local SHELL_TITLE = "^(Atmos Taskbar( @[A-Za-z0-9-]+)?|Atmos Wallpaper( @[A-Za-z0-9-]+)?|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave)$"
 
 hl.window_rule({
     name       = "atmos-splash-fullscreen",
@@ -561,7 +577,7 @@ hl.window_rule({
 -- Which windows are Atmos's own, by address, and what each is: "desktop"
 -- (its own window, "ATMOS"), or one of the shell's: "taskbar", "bar" (the
 -- command bar), "switcher", "flyout"
--- "snip" or "leave". Atmos says so (hypr.cjs registerAtmos) once it knows a window
+-- "snip", "leave" or "wallpaper" (another screen's). Atmos says so (hypr.cjs registerAtmos) once it knows a window
 -- is its own, by its process (windows.cjs), and again after a config reload
 -- (Hyprland starts Lua afresh). Never by class or title: any app chooses
 -- both, and one titled "Atmos Taskbar" with class atmos was pinned over
@@ -660,34 +676,39 @@ end
 -- nothing, so no drag ever reached a screen edge); places and sizes, and
 -- the cursor's position, are plain tables.
 local function object(value) local t = type(value) return t == "userdata" or t == "table" end
-function atmosShell.keep(window, x, y, width, height)
+function atmosShell.keep(window, x, y, width, height, screen)
     if window == nil or window.address == nil then return end
+    local its = atmosScreens.named(screen)
     -- The snip's is over the screen you're on, which may be another.
     local other = roleOf(window) == "snip" and atmosScreens.at(x, y)
-    if other then
+    if its then
+        ontoScreen(window, its)
+        hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = window }))
+        if roleOf(window) == "wallpaper" then hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = window })) end
+    elseif other then
         if not (window.monitor and window.monitor.name == other.name) then
             hl.dispatch(hl.dsp.window.move({ monitor = other.name, follow = false, window = window }))
             hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = window }))
         end
     elseif atmosScreens.bring(window) then hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = window })) end
     local sized = realSize(width) and realSize(height)
-    local place = { x = x, y = y, width = sized and width or nil, height = sized and height or nil }
+    local place = { x = x, y = y, width = sized and width or nil, height = sized and height or nil, screen = its and screen or nil }
     -- Off the screen for a fullscreen window (atmosTaskbar.place, below):
     -- where Atmos wants it now is where it goes back to, and until then it
     -- stays away (Atmos's own move, just before this in the same eval, is
     -- undone before anything is drawn).
     local hidden = atmosTaskbar and atmosTaskbar.hidden and atmosTaskbar.hidden[window.address]
     -- The fullscreen window gone already: Atmos's place stands, at once.
-    if hidden and not atmosTaskbar.fullscreenShown() then
+    if hidden and not atmosTaskbar.fullscreenShown(its) then
         atmosTaskbar.hidden[window.address] = nil
         hidden = nil
     end
     if hidden then
         local away = { x = place.x, y = hidden.away.y } -- below the screen, on the side Atmos chose
-        atmosTaskbar.hidden[window.address] = { x = place.x, y = place.y, width = place.width, height = place.height, away = away }
+        atmosTaskbar.hidden[window.address] = { x = place.x, y = place.y, width = place.width, height = place.height, screen = place.screen, away = away }
         if place.width then hl.dispatch(hl.dsp.window.resize({ x = place.width, y = place.height, window = window })) end
         hl.dispatch(hl.dsp.window.move({ x = away.x, y = away.y, window = window }))
-        atmosShell.kept[window.address] = { x = away.x, y = away.y, width = place.width, height = place.height }
+        atmosShell.kept[window.address] = { x = away.x, y = away.y, width = place.width, height = place.height, screen = place.screen }
         return
     end
     atmosShell.kept[window.address] = place
@@ -702,7 +723,13 @@ function atmosShell.check()
     for _, window in ipairs(windowsNow()) do
         local kept = atmosShell.kept[window.address]
         local role = several and roleOf(window)
-        if role and role ~= "snip" and not (role == "desktop" and (gaming or not window.workspace or window.workspace.id < 1)) then atmosScreens.bring(window, shown) end
+        local its = role and kept and atmosScreens.named(kept.screen)
+        if its then
+            -- Not while something fullscreen is there: moved in, it would end that.
+            if not (its.active_workspace and its.active_workspace.has_fullscreen) and ontoScreen(window, its) and role == "wallpaper" then
+                hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = window }))
+            end
+        elseif role and role ~= "snip" and role ~= "wallpaper" and not (role == "desktop" and (gaming or not window.workspace or window.workspace.id < 1)) then atmosScreens.bring(window, shown) end
         if kept then
             present[window.address] = true
             local resized = false
@@ -1844,13 +1871,15 @@ local function pair(value, index, fallback)
     if v ~= nil then return v end
     return fallback
 end
-local function screenHeight()
-    local monitor = atmosScreens.now()
+local function screenHeight(monitor)
+    monitor = monitor or atmosScreens.now()
     if monitor == nil or not monitor.height or not monitor.scale or monitor.scale <= 0 then return nil end
     return math.floor(monitor.height / monitor.scale + 0.5)
 end
-function atmosTaskbar.fullscreenShown()
-    local workspace = atmosScreens.workspace()
+-- (`monitor`: another screen than the main one.)
+function atmosTaskbar.fullscreenShown(monitor)
+    local workspace
+    if monitor then workspace = monitor.active_workspace else workspace = atmosScreens.workspace() end
     return workspace ~= nil and workspace.has_fullscreen == true and (workspace.fullscreen_mode or 0) >= 2
 end
 -- What a fullscreen window sent away, by address: where Atmos wants it
@@ -1861,18 +1890,22 @@ local function sendAway(window, x, y)
     if window.address == nil then hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = window })) return end
     if atmosTaskbar.hidden[window.address] then return end
     local kept = atmosShell and atmosShell.kept[window.address]
-    local back = kept and { x = kept.x, y = kept.y, width = kept.width, height = kept.height }
+    local back = kept and { x = kept.x, y = kept.y, width = kept.width, height = kept.height, screen = kept.screen }
         or { x = pair(window.at, 1, 0), y = pair(window.at, 2, 0) }
     back.away = { x = x, y = y }
     atmosTaskbar.hidden[window.address] = back
     hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = window }))
-    if atmosShell then atmosShell.kept[window.address] = { x = x, y = y, width = back.width, height = back.height } end
+    if atmosShell then atmosShell.kept[window.address] = { x = x, y = y, width = back.width, height = back.height, screen = back.screen } end
 end
 function atmosTaskbar.place(onlyNew)
     local fullscreen = atmosTaskbar.fullscreenShown()
     for _, window in ipairs(hl.get_windows()) do
         local role = roleOf(window)
-        if role == "taskbar" then
+        local kept = role == "taskbar" and atmosShell and atmosShell.kept[window.address]
+        local its = kept and atmosScreens.named(kept.screen)
+        if its then
+            if atmosTaskbar.fullscreenShown(its) then sendAway(window, its.x, its.y + (screenHeight(its) or 0) + TASKBAR_OFF_SCREEN) end
+        elseif role == "taskbar" then
             local height = screenHeight()
             -- Atmos puts it at x 0: one elsewhere has only just opened.
             local new = pair(window.at, 1, 0) ~= 0
@@ -1904,20 +1937,21 @@ function atmosTaskbar.place(onlyNew)
             end
         end
     end
-    if not fullscreen then atmosTaskbar.restore() end
+    atmosTaskbar.restore()
 end
--- No fullscreen window shown: each one sent away back where Atmos wants it now.
+-- No fullscreen window shown on its screen: each one sent away back where Atmos wants it now.
 function atmosTaskbar.restore()
-    if next(atmosTaskbar.hidden) == nil or atmosTaskbar.fullscreenShown() then return end
+    if next(atmosTaskbar.hidden) == nil then return end
     local byAddress = {}
     for _, window in ipairs(hl.get_windows()) do if window.address then byAddress[window.address] = window end end
     for address, back in pairs(atmosTaskbar.hidden) do
-        atmosTaskbar.hidden[address] = nil
         local window = byAddress[address]
-        if window then
+        local still = window and atmosTaskbar.fullscreenShown(atmosScreens.named(back.screen))
+        if not still then atmosTaskbar.hidden[address] = nil end
+        if window and not still then
             if back.width and back.height then hl.dispatch(hl.dsp.window.resize({ x = back.width, y = back.height, window = window })) end
             hl.dispatch(hl.dsp.window.move({ x = back.x, y = back.y, window = window }))
-            if atmosShell then atmosShell.keep(window, back.x, back.y, back.width, back.height) end
+            if atmosShell then atmosShell.keep(window, back.x, back.y, back.width, back.height, back.screen) end
         end
     end
 end
@@ -1993,7 +2027,7 @@ hl.window_rule({
     name     = "atmos-popups",
     -- Not the shell's own windows: later than their rule, its rounding won
     -- (8 October: the taskbar had round corners, and the resize cursor in them).
-    match    = { class = ATMOS_CLASS, title = "negative:^(Atmos|ATMOS|Atmos Taskbar|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave)$" },
+    match    = { class = ATMOS_CLASS, title = "negative:^(Atmos|ATMOS|Atmos Taskbar( @[A-Za-z0-9-]+)?|Atmos Wallpaper( @[A-Za-z0-9-]+)?|Atmos Command Bar|Atmos Switcher|Atmos Flyout|Atmos Snip|Atmos Leave)$" },
     -- Panels' own windows (panel.css): their corners as they draw them, so no blur shows past them.
     -- Until Atmos says every window's (atmosCorners), as they open.
     rounding = 10,

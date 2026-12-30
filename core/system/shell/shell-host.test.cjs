@@ -198,3 +198,41 @@ test('a minimised window comes back where it was, however it was minimised: on a
     assert.ok(evals.at(-1).startsWith(lua.toWorkspace('0xb1', expected, { follow: true })), `${was} with ${others.length} other: ${evals.at(-1)}`);
   }
 });
+
+test('another screen: a taskbar and a wallpaper of its own, placed there; the launcher and a flyout open where they were asked from; gone with it', async () => {
+  const { FakeWindow, made } = fakeBrowserWindow();
+  FakeWindow.prototype.setTitle = function (title) { this.title = title; };
+  const evals = [], joins = [];
+  let list = [], screen = { id: 0, width: 1920, height: 1080, others: [{ id: 1, name: 'DP-2', whole: { x: 1920, y: 0, width: 1280, height: 720 } }] };
+  const host = createShellHost({
+    BrowserWindow: FakeWindow, roles: { assign() {} }, ROLE: { shell: 'shell' }, preload: '/dev/null', hyprEval: async text => { evals.push(text); }, readScreen: async () => screen,
+    model: { list: () => list, onChange() {}, resync: async () => {}, active: () => null }, selfPid: 7, warn() {}, log() {}, setTimer: () => 0, clearTimer() {},
+    onBarJoin: (join, onTaskbar, on) => joins.push([!!join, onTaskbar, on]),
+  });
+  await host.start(['taskbar', 'bar', 'flyout']);
+  const named = title => made.find(win => win.options.title === title);
+  assert.ok(named('Atmos Taskbar @DP-2') && named('Atmos Wallpaper @DP-2'));
+  const at = (address, title) => ({ address, kind: 'atmos', pid: 7, title, monitor: 0, workspace: { id: 1 }, pinned: true, at: [5, 5], size: [10, 10] });
+  list = [at('0xa', 'Atmos Taskbar'), at('0xb', 'Atmos Command Bar'), at('0xc', 'Atmos Flyout'), at('0xd', 'Atmos Taskbar @DP-2'), at('0xe', 'Atmos Wallpaper @DP-2')];
+  await host.relayout();
+  const kept = address => evals.filter(text => text.includes(`'${address}'`) && text.includes('atmosShell.keep(')).at(-1)?.match(/atmosShell\.keep\(w, ([^)]*)\)/)[1];
+  assert.equal(kept('0xa'), '0, 1026, 1920, 54');
+  assert.equal(kept('0xd'), "1920, 666, 1280, 54, 'DP-2'");
+  assert.equal(kept('0xe'), "1920, 0, 1280, 720, 'DP-2'");
+  assert.equal(named('Atmos Taskbar @DP-2').title, 'Atmos Taskbar', 'titled as the main one from then on');
+  list = list.map(window => (window.address === '0xd' ? { ...window, title: 'Atmos Taskbar' } : window));
+  const page = named('Atmos Taskbar @DP-2').webContents;
+  host.barFrom(page); host.showBar();
+  assert.match(kept('0xb'), /^1920, 240, 560, 480, 'DP-2'$/);
+  assert.deepEqual(joins.at(-1), [true, true, 'DP-2']);
+  host.hideBar(); host.showBar();
+  assert.equal(kept('0xb'), '0, 600, 560, 480', 'by its key: the main one');
+  host.showFlyout({ anchor: 100, align: 'left', from: page });
+  assert.match(kept('0xc'), /^2020, .*'DP-2'$/);
+  list = [...list, { address: '0xf', kind: 'native', pid: 9, title: 'film', monitor: 1, workspace: { id: 2 }, fullscreen: 2, at: [1920, 0], size: [1280, 720] }];
+  await host.relayout();
+  assert.match(kept('0xd'), /^1920, 4720, /, 'away for something fullscreen there');
+  screen = { ...screen, others: [] };
+  await host.relayout();
+  assert.ok(named('Atmos Taskbar @DP-2').destroyed && named('Atmos Wallpaper @DP-2').destroyed);
+});

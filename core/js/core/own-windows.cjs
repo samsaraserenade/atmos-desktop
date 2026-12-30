@@ -18,13 +18,14 @@
  *                  what it was told: all of it said again
  */
 const { lua } = require('./hypr.cjs');
-const { SHELL_TITLES, SURFACES, DESKTOP_TITLE } = require('../../system/shell/shell-windows.cjs');
+const { DESKTOP_TITLE, kindOf, surfaceOfTitle } = require('../../system/shell/shell-windows.cjs');
 
 /** The role hyprland.lua knows one of Atmos's windows by, or null (a panel's, a pop-up, another program's). */
 function roleOf(window, selfPid) {
   if (!window || window.kind !== 'atmos' || window.pid !== selfPid) return null;
   if (window.title === DESKTOP_TITLE) return 'desktop';
-  return SURFACES.find(surface => SHELL_TITLES[surface] === window.title) || null;
+  const surface = surfaceOfTitle(window.title);
+  return surface && kindOf(surface);
 }
 
 function createOwnWindows({ model, hyprEval, selfPid = process.pid, warn = console.warn }) {
