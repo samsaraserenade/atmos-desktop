@@ -13,8 +13,7 @@
  *                your folders' keys (model.js inOrder); none until you move one
  *   preview      the preview panel (preview.js), there until it's closed: { on, width } (240 px or more; the list keeps its 320, files.css)
  *   list         the list's look (view.js, 18 Dec): { row } its rows' height (Ctrl+wheel,
- *                24–96 px), { columns } widths the columns were dragged to ({ folder,
- *                modified, size, type }: 60–600 px each, or left out)
+ *                24–96 px); widths columns were once dragged to are left out as read
  *   index        Settings' "Index my files" (files-index.cjs; off by
  *                default): { on, includeRepos (files in git projects
  *                counted with the rest), hidden
@@ -29,13 +28,7 @@ const MAX_KEY = 4096;
 const DEFAULTS = Object.freeze({ hidden: false, sort: { key: 'name', descending: false } });
 const cleanIndex = raw => ({ on: raw?.on === true, includeRepos: raw?.includeRepos === true, hidden: raw?.hidden === true });
 const cleanPreview = raw => ({ on: raw?.on !== false, width: Number.isInteger(raw?.width) && raw.width >= 240 && raw.width <= 20000 ? raw.width : 380 });
-const COLUMN_KEYS = Object.freeze(['folder', 'modified', 'size', 'type']);
-const cleanList = raw => {
-  const row = Number.isInteger(raw?.row) && raw.row >= 24 && raw.row <= 96 ? raw.row : 30;
-  const columns = {};
-  for (const key of COLUMN_KEYS) { const width = raw?.columns?.[key]; if (Number.isInteger(width) && width >= 60 && width <= 600) columns[key] = width; }
-  return { row, columns };
-};
+const cleanList = raw => ({ row: Number.isInteger(raw?.row) && raw.row >= 24 && raw.row <= 96 ? raw.row : 30 });
 const cleanLast = raw => (typeof raw === 'string' && raw.startsWith('/') && raw.length <= MAX_KEY && !/[\u0000-\u001f]/.test(raw) ? raw : null);
 const MAX_PLACES = 1000;
 const cleanPlaces = raw => (Array.isArray(raw) ? [...new Set(raw.filter(key => typeof key === 'string' && key && key.length <= 2 * MAX_KEY))].slice(0, MAX_PLACES) : []);

@@ -16,9 +16,9 @@ const file = () => path.join(tempDir(path.join(os.tmpdir(), 'atmos-files-prefs-'
 test('Atmos Files\' settings: on, hidden files hidden, by name, until changed; kept in its file', () => {
   const where = file();
   const prefs = createFilesPrefs(where);
-  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null, places: [] });
+  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30 }, last: null, places: [] });
   prefs.set({ hidden: true, sort: { key: 'size', descending: true } });
-  assert.deepEqual(createFilesPrefs(where).get(), { hidden: true, sort: { key: 'size', descending: true }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null, places: [] });
+  assert.deepEqual(createFilesPrefs(where).get(), { hidden: true, sort: { key: 'size', descending: true }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30 }, last: null, places: [] });
 });
 
 test('what isn\'t a setting is passed over, as it\'s set and as it\'s read back', () => {
@@ -26,8 +26,8 @@ test('what isn\'t a setting is passed over, as it\'s set and as it\'s read back'
   prefs.set({ hidden: 'yes', sort: { key: 'rm -rf' }, view: { path: '/x', view: 'grid' }, extra: 1 });
   prefs.set({ view: 'gallery', zoom: 9 });
   prefs.set({ zoom: 1.5 });
-  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null, places: [] });
-  assert.deepEqual(cleanPrefs({ enabled: 'no', view: 'huge', plain: 'immersive', views: { '/a': 'grid' }, sort: null }), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30, columns: {} }, last: null, places: [] });
+  assert.deepEqual(prefs.get(), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30 }, last: null, places: [] });
+  assert.deepEqual(cleanPrefs({ enabled: 'no', view: 'huge', plain: 'immersive', views: { '/a': 'grid' }, sort: null }), { hidden: false, sort: { key: 'name', descending: false }, index: { on: false, includeRepos: false, hidden: false }, preview: { on: true, width: 380 }, list: { row: 30 }, last: null, places: [] });
 });
 
 test('the views and sizes from before Files had one view: left out, read or set', () => {
@@ -66,16 +66,16 @@ test('the preview panel: on and its width kept, a width out of range back to 380
   assert.deepEqual(prefs.set({ preview: 'yes' }).preview, { on: true, width: 380 });
 });
 
-test('the list: its row height and dragged column widths kept, anything out of range left out', () => {
+test('the list: its row height kept, one out of range and the column widths of before left out', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'files-prefs-list-'));
   const prefs = createFilesPrefs(path.join(dir, 'files.json'));
-  assert.deepEqual(prefs.get().list, { row: 30, columns: {} });
+  assert.deepEqual(prefs.get().list, { row: 30 });
   prefs.set({ list: { row: 48 } });
-  prefs.set({ list: { columns: { modified: 200, size: 9999, type: 'wide', folder: 120 } } });
-  assert.deepEqual(prefs.get().list, { row: 48, columns: { modified: 200, folder: 120 } });
+  prefs.set({ list: { columns: { modified: 200 } } });
+  assert.deepEqual(prefs.get().list, { row: 48 });
   prefs.set({ list: { row: 500 } });
   assert.equal(prefs.get().list.row, 30);
-  assert.deepEqual(createFilesPrefs(path.join(dir, 'files.json')).get().list.columns, { modified: 200, folder: 120 });
+  assert.deepEqual(createFilesPrefs(path.join(dir, 'files.json')).get().list, { row: 30 });
 });
 
 test('Places in your order: kept, each once, only words', () => {

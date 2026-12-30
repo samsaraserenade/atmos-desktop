@@ -137,7 +137,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   let boxing = null;          // a box selection, while one's drawn: { tab, base (the keys chosen when it began), mode }
 
   const view = createView($('.files-body'), {
-    // Ctrl+wheel: rows 4 px bigger or smaller a notch; dragged column edges. Both kept (files-prefs.cjs list).
+    // Ctrl+wheel: rows 4 px bigger or smaller a notch, kept (files-prefs.cjs list).
     onZoom: step => {
       const next = Math.max(ROW_SIZES.min, Math.min(ROW_SIZES.max, view.rowSize + step * 4));
       if (next === view.rowSize) return;
@@ -145,13 +145,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       prefs.list = { ...(prefs.list || {}), row: next };
       clearTimeout(zoomSave);
       zoomSave = setTimeout(() => { api.setPrefs({ list: { row: next } }).catch(() => {}); }, 400);
-    },
-    onColumnResize: (key, width) => {
-      const columns = { ...(prefs.list?.columns || {}) };
-      if (width === null) delete columns[key]; else columns[key] = width;
-      prefs.list = { ...(prefs.list || {}), columns };
-      // Saved whole (files-prefs.cjs merges list's keys, not each column): a column taken back is dropped.
-      api.setPrefs({ list: { columns } }).catch(() => {});
     },
     onItemClick: (index, event) => clickItem(index, event),
     onItemOpen: index => { cancelSlowRename(); const item = active.visible[index]; if (item) void openEntries(active, [item]); },
@@ -256,7 +249,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     heading.textContent = 'Drives';
     group.append(heading);
     const rows = [
-      { id: 'root', label: ROOT_NAME, icon: UI.root, space: places.root?.space, location: { kind: 'folder', path: '/' } },
+      { id: 'root', label: ROOT_NAME, icon: UI.drive, space: places.root?.space, location: { kind: 'folder', path: '/' } },
       ...places.drives.map(drive => ({ id: 'drive', label: drive.label, icon: drive.removable || /^(vfat|exfat)$/.test(drive.fsType) ? UI.usb : UI.drive, space: drive.space, removable: drive.removable, location: { kind: 'folder', path: drive.path } })),
       ...(places.offers || []).map(offer => ({ id: 'offer', label: offer.label || `${M.formatSize(offer.size)} drive`, icon: offer.removable || /^(vfat|exfat)$/.test(offer.fsType) ? UI.usb : UI.drive,
         device: offer.device, removable: offer.removable, size: offer.size, location: { kind: 'unmounted', path: offer.device } })),
@@ -1000,7 +993,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const pieces = M.segments(tab.location.path, homePath());
     const searching = tab.location.kind === 'search';
     crumbs.replaceChildren(...pieces.flatMap((piece, index) => {
-      const button = crumb({ label: piece.label, icon: piece.home ? UI.home : piece.root ? UI.root : null }, () => go(tab, { kind: 'folder', path: piece.path }));
+      const button = crumb({ label: piece.label, icon: piece.home ? UI.home : piece.root ? UI.drive : null }, () => go(tab, { kind: 'folder', path: piece.path }));
       if (index === pieces.length - 1 && !searching) button.setAttribute('aria-current', 'page');
       dropZone(button, () => ({ kind: 'folder', path: piece.path, label: piece.label, key: `crumb:${M.keyOf(piece.path)}`, readOnly: index === pieces.length - 1 && !tab.writable && !tab.loading, spring: index === pieces.length - 1 ? null : () => go(tab, { kind: 'folder', path: piece.path }) }));
       if (index === 0) return [button];
@@ -2679,7 +2672,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   // ── Start ─────────────────────────────────────────────────────────────────
   async function start() {
     try { prefs = { ...prefs, ...await api.prefs() }; } catch { /* the defaults */ }
-    if (prefs.list) { view.setRowSize(prefs.list.row); view.setColumnWidths(prefs.list.columns); }
+    if (prefs.list) view.setRowSize(prefs.list.row);
     if (pick && !await startPick()) return;
     if (!pick && prefs.preview) {
       $('.files-main').style.setProperty('--files-preview-width', `${prefs.preview.width || 380}px`);

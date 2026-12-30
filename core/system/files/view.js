@@ -23,18 +23,17 @@
  *   setDropTarget(index | null) (the item a drag is over, marked),
  *   setFolders(on) (search results: a Folder column, where each one is),
  *   setRowSize(px) (each row's height; icons and thumbnails grow with it),
- *   setColumnWidths({ folder, modified, size, type }) (px each, or left out: the default)
+ *   (the columns fit what's in them, against the right edge; the name has the rest: fitColumns)
  *   setSong({ key, playing, at, length, bar } | null) the song playing: its row is its player, the scrubber where its
  *     date, size and type were (bar false: they stay, the preview's waveform is the scrubber); handlers.onSongPlay(index) (the button on a song's icon; none without it),
  *     handlers.onSongSeek(seconds)
  *   handlers.onZoom(step) Ctrl+wheel over the list (+1 bigger, -1 smaller);
- *   handlers.onColumnResize(key, px | null) a column's left edge dragged (null: double-clicked, back to its default)
  */
 import { displayOf, itemKey, kindOf, typeLabel, formatSize, formatDate, isFolder, highlightParts, rowsInBox, programTitle, clockOf } from './model.js';
 import { kindIcon, UI } from './icons.js';
 
 export const ROW_SIZES = Object.freeze({ min: 24, normal: 30, max: 96 }); // a list row's height (Ctrl+wheel)
-const COLUMN_LIMITS = Object.freeze({ min: 60, max: 600 }); // a column dragged wider or narrower
+const MEASURED = 5000; // the most items asked how wide their columns are (evenly through a longer list)
 const OVERSCAN = 4; // list rows drawn past each edge
 const COLUMNS = [
   { key: 'name', label: 'Name' },
@@ -83,41 +82,37 @@ export function createView(host, handlers) {
     cell.dataset.sort = column.key;
     cell.innerHTML = `<span></span><i aria-hidden="true"></i>`;
     cell.querySelector('span').textContent = column.label;
-    cell.addEventListener('click', event => { if (!event.target.closest('.files-col-edge')) handlers.onSort?.(column.key); });
-    // Every column but Name has an edge on its left to drag: wider to the left, narrower to the right (Name takes what's left).
-    if (column.key !== 'name') {
-      const edge = document.createElement('span');
-      edge.className = 'files-col-edge';
-      edge.title = 'Drag to resize (double-click: back to normal)';
-      edge.addEventListener('pointerdown', event => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        edge.setPointerCapture(event.pointerId);
-        const startX = event.clientX, startWidth = cell.getBoundingClientRect().width;
-        let width = Math.round(startWidth);
-        const move = moveEvent => {
-          width = Math.round(Math.max(COLUMN_LIMITS.min, Math.min(COLUMN_LIMITS.max, startWidth + (startX - moveEvent.clientX))));
-          root.style.setProperty(`--files-col-${column.key}`, `${width}px`);
-        };
-        const up = () => {
-          edge.removeEventListener('pointermove', move); edge.removeEventListener('pointerup', up); edge.removeEventListener('pointercancel', up);
-          handlers.onColumnResize?.(column.key, width);
-        };
-        edge.addEventListener('pointermove', move);
-        edge.addEventListener('pointerup', up);
-        edge.addEventListener('pointercancel', up);
-      });
-      edge.addEventListener('click', event => event.stopPropagation());
-      edge.addEventListener('dblclick', event => {
-        event.stopPropagation();
-        root.style.removeProperty(`--files-col-${column.key}`);
-        handlers.onColumnResize?.(column.key, null);
-      });
-      cell.append(edge);
-    }
+    cell.addEventListener('click', () => handlers.onSort?.(column.key));
     header.append(cell);
   }
+  // Each column as wide as the longest thing in it (or its heading), so nothing's cut and they end at the right edge.
+  // A date and a size have the room for any date or size: they don't move as a folder's sizes come in.
+  const pen = document.createElement('canvas').getContext('2d');
+  const widthOf = (texts, font) => { pen.font = font; return texts.reduce((most, text) => Math.max(most, pen.measureText(text).width), 0); };
+  function fitColumns() {
+    const heading = getComputedStyle(header.firstElementChild);
+    if (!heading.fontFamily) return;
+    const rowFont = `400 ${parseFloat(getComputedStyle(document.documentElement).fontSize) * .73}px ${heading.fontFamily}`;
+    const headFont = `${heading.fontWeight} ${heading.fontSize} ${heading.fontFamily}`;
+    const types = new Set(), folders = new Set();
+    for (let i = 0, step = Math.max(1, Math.ceil(items.length / MEASURED)); i < items.length; i += step) {
+      types.add(items[i].typeLabel || typeLabel(items[i]));
+      if (items[i].rel !== undefined) folders.add(displayOf(items[i].rel));
+    }
+    const year = new Date(now).getFullYear() - 1;
+    const texts = {
+      folder: [...folders],
+      modified: [...Array.from({ length: 12 }, (_, month) => formatDate(new Date(year, month, 28).getTime(), now)), formatDate(now - 86400000, now)],
+      size: ['1023 MB'],
+      type: [...types],
+    };
+    for (const { key, label } of COLUMNS) {
+      if (!texts[key]) continue;
+      const width = Math.max(widthOf(texts[key], rowFont), widthOf([label], headFont) + 16); // 16: its arrow
+      root.style.setProperty(`--files-col-${key}`, `${Math.ceil(width) + 21}px`); // 20: a cell's own space
+    }
+  }
+  document.fonts?.addEventListener?.('loadingdone', fitColumns);
   // The song playing (setSong) and its scrubber, one element, in whichever row is the song's.
   let song = null;
   let scrub = null; // the time under the pointer while its bar is dragged
@@ -427,6 +422,7 @@ export function createView(host, handlers) {
     scroller,
     setItems(next, { keepScroll = true } = {}) {
       items = next; // a row whose item is the same one stays as it's drawn (fill)
+      fitColumns();
       fitCanvas();
       if (!keepScroll) scroller.scrollTop = 0;
       schedule();
@@ -490,14 +486,6 @@ export function createView(host, handlers) {
       schedule();
     },
     get rowSize() { return row; },
-    /** Columns at the widths given ({ folder, modified, size, type }: px), the rest at their own. */
-    setColumnWidths(widths) {
-      for (const key of ['folder', 'modified', 'size', 'type']) {
-        const width = widths?.[key];
-        if (Number.isInteger(width)) root.style.setProperty(`--files-col-${key}`, `${width}px`);
-        else root.style.removeProperty(`--files-col-${key}`);
-      }
-    },
     pageRows,
     /** The element showing item `index`, once drawn (the rename box goes over its name). */
     itemElement(index) { draw(); return drawn.get(index) || null; },

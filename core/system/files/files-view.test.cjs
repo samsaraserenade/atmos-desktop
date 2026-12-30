@@ -13,13 +13,14 @@ const { pathToFileURL } = require('node:url');
 
 function fakeElement(tag) {
   const element = {
-    tagName: tag.toUpperCase(), style: {}, dataset: {}, children: [], attributes: {}, className: '', hidden: false, textContent: '', innerHTML: '', parts: new Map(),
+    tagName: tag.toUpperCase(), style: { setProperty() {} }, dataset: {}, children: [], attributes: {}, className: '', hidden: false, textContent: '', innerHTML: '', parts: new Map(),
     classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
     append(...nodes) { this.children.push(...nodes); },
     remove() {},
     setAttribute(name, value) { this.attributes[name] = String(value); },
     addEventListener() {},
     contains: () => false,
+    getContext: () => ({ measureText: text => ({ width: text.length * 7 }) }), // every letter as wide
     // innerHTML's parts (a name cell, an icon): one stand-in each.
     querySelector(selector) { if (!this.parts.has(selector)) this.parts.set(selector, fakeElement('span')); return this.parts.get(selector); },
   };
@@ -32,7 +33,9 @@ function page({ width = 800, height = 600 } = {}) {
   let scroller = null;
   globalThis.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
   globalThis.ResizeObserver = class { observe() {} };
+  globalThis.getComputedStyle = () => ({ fontFamily: 'mono', fontSize: '12px', fontWeight: '400' });
   globalThis.document = {
+    documentElement: fakeElement('html'),
     createElement(tag) {
       const element = fakeElement(tag);
       // The first div given the scroller's class: a browser's scroller.

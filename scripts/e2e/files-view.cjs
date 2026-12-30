@@ -403,6 +403,10 @@ function plantHome(home) {
     await searchBar('fil');
     await waitFor(() => files.locator('.files-count').textContent(), text => /results/.test(text || ''), 60, 150);
     const firstByName = await files.evaluate(() => [...document.querySelectorAll('.files-item .files-name')].map(el => el.textContent));
+    // The columns fit what's in them, against the right edge (30 Dec 2026): nothing cut, at any width they're all there at.
+    const fitted = () => files.evaluate(() => { const right = document.querySelector('.files-columns').getBoundingClientRect().right; const cells = [...document.querySelectorAll('.files-item .files-cell:is(.files-col-modified, .files-col-size, .files-col-type)')].filter(cell => cell.offsetWidth); const room = Math.min(...[...document.querySelectorAll('.files-item .files-col-type')].map(cell => { const words = document.createRange(); words.selectNodeContents(cell); return right - words.getBoundingClientRect().right; })); return { cells: cells.length, cut: cells.filter(cell => cell.scrollWidth > cell.clientWidth).map(cell => cell.textContent), room: Math.round(room) }; });
+    const fits = await fitted();
+    check('the columns fit: nothing cut, the longest type at the right edge', fits.cells > 0 && !fits.cut.length && fits.room > 0 && fits.room <= 24, fits);
     await files.locator('.files-column[data-sort="size"]').click();
     const bySize = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item')].slice(0, 3).map(el => [el.querySelector('.files-name').textContent, el.querySelector('.files-col-size').textContent])),
       rows => rows?.[0]?.[0] === 'zz-file-huge.bin', 60, 150);

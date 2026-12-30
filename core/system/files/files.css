@@ -124,15 +124,11 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-column i { display:flex; }
 .files-column i svg { width:12px; height:12px; }
 .files-col-name { flex:1 1 0; min-width:150px; }
-.files-col-folder { flex:0 1 var(--files-col-folder, 240px); min-width:90px; color:rgba(var(--ink-rgb),.62); }
+.files-col-folder { flex:0 1 var(--files-col-folder, 240px); min-width:90px; max-width:40%; color:rgba(var(--ink-rgb),.62); }
 .files-view:not([data-folders]) .files-col-folder { display:none !important; }
 .files-col-modified { flex:0 0 var(--files-col-modified, 150px); }
 .files-col-size { flex:0 0 var(--files-col-size, 86px); justify-content:flex-end; text-align:right; }
 .files-col-type { flex:0 0 var(--files-col-type, 170px); }
-/* A column's left edge, to drag it wider or narrower (view.js); a quiet line on hover. */
-.files-col-edge { position:absolute; left:-4px; top:4px; bottom:4px; width:8px; cursor:col-resize; z-index:1; }
-.files-col-edge::after { content:''; position:absolute; left:3.5px; top:3px; bottom:3px; width:1px; background:rgba(var(--ink-rgb),.14); opacity:0; transition:opacity .12s; }
-.files-columns:hover .files-col-edge::after, .files-col-edge:active::after { opacity:1; }
 .files-scroller { position:relative; flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; outline:none; }
 .files-canvas { position:relative; }
 /* Box selection's rectangle: white ink, faint (no colour), over the rows. */
@@ -269,9 +265,9 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 
 /* A narrow list (a small window, or the preview beside it): the type column goes, then size, then modified,
    so the name keeps its room. A search's folder column needs more. */
-@container files-list (max-width: 570px) { .files-col-type { display:none !important; } }
+@container files-list (max-width: 500px) { .files-col-type { display:none !important; } }
 /* A playing song's scrubber takes only the columns still there: its name keeps its room. */
-@container files-list (max-width: 570px) { .files-song { --files-song-type:0px; } }
+@container files-list (max-width: 500px) { .files-song { --files-song-type:0px; } }
 @container files-list (max-width: 660px) { .files-view[data-folders] .files-song { --files-song-type:0px; } }
 @container files-list (max-width: 400px) { .files-col-size { display:none !important; } }
 @container files-list (max-width: 310px) { .files-col-modified { display:none !important; } }
