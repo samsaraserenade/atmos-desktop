@@ -9,6 +9,7 @@
 > **Status: early, but I use it every day.** Updates come often and things still
 > change. Multiple monitors work, in beta: tell me what's weird. Nobody outside
 > has audited the security yet, so only install plugins from people you trust.
+> Don't like it? `atmos-remove` puts back what you had.
 
 ![Opening Files and Settings from the launcher, turning the wallpaper's hue, dragging the desktop, and changing wallpapers](docs/images/canvas.webp)
 
