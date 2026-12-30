@@ -1,7 +1,7 @@
 {
   "all": {
     "declared": "all",
-    "sdkVersion": "1.29.0",
+    "sdkVersion": "1.30.0",
     "api": [
       "SDK_VERSION",
       "appearance",
@@ -26,6 +26,7 @@
       "notifications",
       "nowPlaying",
       "panel",
+      "plugin",
       "ready",
       "shortcuts",
       "state",
@@ -231,7 +232,7 @@
   },
   "none": {
     "declared": "none",
-    "sdkVersion": "1.29.0",
+    "sdkVersion": "1.30.0",
     "api": [
       "SDK_VERSION",
       "appearance",
@@ -256,6 +257,7 @@
       "notifications",
       "nowPlaying",
       "panel",
+      "plugin",
       "ready",
       "shortcuts",
       "state",

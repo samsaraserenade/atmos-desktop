@@ -27,6 +27,7 @@
  */
 
 import { channelMessage } from '../midi-filter.mjs';
+import { keptRef } from '../plugin-refs.mjs';
 
 const clone = value => (value === undefined ? undefined : structuredClone(value));
 
@@ -84,7 +85,8 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   const extension = Object.freeze({ id: 'example', kind: 'plugin', access: 'sandboxed', version: '0.0.0', standIn: false, ...options.extension });
   const self = `${extension.kind}:${extension.id}`;
   const permissions = { network: [], invokes: [], browser: [], ...options.permissions };
-  const declared = target => target === self || (permissions.invokes || []).includes(target);
+  const invokes = (permissions.invokes || []).map(keptRef);
+  const declared = target => target === self || invokes.includes(keptRef(target));
   const refuse = message => Promise.reject(new AtmosPermissionError(message));
   const listeners = new Map(); // topic -> Set<fn>
   const on = (topic, fn) => {
@@ -446,13 +448,13 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     /** The location Atmos kept before 0.21, for the Location service to take (once). */
     earlierLocation: options.earlierLocation === undefined ? null : clone(options.earlierLocation),
     /** Deliver a main-process event (listen()). */
-    send(target, channel, ...args) { for (const fn of [...(listeners.get(`main:${target} ${channel}`) || [])]) fn(...clone(args)); },
+    send(target, channel, ...args) { for (const fn of [...(listeners.get(`main:${keptRef(target)} ${channel}`) || [])]) fn(...clone(args)); },
     /** What the next contextMenu.open() resolves with (an id, { id, value }, or null). */
     chooseFromMenu(choice) { menuChoices.push(choice); },
     /** A handler for invoke(target, channel, ...args). */
-    handle(target, channel, fn) { handlers.set(`${target} ${channel}`, fn); },
+    handle(target, channel, fn) { handlers.set(`${keptRef(target)} ${channel}`, fn); },
     /** Methods of another extension's boot frame, for call(). */
-    exposeFor(target, methods) { handlers.set(`call:${target}`, methods); },
+    exposeFor(target, methods) { handlers.set(`call:${keptRef(target)}`, methods); },
     /** The methods this extension's boot.js exposed. */
     get exposed() { return exposed; },
     /** The frame goes away: lifecycle cleanups run and its signal aborts. */
@@ -488,8 +490,9 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.29.0',
+    SDK_VERSION: '1.30.0',
     ready: Promise.resolve({ extension }),
+    plugin: extension,
     extension,
     surface: {
       type: 'panel', id: extension.id, presentation: 'full', glass: false, titlebar: true,
@@ -581,14 +584,14 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     },
     invoke: async (target, channel, ...args) => {
       if (!declared(target)) return refuse(`${self} is not permitted to invoke ${target}; declare it in plugin.json "permissions.invokes"`);
-      const fn = handlers.get(`${target} ${channel}`);
+      const fn = handlers.get(`${keptRef(target)} ${channel}`);
       if (!fn) throw new Error(`no fake handler for ${target} '${channel}' (atmos.fake.handle())`);
       return clone(await fn(...clone(args)));
     },
-    listen: (target, channel, fn) => on(`main:${target} ${channel}`, (...args) => fn(...args)),
+    listen: (target, channel, fn) => on(`main:${keptRef(target)} ${channel}`, (...args) => fn(...args)),
     call: async (target, method, ...args) => {
       if (!declared(target)) return refuse(`${self} is not permitted to call ${target}; declare it in plugin.json "permissions.invokes"`);
-      const methods = target === self ? exposed : handlers.get(`call:${target}`);
+      const methods = target === self ? exposed : handlers.get(`call:${keptRef(target)}`);
       if (typeof methods?.[method] !== 'function') throw new Error(`${target} does not expose '${method}'`);
       return clone(await methods[method](...clone(args)));
     },

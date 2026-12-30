@@ -739,7 +739,7 @@ test('added from a file: a service is a service (its signature, its shape, or wh
   const both = await s.manager.installFromFiles([
     packed(w.build('plugin', 'place', '1.2.0'), 'place-1.2.0.atmos'),
     path.join(downloads, 'broken-1.0.0.atmos'),
-    packed(w.build('plugin', 'sky', '1.0.0', { dependencies: { place: '^1.0.0' } }), 'sky-1.0.0.atmos'),
+    packed(w.build('plugin', 'sky', '1.0.0', { dependencies: { 'service:place': '^1.0.0' } }), 'sky-1.0.0.atmos'),
   ]);
   assert.deepEqual(both.results.map(result => result.error ? `${result.file}: error` : result.changes.map(change => `${change.kind}:${change.id}`).join()),
     ['service:place', 'broken-1.0.0.atmos: error', 'plugin:sky']);
@@ -748,7 +748,7 @@ test('added from a file: a service is a service (its signature, its shape, or wh
   await assert.rejects(s.manager.installFromFile(path.join(downloads, 'broken-1.0.0.atmos')), /isn't an Atmos package/);
 
   // Alone, what no source has is named at once, before any restart.
-  const alone = await s.manager.installFromFile(packed(w.build('plugin', 'rain', '1.0.0', { dependencies: { drops: '^2.0.0', 'plugin:wind': { version: '*', optional: true } } }), 'rain-1.0.0.atmos'));
+  const alone = await s.manager.installFromFile(packed(w.build('plugin', 'rain', '1.0.0', { dependencies: { 'service:drops': '^2.0.0', 'plugin:wind': { version: '*', optional: true } } }), 'rain-1.0.0.atmos'));
   assert.deepEqual(alone.missing, [{ kind: 'plugin', id: 'rain', name: 'rain', needs: [{ kind: 'service', id: 'drops', name: 'Drops', range: '^2.0.0' }] }]);
   assert.deepEqual(s.manager.status().missing.map(item => item.id), ['rain']);
   // Added after it, alone and unsigned: the waiting extension names it as a service, so it is one.
@@ -761,7 +761,7 @@ test('added from a file: a service is a service (its signature, its shape, or wh
   // What a source has comes with it, as a dependency.
   w.publishOfficial('service', 'globe', '1.0.0');
   s = w.start({ withOfficial: true });
-  const brought = await s.manager.installFromFile(packed(w.build('plugin', 'atlas', '1.0.0', { dependencies: { globe: '^1.0.0' } }), 'atlas-1.0.0.atmos'));
+  const brought = await s.manager.installFromFile(packed(w.build('plugin', 'atlas', '1.0.0', { dependencies: { 'service:globe': '^1.0.0' } }), 'atlas-1.0.0.atmos'));
   assert.deepEqual(brought.changes.map(change => `${change.kind}:${change.id}:${change.reason}`), ['plugin:atlas:file', 'service:globe:dependency']);
   assert.deepEqual(brought.missing, []);
   s = w.start({ withOfficial: true });

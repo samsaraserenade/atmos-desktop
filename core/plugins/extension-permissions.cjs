@@ -5,7 +5,7 @@
  *   "permissions": {
  *     "network":   ["api.example.com", "*.example.org"] | ["*"],
  *     "browser":   ["geolocation", "clipboard-read", "notifications", "media", "display-capture", "midi", "webrtc"],
- *     "invokes":   ["service:example-service"],     // other extensions it talks to
+ *     "invokes":   ["plugin:example"],     // other extensions it talks to
  *     "node":      ["fs", "path", "child_process"],  // modules main.cjs requires
  *     "electron":  ["dialog", "shell", "app", "BrowserWindow", "clipboard", "nativeImage", "net"],
  *     "ipc":       true,                              // main.cjs registers IPC handlers
@@ -23,6 +23,7 @@
  * "provides" (main-process capabilities) is still accepted, so packages
  * made before SDK 1.0 load, but means nothing: nothing could use them.
  */
+const { keptRef } = require('../sdk/plugin-refs.mjs');
 
 const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provides', 'web', 'folders', 'nowPlaying'];
 // "nowPlaying" (SDK 1.27): what's playing on the computer, in any app, and its controls (atmos.nowPlaying,
@@ -117,7 +118,7 @@ function normalizePermissions(permissions) {
   const normalized = {
     network: [...new Set(list(permissions.network, 'network').map(host => host.toLowerCase()))].sort(),
     browser: list(permissions.browser, 'browser'),
-    invokes: list(permissions.invokes, 'invokes'),
+    invokes: [...new Set(list(permissions.invokes, 'invokes').map(keptRef))],
     node: list(permissions.node, 'node'),
     electron: list(permissions.electron, 'electron'),
     ipc: permissions.ipc === true,
@@ -133,7 +134,7 @@ function normalizePermissions(permissions) {
   const badBrowser = normalized.browser.filter(name => !BROWSER_PERMISSIONS.includes(name));
   if (badBrowser.length) throw new TypeError(`unknown browser permission ${badBrowser.join(', ')}`);
   const badInvoke = normalized.invokes.filter(name => !/^(plugin|service):[a-z0-9][a-z0-9-]*$/.test(name));
-  if (badInvoke.length) throw new TypeError(`permissions.invokes entries look like "service:id" (${badInvoke.join(', ')})`);
+  if (badInvoke.length) throw new TypeError(`permissions.invokes entries look like "plugin:id" (${badInvoke.join(', ')})`);
   return normalized;
 }
 

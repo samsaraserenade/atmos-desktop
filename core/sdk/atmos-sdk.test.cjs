@@ -89,7 +89,7 @@ test('the SDK surface: stable, experimental and first-party calls, nothing else'
   assert.ok(Object.isFrozen(atmos));
   assert.deepEqual(Object.keys(atmos).sort(), [
     'SDK_VERSION', 'appearance', 'background', 'call', 'clipboard', 'commands', 'contextMenu', 'events', 'expose',
-    'extension', 'fetch', 'files', 'folders', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'nowPlaying', 'panel',
+    'extension', 'fetch', 'files', 'folders', 'invoke', 'legacy', 'library', 'lifecycle', 'listen', 'location', 'midi', 'notifications', 'nowPlaying', 'panel', 'plugin',
     'ready', 'shortcuts', 'state', 'surface', 'taskbar', 'wallpaper', 'web',
   ]);
   assert.equal(atmos.surface.onFileDrop, undefined, 'file drops went with SDK 1.0');

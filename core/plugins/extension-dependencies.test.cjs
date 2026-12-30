@@ -63,10 +63,10 @@ test('a missing, switched-off or wrong-version dependency stops what needs it, d
     ext('service', 'market-data', '0.4.0'),
     ext('service', 'old-lib', '0.9.0'),
     ext('plugin', 'finance', '1.0.0', { charting: '^1.2.0', currency: '^1.0.0', 'market-data': { version: '^0.4.0', optional: true } }, { name: 'Finance' }),
-    ext('plugin', 'needs-missing', '1.0.0', { weather: '^1.0.0' }),
-    ext('plugin', 'needs-old', '1.0.0', { 'old-lib': '^1.0.0' }),
-    ext('service', 'middle', '1.0.0', { 'old-lib': '^1.0.0' }),
-    ext('plugin', 'top', '1.0.0', { middle: '*' }),
+    ext('plugin', 'needs-missing', '1.0.0', { 'service:weather': '^1.0.0' }),
+    ext('plugin', 'needs-old', '1.0.0', { 'service:old-lib': '^1.0.0' }),
+    ext('service', 'middle', '1.0.0', { 'service:old-lib': '^1.0.0' }),
+    ext('plugin', 'top', '1.0.0', { 'service:middle': '*' }),
     ext('plugin', 'needs-off', '1.0.0', { currency: '*' }),
   ];
   const off = new Set(['service:market-data']);
@@ -96,7 +96,7 @@ test('a missing, switched-off or wrong-version dependency stops what needs it, d
 
 test('dependencies order startup within a kind, with the older "after" still honoured', () => {
   const order = orderExtensions([
-    { id: 'tagger', kind: 'service', manifest: { dependencies: { 'library-index': '^1.0.0' } } },
+    { id: 'tagger', kind: 'service', manifest: { dependencies: { 'service:library-index': '^1.0.0' } } },
     { id: 'library-index', kind: 'service', manifest: {} },
     { id: 'aardvark', kind: 'service', manifest: { after: ['zebra'] } },
     { id: 'zebra', kind: 'service', manifest: {} },

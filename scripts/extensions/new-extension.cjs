@@ -29,6 +29,7 @@ const SDK_FILES = [
   'LICENSE',
   'midi-filter.mjs',
   'pack.cjs',
+  'plugin-refs.mjs',
   'store.cjs',
   'run-tests.cjs',
   'deploy-dev.sh',

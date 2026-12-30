@@ -39,7 +39,7 @@ write(path.join(installRoot, 'plugins', 'skyloom'), {
   'extension.json': {
     apiVersion: 4, engines: { atmos: '>=0.16.0' }, version: '0.1.0', displayName: 'Skyloom',
     contributes: { panel: { label: 'Sky', icon: 'icon.svg' }, boot: {} },
-    permissions: { invokes: ['service:location'] },
+    permissions: { invokes: ['plugin:location'] },
     exports: { methods: { snapshot: { with: 'all', description: "The sky's colours now, without your location" } }, events: { sky: 'all' } },
   },
   'icon.svg': ICON,

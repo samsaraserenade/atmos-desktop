@@ -23,7 +23,7 @@ export declare const ready: Promise<unknown>;
 export type ExtensionKind = 'plugin' | 'service';
 /** "full" is outside the sandbox, by what it declares; "sandboxed" is everything else. */
 export type ExtensionAccess = 'system' | 'full' | 'sandboxed';
-/** Another extension, as `invokes`, `call` and `listen` name it. */
+/** Another plugin, as `invokes`, `call` and `listen` name it: "plugin:<id>" ("service:<id>" before SDK 1.30, and still). */
 export type ExtensionRef = `plugin:${string}` | `service:${string}`;
 
 export interface ExtensionInfo {
@@ -41,6 +41,8 @@ export interface ExtensionInfo {
 }
 
 /** Which extension this frame belongs to. */
+export declare const plugin: ExtensionInfo;
+/** `plugin`, as it was called before SDK 1.30. */
 export declare const extension: ExtensionInfo;
 
 // ── Surfaces ────────────────────────────────────────────────────────────────
@@ -745,6 +747,8 @@ export declare const web: WebApi;
 export interface Atmos {
   readonly SDK_VERSION: typeof SDK_VERSION;
   readonly ready: typeof ready;
+  /** SDK 1.30 */
+  readonly plugin: ExtensionInfo;
   readonly extension: ExtensionInfo;
   readonly surface: Surface;
   readonly state: StateApi;

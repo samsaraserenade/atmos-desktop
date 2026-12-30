@@ -591,7 +591,7 @@ test('a recommended optional dependency comes with a first install or the update
   // An update that first recommends one brings it (it wasn't removed: it
   // didn't exist); the next update doesn't, once it's removed.
   w.publish('service', 'visualizer', '1.0.0');
-  w.publish('plugin', 'finance', '1.1.0', { dependencies: { ...deps, 'visualizer': { version: '^1.0.0', optional: true, recommended: true } } });
+  w.publish('plugin', 'finance', '1.1.0', { dependencies: { ...deps, 'service:visualizer': { version: '^1.0.0', optional: true, recommended: true } } });
   s = w.start();
   await s.manager.checkForUpdates();
   result = await s.manager.install('plugin', 'finance');
@@ -601,7 +601,7 @@ test('a recommended optional dependency comes with a first install or the update
   // back (nor Market Data, removed), and planning Finance again doesn't either.
   s.manager.cancel('service', 'visualizer');
   w.publish('plugin', 'audio-player', '1.2.0', { dependencies: {
-    'visualizer': { version: '^1.0.0', optional: true, recommended: true },
+    'service:visualizer': { version: '^1.0.0', optional: true, recommended: true },
     'market-data': { version: '^0.4.0', optional: true, recommended: true },
   } });
   s = w.start();
@@ -729,7 +729,7 @@ test('what Atmos ships with (Atmos Browser) is never installed over by the setup
 
 test('what Atmos Browser recommends comes once: with the first start\'s choice, or after an Atmos update; removed, it stays removed', async t => {
   const builtIn = (kind, id) => kind === 'plugin' && id === 'browser';
-  const recommends = { dependencies: { 'visualizer': { version: '^1.0.0', optional: true, recommended: true } } };
+  const recommends = { dependencies: { 'service:visualizer': { version: '^1.0.0', optional: true, recommended: true } } };
   const w = world(t);
   w.bundle('plugin', 'browser', '1.2.0', recommends);
   w.publish('service', 'visualizer', '1.0.0');

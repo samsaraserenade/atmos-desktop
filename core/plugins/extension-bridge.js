@@ -11,6 +11,7 @@
  * everything it touches arrives through `deps`.
  */
 
+import { keptRef } from '../sdk/plugin-refs.mjs';
 import { cleanOptionValues } from '../launcher/command-list.js';
 
 const MAX_STATE_BYTES = 1024 * 1024;
@@ -189,7 +190,7 @@ export function commandCopyAllowed({ commandRunAt = null, now = Date.now() }) {
 
 function parseTarget(target) {
   const match = typeof target === 'string' && target.match(/^(plugin|service):([a-z0-9][a-z0-9-]*)$/);
-  if (!match) throw new BridgeError(`'${target}' is not a plugin (use "plugin:<id>" or "service:<id>")`, 'TypeError');
+  if (!match) throw new BridgeError(`'${target}' is not a plugin (use "plugin:<id>")`, 'TypeError');
   return { kind: match[1], id: match[2] };
 }
 
@@ -273,12 +274,12 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     if (result?.refused) throw new BridgeError(result.refused, result.name || 'NotAllowedError');
     return result;
   };
-  const requireTarget = (target, what) => {
-    const parsed = parseTarget(target);
+  const requireTarget = (named, what) => {
+    const target = named === self ? named : keptRef(named), parsed = parseTarget(target);
     if (!may(target)) {
-      throw new BridgeError(`${self} is not permitted to ${what} ${target}; declare it in plugin.json "permissions.invokes"`);
+      throw new BridgeError(`${self} is not permitted to ${what} ${named}; declare it in plugin.json "permissions.invokes"`);
     }
-    return parsed;
+    return { ...parsed, target };
   };
   // What another extension shares with this one (its "exports", filtered
   // by this extension's access in the main process): { ipc, events, methods,
@@ -492,11 +493,11 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
 
     // Events a main.cjs sends with context.send(): the extension's own, or
     // those of an extension it declares in "invokes".
-    'main.subscribe': (target, channel) => {
-      const { kind, id } = requireTarget(target, 'listen to');
+    'main.subscribe': (named, channel) => {
+      const { kind, id, target } = requireTarget(named, 'listen to');
       if (typeof channel !== 'string' || !/^[a-z0-9][a-z0-9:._-]*$/i.test(channel)) throw new BridgeError('listen(target, channel, fn)', 'TypeError');
       requireShared(target, 'events', channel);
-      const key = `${target} ${channel}`;
+      const key = `${named} ${channel}`; // as the frame named it: it's what it listens for
       if (mainListeners.has(key)) return;
       if (!deps.onMain) throw new BridgeError('main-process events are unavailable', 'Error');
       mainListeners.set(key, deps.onMain(kind, id, channel, (...args) => post({ topic: `main:${key}`, payload: args })));
@@ -507,8 +508,8 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       mainListeners.delete(key);
     },
 
-    'invoke': (target, channel, ...args) => {
-      const { kind, id } = requireTarget(target, 'invoke');
+    'invoke': (named, channel, ...args) => {
+      const { kind, id, target } = requireTarget(named, 'invoke');
       if (typeof channel !== 'string') throw new BridgeError('invoke(target, channel, ...args)', 'TypeError');
       requireShared(target, 'ipc', channel);
       // Stamped with this extension, so the main process can check it too,
@@ -518,8 +519,8 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       return deps.invokeMain({ caller: self, frame: frameId }, kind, id, channel, ...args);
     },
 
-    'call': async (target, method, ...args) => {
-      requireTarget(target, 'call');
+    'call': async (named, method, ...args) => {
+      const { target } = requireTarget(named, 'call');
       if (typeof method !== 'string') throw new BridgeError('call(target, method, ...args)', 'TypeError');
       requireShared(target, 'methods', method);
       // A background frame may still be starting; wait for it rather than

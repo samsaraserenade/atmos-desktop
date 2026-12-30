@@ -32,7 +32,7 @@
  * The SDK itself is MIT-licensed (LICENSE beside this file).
  */
 
-export const SDK_VERSION = '1.29.0';
+export const SDK_VERSION = '1.30.0';
 
 let port = null;
 let nextId = 1;
@@ -428,8 +428,9 @@ export function __connect() {
 
 // ── Stable ───────────────────────────────────────────────────────────────────
 
-/** Which extension this frame belongs to: { id, kind, access, version, standIn }. */
+/** Which plugin this frame belongs to: { id, kind, access, version, standIn }. `extension` until SDK 1.30, and still. */
 export const extension = {};
+export { extension as plugin };
 
 /**
  * This frame's surface: { type: 'panel'|'settings'|'boot', id,
@@ -1477,7 +1478,7 @@ const midiApi = Object.freeze({
 export { midiApi as midi };
 
 const atmos = Object.freeze({
-  SDK_VERSION, ready, extension, surface, state, events, appearance, contextMenu, clipboard, panel, taskbar,
+  SDK_VERSION, ready, plugin: extension, extension, surface, state, events, appearance, contextMenu, clipboard, panel, taskbar,
   invoke, listen, call, expose, library, wallpaper, fetch: atmosFetch, location: locationApi, lifecycle,
   commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, folders: foldersApi, midi: midiApi, nowPlaying: nowPlayingApi,
   notifications,

@@ -62,7 +62,7 @@ const THEME_VARS = Object.freeze([
 ]);
 const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
-export const SDK_VERSION = '1.29.0';
+export const SDK_VERSION = '1.30.0';
 
 const _states = new Map();   // "kind:id" -> { extension, value }: each extension's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>

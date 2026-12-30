@@ -19,6 +19,7 @@ async function loadBridge(t) {
   fs.copyFileSync(path.join(__dirname, '../launcher/command-list.js'), path.join(dir, 'launcher', 'command-list.js'));
   fs.copyFileSync(path.join(__dirname, '../launcher/sum.js'), path.join(dir, 'launcher', 'sum.js'));
   fs.copyFileSync(path.join(__dirname, '..', 'sdk', 'extension-access.mjs'), path.join(dir, 'sdk', 'extension-access.mjs'));
+  fs.copyFileSync(path.join(__dirname, '..', 'sdk', 'plugin-refs.mjs'), path.join(dir, 'sdk', 'plugin-refs.mjs'));
   return import(pathToFileURL(path.join(dir, 'plugins', 'extension-bridge.js')).href);
 }
 
@@ -878,4 +879,28 @@ test('a frame declares busy reasons for the sleep policy; bad shapes are refused
   assert.equal((await request('frame.busy', 'Not Valid', true)).error.name, 'TypeError');
   assert.equal((await request('frame.busy', 'menu', 'yes')).error.name, 'TypeError');
   assert.deepEqual(calls, [['unsaved-input', true], ['unsaved-input', false], ['download', true]]);
+});
+
+test('"plugin:location" is the Location service, asked, called and listened to by that name (2.0.30)', async t => {
+  const { createExtensionBridge } = await loadBridge(t);
+  const heard = new Map(), invoked = [];
+  const { request, posted } = harness(createExtensionBridge, {
+    extension: { permissions: { invokes: ['service:location'] }, frame: { reach: { 'service:location': { ipc: ['find'], events: ['moved'], methods: ['where'] } } } },
+    deps: {
+      services: new Map([['service:location', { methods: ['where'], call: async () => 'here' }]]),
+      invokeMain: async (_caller, kind, id, channel) => { invoked.push(`${kind}:${id} ${channel}`); return 'found'; },
+      onMain: (kind, id, channel, fn) => { heard.set(`${kind}:${id} ${channel}`, fn); return () => heard.delete(`${kind}:${id} ${channel}`); },
+    },
+  });
+  for (const name of ['plugin:location', 'service:location']) {
+    assert.equal((await request('invoke', name, 'find')).result, 'found');
+    assert.equal((await request('call', name, 'where')).result, 'here');
+  }
+  assert.deepEqual(invoked, ['service:location find', 'service:location find']);
+  await request('main.subscribe', 'plugin:location', 'moved');
+  heard.get('service:location moved')('there');
+  assert.deepEqual(posted.filter(message => message.topic), [{ topic: 'main:plugin:location moved', payload: ['there'] }], 'heard under the name it asked by');
+  await request('main.unsubscribe', 'plugin:location', 'moved');
+  assert.equal(heard.size, 0);
+  assert.ok((await request('invoke', 'plugin:trading', 'find')).error, 'one it never named is still refused');
 });

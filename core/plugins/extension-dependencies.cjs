@@ -25,6 +25,7 @@
  */
 
 const { isValidRange, satisfies } = require('./extension-version.cjs');
+const { keptRef, refOfId } = require('../sdk/plugin-refs.mjs');
 
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 const KIND_PREFIX = /^(plugin|service):(.+)$/;
@@ -43,8 +44,7 @@ function normalizeDependencies(manifest) {
   }
   for (const [key, value] of Object.entries(declared)) {
     const prefixed = key.match(KIND_PREFIX);
-    const kind = prefixed ? prefixed[1] : 'service';
-    const id = prefixed ? prefixed[2] : key;
+    const [kind, id] = (prefixed ? keptRef(key) : refOfId(key)).split(/:(.*)/s);
     if (!VALID_ID.test(id)) { errors.push(`dependency '${key}' is not a valid id`); continue; }
     const spec = typeof value === 'string' ? { version: value } : value;
     if (!spec || typeof spec !== 'object' || Array.isArray(spec)) { errors.push(`dependency '${key}' must be a version range or { version, optional }`); continue; }

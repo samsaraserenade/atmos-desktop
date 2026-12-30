@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { normalizePermissions, normalizeExports } = require('../../core/plugins/extension-permissions.cjs');
 const { manifestFile } = require('../../core/plugins/manifest-file.cjs');
+const { keptRef } = require('../../core/sdk/plugin-refs.mjs');
 
 // Folders Atmos never executes (dev tooling, companion apps, fixtures, end-to-end scripts).
 const NOT_EXECUTED = new Set([
@@ -118,8 +119,8 @@ function scanExtension(dir) {
       // Another extension reached by name (the SDK's invoke, listen, call and library, which the gate checks against
       // "invokes"); its own needs nothing. Only names written out: one built at run time isn't seen here.
       for (const [, ref] of source.matchAll(/\b(?:invoke|listen|call|library)\(\s*['"`]((?:plugin|service):[a-z0-9][a-z0-9-]*)['"`]/g)) {
-        if (ref === self) continue;
-        used.invokes.add(ref); note('invokes', ref, rel);
+        if (ref === self || keptRef(ref) === self) continue;
+        used.invokes.add(keptRef(ref)); note('invokes', keptRef(ref), rel);
       }
       for (const [, host] of source.matchAll(/\b(?:https?|wss?):\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)/gi)) {
         const lower = host.toLowerCase();

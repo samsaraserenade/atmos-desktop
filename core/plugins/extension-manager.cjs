@@ -65,6 +65,7 @@ const { checkCompatibility } = require('./extension-host.cjs');
 const { describePermissions } = require('./extension-permissions.cjs');
 const { readIndexStore, mediaType, LIMITS: STORE_LIMITS } = require('../sdk/store.cjs');
 const { MANIFEST_FILES, manifestFile } = require('./manifest-file.cjs');
+const { keptRef } = require('../sdk/plugin-refs.mjs');
 
 const KIND_FOLDER = { plugin: 'plugins', service: 'services' };
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -894,7 +895,7 @@ function createExtensionManager({
     for (const manifest of manifests) {
       for (const dep of normalizeDependencies(manifest).list) if (dep.kind === 'service') out.add(dep.id);
       const invokes = manifest?.permissions?.invokes;
-      if (Array.isArray(invokes)) for (const name of invokes) if (typeof name === 'string' && name.startsWith('service:')) out.add(name.slice(8));
+      if (Array.isArray(invokes)) for (const name of invokes.map(keptRef)) if (typeof name === 'string' && name.startsWith('service:')) out.add(name.slice(8));
     }
     return out;
   }
@@ -1145,7 +1146,7 @@ function createExtensionManager({
       if (!Array.isArray(invokes) || entry.active === false) continue;
       const named = normalizeDependencies(entry.manifest).list;
       for (const [id, range] of Object.entries(LEFT_CORE)) {
-        if ((entry.kind === 'service' && entry.id === id) || !invokes.includes(`service:${id}`)) continue;
+        if ((entry.kind === 'service' && entry.id === id) || !invokes.map(keptRef).includes(`service:${id}`)) continue;
         if (named.some(dep => dep.kind === 'service' && dep.id === id)) continue;
         await bring(entry, { kind: 'service', id, range, reads: true });
       }
