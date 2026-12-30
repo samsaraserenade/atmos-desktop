@@ -37,7 +37,7 @@
  * access, origin, storage and state. Only for plugins, never services (a
  * service always loads its own copy: one may hold keys that sign), and only
  * while the folder is what the approval was for: its name the id, a valid
- * extension.json, permissions and access within that copy's, and what it
+ * plugin.json, permissions and access within that copy's, and what it
  * shares, where it runs and which services it replaces the same
  * (`standInProblem`). Otherwise that copy loads, carrying `standInRefused`
  * with the reason, for Settings. A stand-in carries `standIn` ({ folder,
@@ -65,6 +65,7 @@ const { compareVersions, isValidVersion } = require('./extension-version.cjs');
 const { withoutInvisibles } = require('./extension-frames.cjs');
 const { normalizePermissions, permissionsAdded } = require('./extension-permissions.cjs');
 const { ACCESS_LEVELS, declaresFullAccess } = require('../sdk/extension-access.mjs');
+const { manifestFile } = require('./manifest-file.cjs');
 
 const KINDS = Object.freeze({ plugins: 'plugin', services: 'service' });
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -72,7 +73,7 @@ const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 const FORMER_SYSTEM_PACKAGES = new Set(['audio', 'location', 'wallpaper']);
 
 function readManifest(extensionPath) {
-  const manifestPath = path.join(extensionPath, 'extension.json');
+  const manifestPath = manifestFile(extensionPath);
   if (!fs.existsSync(manifestPath)) return null; // legacy extension
   try {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -111,10 +112,10 @@ function canonical(value) {
 }
 
 /**
- * Why the developer folder `folder` (its extension.json `manifest`, as
+ * Why the developer folder `folder` (its plugin.json `manifest`, as
  * readManifest gives it) can't stand in for `base`, this copy of plugin `id`;
  * or null when it can. Used by the catalog at startup, by Settings before the
- * approval is stored, and when the folder's extension.json changes while
+ * approval is stored, and when the folder's plugin.json changes while
  * Atmos runs.
  */
 function standInProblem({ id, folder, manifest, base }) {
@@ -122,9 +123,9 @@ function standInProblem({ id, folder, manifest, base }) {
   if (base.kind !== 'plugin') return 'only plugins can have a stand-in';
   if (typeof folder !== 'string' || !path.isAbsolute(folder)) return 'its folder must be an absolute path';
   if (path.basename(folder) !== id) return `the folder's name must be the plugin's id ('${id}')`;
-  if (!manifest) return 'it has no extension.json';
-  if (manifest.invalid) return `its extension.json is invalid: ${manifest.error}`;
-  if (manifest.id !== undefined && manifest.id !== id) return `its extension.json says it is '${manifest.id}'`;
+  if (!manifest) return 'it has no plugin.json';
+  if (manifest.invalid) return `its plugin.json is invalid: ${manifest.error}`;
+  if (manifest.id !== undefined && manifest.id !== id) return `its plugin.json says it is '${manifest.id}'`;
   try { normalizePermissions(manifest.permissions); } catch (error) { return `its permissions are invalid: ${error.message}`; }
   const baseManifest = base.manifest && !base.manifest.invalid ? base.manifest : {};
   const added = permissionsAdded(manifest.permissions, baseManifest.permissions);
@@ -179,7 +180,7 @@ function createExtensionCatalog({
 
   function candidateFor(kind, id, source, extensionPath) {
     const manifest = readManifest(extensionPath);
-    if (manifest?.invalid) warn(`[extensions] ${KINDS[kind]} '${id}' has invalid extension.json: ${manifest.error}`);
+    if (manifest?.invalid) warn(`[extensions] ${KINDS[kind]} '${id}' has invalid plugin.json: ${manifest.error}`);
     // "system" is where an extension lives (core/system), not a claim a manifest can make.
     const access = source === 'core' ? 'system'
       : declaresFullAccess({ kind: KINDS[kind], id, manifest, hasMain: fs.existsSync(path.join(extensionPath, 'main.cjs')) }) ? 'full' : 'sandboxed';
@@ -268,7 +269,7 @@ function createExtensionCatalog({
     for (const [source, root] of [['core', coreRoot(kind)], ['bundled', bundledRoot(kind)], ['installed', installedRoot(kind)], ['previous', previousRoot(kind)]]) {
       for (const id of listFolders(root)) {
         const extensionPath = path.join(root, id);
-        if (source === 'core' && !fs.existsSync(path.join(extensionPath, 'extension.json'))) continue; // Files, the Terminal: parts of Core, not services
+        if (source === 'core' && !fs.existsSync(manifestFile(extensionPath))) continue; // Files, the Terminal: parts of Core, not services
         if (!VALID_ID.test(id)) {
           if (source !== 'previous') warn(`[extensions] ignoring ${KINDS[kind]} folder '${id}': ids use lowercase letters, numbers and hyphens`);
           continue;
@@ -337,7 +338,7 @@ function createExtensionCatalog({
    * A developer folder handed over while Atmos runs (a second start with
    * --dev-extension, or Settings' Develop from a folder): added to the list
    * as one given at the start would be. Returns { entry }, or { problem }
-   * when it can't be: not a folder named by an id, an extension.json that
+   * when it can't be: not a folder named by an id, an plugin.json that
    * can't be read, or an id already here in either kind (installed, Atmos's,
    * or another folder: a developer folder only loads on its own, as at the
    * start; and an installed copy's data, at its id's origin, stays its own).
@@ -361,7 +362,7 @@ function createExtensionCatalog({
       return { problem: `${whose} has the id '${id}'${taken.source === 'installed' ? '; remove it (Settings → Plugins) to develop it from a folder' : ''}` };
     }
     const entry = candidateFor(kind, id, 'developer', resolved);
-    if (!entry.manifest || entry.manifest.invalid) return { problem: `its extension.json can't be read (${entry.manifest?.error || 'missing'})` };
+    if (!entry.manifest || entry.manifest.invalid) return { problem: `its plugin.json can't be read (${entry.manifest?.error || 'missing'})` };
     // Its main-process code would have to start with Atmos: at the next start, it isn't on the list.
     if (entry.access === 'full') return { problem: 'it has full access, which only starts with Atmos: start Atmos with --dev-extension, or install it and let this folder stand in for it' };
     if (add) list(kind).push(entry);
@@ -389,7 +390,7 @@ function createExtensionCatalog({
     if (!VALID_ID.test(String(id || ''))) return null;
     if ([...list('plugins'), ...list('services')].some(entry => entry.id === id)) return null;
     const folder = path.join(installedRoot(kind), id);
-    if (!fs.existsSync(path.join(folder, 'extension.json'))) return null;
+    if (!fs.existsSync(manifestFile(folder))) return null;
     const entry = candidateFor(kind, id, 'installed', folder);
     if (!entry.manifest || entry.manifest.invalid) return null;
     list(kind).push(entry);
@@ -410,7 +411,7 @@ function createExtensionCatalog({
 const LINE_ESCAPES = Object.freeze({ '\n': '\\n', '\r': '\\r', '\t': '\\t' });
 
 /**
- * Someone else's text (a folder's path, the name its extension.json gives)
+ * Someone else's text (a folder's path, the name its plugin.json gives)
  * as one line in a dialog: what would start a new line, turn text around
  * or can't be seen (controls, line separators, format characters but the
  * joiners a script needs, and the characters names are cleaned of:
@@ -436,7 +437,7 @@ function refusedFolders(refused) {
  * The question asked before developer folders handed to a running Atmos
  * load: { message, detail }. `ready`: [{ kind, folder, entry, asks,
  * problem }], each said with its name, kind and id, its path on one line,
- * and what its extension.json asks for, as the approval screen says it
+ * and what its plugin.json asks for, as the approval screen says it
  * (`asks`: the trust check's permissionSummary), or why it won't load
  * (`problem`). Then those `refused`, and why to say no.
  */

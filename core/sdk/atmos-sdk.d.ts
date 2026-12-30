@@ -30,7 +30,7 @@ export interface ExtensionInfo {
   readonly id: string;
   readonly kind: ExtensionKind;
   readonly access: ExtensionAccess;
-  /** Its extension.json "version", or null. */
+  /** Its plugin.json "version", or null. */
   readonly version: string | null;
   /**
    * (New, unreleased.) True when this is a developer folder the user let
@@ -377,7 +377,7 @@ export interface CommandOption {
 }
 /**
  * SDK 1.3: rev/ commands in Atmos's command bar (Alt+\). Declare each in
- * extension.json "contributes.commands": [{ name, args?, about?, takesArgs?, suggests?, aliases? }].
+ * plugin.json "contributes.commands": [{ name, args?, about?, takesArgs?, suggests?, aliases? }].
  */
 export interface CommandsApi {
   /** Run `name` when it's chosen; with `suggest`, list choices as it's typed. Returns a function that stops handling it. */
@@ -457,7 +457,7 @@ export interface GivenFolder { readonly path: string; readonly name: string }
 export interface FolderFile { readonly path: string; readonly size: number; readonly modified: number }
 /**
  * SDK 1.20: folders the user chooses for this extension, which declares
- * "folders": "read" or "write" in extension.json "permissions". Nothing else
+ * "folders": "read" or "write" in plugin.json "permissions". Nothing else
  * on the computer, and nothing hidden in them (names starting with "."), is
  * reachable; links leading outside aren't followed.
  */

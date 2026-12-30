@@ -1,5 +1,5 @@
 // The count, in atmos.state: small JSON shared by every frame of this
-// extension and saved by Atmos. (Two frames clicking at the same moment can
+// plugin and saved by Atmos. (Two frames clicking at the same moment can
 // lose one click; keep anything that matters in one frame, such as boot.js.)
 import atmos from 'atmos-sdk';
 

@@ -423,8 +423,10 @@ test('what the SDK\'s pack.cjs writes installs from a release: unsigned, then si
   assert.deepEqual(fs.readdirSync(installed.path).sort(), ['extension.json', 'panel.js', 'src'], 'no tests, dot folders or package.json');
   assert.equal(s.assessed('plugin', 'weather').authorSignature.status, 'unsigned');
 
-  // Signed, with a key made outside the folder.
-  fs.writeFileSync(path.join(repoFolder, 'extension.json'), manifest('1.1.0'));
+  // Signed, with a key made outside the folder; and its manifest called plugin.json from here on, never both.
+  fs.writeFileSync(path.join(repoFolder, 'plugin.json'), manifest('1.1.0'));
+  assert.match(pack().stderr, /keep plugin\.json/);
+  fs.rmSync(path.join(repoFolder, 'extension.json'));
   assert.match(pack('--new-key', path.join(repoFolder, 'key.pem')).stderr, /outside the plugin's folder/);
   run = pack('--new-key', path.join(w.dir, 'author-key.pem'));
   assert.equal(run.status, 0, run.stderr);
@@ -438,6 +440,9 @@ test('what the SDK\'s pack.cjs writes installs from a release: unsigned, then si
   s = w.start();
   const assessed = s.assessed('plugin', 'weather');
   assert.deepEqual([assessed.authorSignature.status, assessed.authorSignature.keyId, assessed.status], ['signed', keyId, 'pending']);
+  const now = s.find('plugin', 'weather');
+  assert.equal(now.version, '1.1.0');
+  assert.equal(fs.readFileSync(path.join(now.path, 'extension.json'), 'utf8'), fs.readFileSync(path.join(now.path, 'plugin.json'), 'utf8'), 'both names in the package: an Atmos before 2.0.30 installs it too');
 
   // A main.cjs packs: it's full access, which its approval says, not something to refuse.
   fs.writeFileSync(path.join(repoFolder, 'main.cjs'), 'module.exports = {};');

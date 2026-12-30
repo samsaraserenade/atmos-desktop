@@ -52,19 +52,19 @@ function toResponse(answer) {
 
 /**
  * @param {object} [options]
- * @param {object} [options.manifest]       your extension.json, parsed: its permissions, commands, taskbar slot and
+ * @param {object} [options.manifest]       your plugin.json, parsed: its permissions, commands, taskbar slot and
  *                                          version, so a test declares nothing twice. An option below wins over it
  * @param {{ id?: string, kind?: string, access?: string, version?: string }} [options.extension]
  * @param {{ type?: string, id?: string, presentation?: string|null }} [options.surface]
- * @param {object} [options.permissions]    as in extension.json: network, invokes, browser (and web: full access)
+ * @param {object} [options.permissions]    as in plugin.json: network, invokes, browser (and web: full access)
  * @param {object} [options.state]          the saved state to start from
  * @param {object|Function} [options.fetch] URL → answer, or (request) => answer
  * @param {object|null} [options.location]  { lat, lon, label, mode } or null
  * @param {object|null} [options.wallpaper] { thumbnail } to start from (a data URL thumbnail, say); a `mode` or
  *                                          `opacity` given is taken and ignored, as Atmos does since SDK 1.7
  * @param {object} [options.appearance]
- * @param {boolean | object} [options.taskbar]  as in extension.json "contributes.taskbar" (SDK 1.26)
- * @param {Array<{ name: string }>} [options.commands]  as in extension.json "contributes.commands" (SDK 1.3)
+ * @param {boolean | object} [options.taskbar]  as in plugin.json "contributes.taskbar" (SDK 1.26)
+ * @param {Array<{ name: string }>} [options.commands]  as in plugin.json "contributes.commands" (SDK 1.3)
  * @param {Array<object>} [options.shortcuts]  what atmos.shortcuts.list() gives (SDK 1.8): [{ group, title, rows }]; none by default
  * @param {object} [options.files]           SDK 1.20: the files on the fake computer, by absolute path: text or bytes.
  *                                          atmos.folders reaches those inside folders picked (fake.click({ folder })) or
@@ -99,7 +99,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   let location = options.location === undefined ? null : clone(options.location);
   // What a system service call needs declared, refused as Atmos refuses it.
   const needs = (target, what) => (declared(target) ? null
-    : new AtmosPermissionError(`${self} is not permitted to ${what} ${target}; declare it in extension.json "permissions.invokes"`));
+    : new AtmosPermissionError(`${self} is not permitted to ${what} ${target}; declare it in plugin.json "permissions.invokes"`));
   // A subscription Atmos refuses doesn't throw: the SDK logs it.
   const follow = (topic, target, what, label, fn) => {
     const off = on(topic, fn);
@@ -142,7 +142,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   })();
   const slotLabel = typeof slotDef?.label === 'string' && slotDef.label.trim() ? slotDef.label.trim() : (manifest?.displayName || extension.id);
   let popupOpen = false;
-  const mayPlay = () => { if (permissions.nowPlaying !== true) throw new AtmosPermissionError(`${self} may not see what\u2019s playing; declare it in extension.json "permissions" ("nowPlaying": true)`); };
+  const mayPlay = () => { if (permissions.nowPlaying !== true) throw new AtmosPermissionError(`${self} may not see what\u2019s playing; declare it in plugin.json "permissions" ("nowPlaying": true)`); };
 
   // Web pages (full access, SDK 1.2): refused as Atmos refuses them; for an
   // extension with full access declaring "web": true, recorded in fake.web.
@@ -291,7 +291,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   };
   const needFolders = (write = false) => {
     const level = foldersLevel();
-    if (level !== 'read' && level !== 'write') throw new AtmosPermissionError(`${self} may not reach folders; declare it in extension.json "permissions" ("folders": "read" or "write")`);
+    if (level !== 'read' && level !== 'write') throw new AtmosPermissionError(`${self} may not reach folders; declare it in plugin.json "permissions" ("folders": "read" or "write")`);
     if (write && level !== 'write') throw new AtmosPermissionError(`${self} may only read its folders; changing files takes "folders": "write"`);
   };
   const folderOf = file => ({ path: file, name: file.split('/').filter(Boolean).pop() || file });
@@ -374,7 +374,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     get givenFolders() { return [...given]; },
     /** Times atmos.panel.show() was called. */
     panelShown: 0,
-    /** SDK 1.26: what atmos.taskbar.set() last said (null: nothing). Needs options.taskbar, as in extension.json "contributes.taskbar". */
+    /** SDK 1.26: what atmos.taskbar.set() last said (null: nothing). Needs options.taskbar, as in plugin.json "contributes.taskbar". */
     taskbarSlot: null,
     /** SDK 1.27: the slot's popup as "contributes.taskbar" declares it ({ entry, width, open, opened }), or null. */
     get slotPopup() { return slotPopup ? { ...slotPopup, open: popupOpen, opened: fake.popupOpened } : null; },
@@ -478,7 +478,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     if (request.signal.aborted) throw request.signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
     const url = new URL(request.url);
     if (url.protocol !== 'https:') throw new TypeError(`atmos.fetch() only reaches https:// addresses (${url.protocol}//${url.host})`);
-    if (!hostAllowed(url.hostname, permissions.network)) throw new AtmosPermissionError(`${self} may not connect to ${url.hostname}; declare it in extension.json "permissions.network"`);
+    if (!hostAllowed(url.hostname, permissions.network)) throw new AtmosPermissionError(`${self} may not connect to ${url.hostname}; declare it in plugin.json "permissions.network"`);
     fake.requests.push(request.clone());
     const routes = options.fetch;
     const answer = typeof routes === 'function' ? await routes(request) : routes?.[request.url] ?? routes?.[`${request.method} ${request.url}`];
@@ -540,19 +540,19 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     panel: { show: async () => { fake.panelShown += 1; } },
     taskbar: {
       set: async (shows = null) => {
-        if (!options.taskbar) throw new TypeError(`${self} has no slot on the taskbar ("contributes.taskbar" in its extension.json)`);
+        if (!options.taskbar) throw new TypeError(`${self} has no slot on the taskbar ("contributes.taskbar" in its plugin.json)`);
         fake.taskbarSlot = shows && { ...shows };
       },
       onClick(fn) { slotClicks.add(fn); return () => slotClicks.delete(fn); },
     },
     commands: {
       handle(name, run, { suggest } = {}) {
-        if (typeof name !== 'string' || !name) throw new TypeError('atmos.commands.handle(name, run): name is a command declared in extension.json');
+        if (typeof name !== 'string' || !name) throw new TypeError('atmos.commands.handle(name, run): name is a command declared in plugin.json');
         if (typeof run !== 'function') throw new TypeError('atmos.commands.handle(name, run): run must be a function');
         if (suggest !== undefined && typeof suggest !== 'function') throw new TypeError('atmos.commands.handle(name, run, { suggest }): suggest must be a function');
         if (!declaredCommands.has(name)) {
           // Atmos refuses it after the call: the SDK logs why.
-          console.error(`[atmos-sdk] cannot handle rev/${name}:`, `rev/${name} isn't a command ${self} declares ("contributes.commands" in its extension.json)`);
+          console.error(`[atmos-sdk] cannot handle rev/${name}:`, `rev/${name} isn't a command ${self} declares ("contributes.commands" in its plugin.json)`);
           return () => {};
         }
         const handler = { run, suggest };
@@ -580,21 +580,21 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       refresh: () => { fake.commandRefreshes += 1; },
     },
     invoke: async (target, channel, ...args) => {
-      if (!declared(target)) return refuse(`${self} is not permitted to invoke ${target}; declare it in extension.json "permissions.invokes"`);
+      if (!declared(target)) return refuse(`${self} is not permitted to invoke ${target}; declare it in plugin.json "permissions.invokes"`);
       const fn = handlers.get(`${target} ${channel}`);
       if (!fn) throw new Error(`no fake handler for ${target} '${channel}' (atmos.fake.handle())`);
       return clone(await fn(...clone(args)));
     },
     listen: (target, channel, fn) => on(`main:${target} ${channel}`, (...args) => fn(...args)),
     call: async (target, method, ...args) => {
-      if (!declared(target)) return refuse(`${self} is not permitted to call ${target}; declare it in extension.json "permissions.invokes"`);
+      if (!declared(target)) return refuse(`${self} is not permitted to call ${target}; declare it in plugin.json "permissions.invokes"`);
       const methods = target === self ? exposed : handlers.get(`call:${target}`);
       if (typeof methods?.[method] !== 'function') throw new Error(`${target} does not expose '${method}'`);
       return clone(await methods[method](...clone(args)));
     },
     expose: async methods => { exposed = methods; },
     library: async (target, file) => {
-      if (!declared(target)) return refuse(`${self} is not permitted to import ${target}; declare it in extension.json "permissions.invokes"`);
+      if (!declared(target)) return refuse(`${self} is not permitted to import ${target}; declare it in plugin.json "permissions.invokes"`);
       return `atmos-library://${target.split(':')[1]}/${file}`;
     },
     wallpaper: {
@@ -731,7 +731,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     },
     fetch: fakeFetch,
     location: {
-      get: async () => (declared('service:location') ? clone(location) : refuse(`${self} is not permitted to read the location from service:location; declare it in extension.json "permissions.invokes"`)),
+      get: async () => (declared('service:location') ? clone(location) : refuse(`${self} is not permitted to read the location from service:location; declare it in plugin.json "permissions.invokes"`)),
       onChange: fn => follow('location', 'service:location', 'follow the location from', 'the location', fn),
       // The Location service's own: what it publishes reaches readers (fake.location).
       async publish(next) {
@@ -778,7 +778,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       onMessage(fn) {
         if (typeof fn !== 'function') throw new TypeError('atmos.midi.onMessage(fn): fn must be a function');
         if (!(permissions.browser || []).includes('midi')) {
-          console.error('[atmos-sdk] cannot hear MIDI:', `${self} may not hear MIDI devices; declare it in extension.json "permissions.browser" ("midi")`);
+          console.error('[atmos-sdk] cannot hear MIDI:', `${self} may not hear MIDI devices; declare it in plugin.json "permissions.browser" ("midi")`);
           return () => {};
         }
         midiListening = true;
@@ -786,7 +786,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       },
       inputs: async () => ((permissions.browser || []).includes('midi')
         ? clone(midiInputs)
-        : refuse(`${self} may not hear MIDI devices; declare it in extension.json "permissions.browser" ("midi")`)),
+        : refuse(`${self} may not hear MIDI devices; declare it in plugin.json "permissions.browser" ("midi")`)),
       onInputsChange(fn) {
         if (typeof fn !== 'function') throw new TypeError('atmos.midi.onInputsChange(fn): fn must be a function');
         if (!(permissions.browser || []).includes('midi')) return () => {};
@@ -796,7 +796,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     },
     notifications: {
       show: async notification => {
-        if (!(permissions.browser || []).includes('notifications')) return refuse(`${self} may not show notifications; declare "notifications" in extension.json "permissions.browser"`);
+        if (!(permissions.browser || []).includes('notifications')) return refuse(`${self} may not show notifications; declare "notifications" in plugin.json "permissions.browser"`);
         fake.notifications.push(clone(notification));
         return true;
       },

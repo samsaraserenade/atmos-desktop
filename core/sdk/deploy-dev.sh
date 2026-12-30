@@ -8,7 +8,8 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$(cd "${1:-.}" && pwd)"
-[ -f "$SRC/extension.json" ] || { echo "No extension.json in $SRC"; exit 1; }
+MANIFEST="$SRC/plugin.json"; [ -f "$MANIFEST" ] || MANIFEST="$SRC/extension.json" # its name before Atmos 2.0.30
+[ -f "$MANIFEST" ] || { echo "No plugin.json in $SRC"; exit 1; }
 ID="$(basename "$SRC")"
 if [ "${1:-.}" = "." ] && [ -f "$SRC/package.json" ]; then ID="$(node -p "require('$SRC/package.json').name || '$ID'")"; fi
 DEST="${ATMOS_DEV_ROOT:-$HOME/.local/share/atmos-dev}/$ID"
@@ -25,7 +26,7 @@ rsync -a --delete --delay-updates --exclude '.*' --exclude tests/ --exclude e2e/
   --exclude mobile-android/ --exclude node_modules/ --exclude '*.test.cjs' --exclude '*.test.mjs' --exclude signature.json \
   --exclude package.json --exclude package-lock.json --exclude jsconfig.json --exclude deployed-at "$SRC/" "$DEST/"
 main_after=$(md5sum "$DEST/main.cjs" 2>/dev/null | cut -d' ' -f1 || true)
-version=$(node -p "require('$SRC/extension.json').version")
+version=$(node -p "require('$MANIFEST').version")
 rev="$(git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo none)$(git -C "$SRC" diff --quiet -- . 2>/dev/null || echo '+dirty')"
 # Atmos's watcher (Node's recursive fs.watch) loses a file once rsync has replaced it: a second deploy of the same file
 # reloads nothing. It does see a file created, and every write into it after, so deployed-at, written in place and

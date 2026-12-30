@@ -1,7 +1,7 @@
 'use strict';
 /**
  * An extension's main.cjs in a process of its own ("backend": "process" in
- * its extension.json), instead of inside Atmos's main process: what it does
+ * its plugin.json), instead of inside Atmos's main process: what it does
  * on its thread (a long synchronous read, a loop that never ends, a crash)
  * stops there, and the desktop carries on.
  *
@@ -115,7 +115,7 @@ function startProcessBackend({ fork, context, entryPath, electron, onStopped = (
   async function answer(what, args) {
     const owner = ASKS[what];
     if (!owner) throw new Error(`unknown request '${what}'`);
-    if (!granted(owner)) throw new Error(`[extensions] ${label} is not permitted to use ${owner}; declare it in extension.json "permissions.electron"`);
+    if (!granted(owner)) throw new Error(`[extensions] ${label} is not permitted to use ${owner}; declare it in plugin.json "permissions.electron"`);
     switch (what) {
       case 'safeStorage.encryptString': return new Uint8Array(electron.safeStorage.encryptString(String(args[0])));
       case 'safeStorage.decryptString': return electron.safeStorage.decryptString(Buffer.from(args[0]));

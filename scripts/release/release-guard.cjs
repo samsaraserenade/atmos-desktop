@@ -25,6 +25,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { MANIFEST_FILES, manifestFile } = require('../../core/plugins/manifest-file.cjs');
 
 const NOREPLY = /@users\.noreply\.github\.com$/i;
 
@@ -46,7 +47,7 @@ function forbiddenTerms(repo, ref = 'HEAD') {
   for (const folder of folders) {
     if (released.has(folder) || known.has(folder)) continue;
     let name = null;
-    try { name = JSON.parse(git('show', `${ref}:${folder}/extension.json`)).displayName; } catch { /* no manifest or no displayName */ }
+    for (const file of MANIFEST_FILES) try { name ||= JSON.parse(git('show', `${ref}:${folder}/${file}`)).displayName; } catch { /* no manifest or no displayName */ }
     secret(folder.split('/')[1], name);
   }
   // In repositories of their own: public by id, whichever of plugins/ or services/ export.public says.
@@ -67,7 +68,7 @@ function forbiddenTerms(repo, ref = 'HEAD') {
 }
 
 /**
- * The extensions in `dir`, a folder of their repositories: [{ id, name, place }], each repository's own (extension.json
+ * The extensions in `dir`, a folder of their repositories: [{ id, name, place }], each repository's own (plugin.json
  * at its top; its id the folder's name less "atmos-", its place the folder's name) and those under its plugins/<id> and
  * services/<id> (their place "plugins/<id>", "services/<id>"). None when there's no such folder (a checkout without
  * the extensions beside it).
@@ -77,11 +78,11 @@ function extensionsIn(dir) {
   const manifest = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
   const folders = folder => { try { return fs.readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name); } catch { return []; } };
   for (const repoName of folders(dir)) {
-    const top = manifest(path.join(dir, repoName, 'extension.json'));
+    const top = manifest(manifestFile(path.join(dir, repoName)));
     if (top) found.push({ id: repoName.replace(/^atmos-/, ''), name: top.displayName, place: repoName });
     for (const kind of ['plugins', 'services']) {
       for (const id of folders(path.join(dir, repoName, kind))) {
-        const inner = manifest(path.join(dir, repoName, kind, id, 'extension.json'));
+        const inner = manifest(manifestFile(path.join(dir, repoName, kind, id)));
         if (inner) found.push({ id, name: inner.displayName, place: `${kind}/${id}` });
       }
     }

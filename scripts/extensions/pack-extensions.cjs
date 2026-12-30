@@ -63,6 +63,7 @@ const { createHasher, listFiles, IGNORED_NAMES } = require('../../core/plugins/e
 const crypto = require('crypto');
 const { signExtension, verifyExtension, loadTrustedKeys, signIndex, SIGNATURE_FILE, keyIdFor } = require('../../core/plugins/extension-signing.cjs');
 const { packFolder, readPackage, PACKAGE_EXTENSION } = require('../../core/plugins/extension-package.cjs');
+const { MANIFEST_FILES, manifestFile } = require('../../core/plugins/manifest-file.cjs');
 
 const fail = message => { console.error(`pack: ${message}`); process.exit(1); };
 const { spawnSync } = require('child_process');
@@ -110,6 +111,9 @@ function copyBundled(root, kind, id, dest, filters) {
     fs.copyFileSync(path.join(src, ...rel.split('/')), target);
     count += 1;
   }
+  // Atmos before 2.0.30 reads extension.json: the same bytes under that name (pack.cjs does this too).
+  const [now, before] = MANIFEST_FILES.map(name => path.join(dest, name));
+  if (fs.existsSync(now) && !fs.existsSync(before)) { fs.copyFileSync(now, before); count += 1; }
   return count;
 }
 
@@ -137,7 +141,7 @@ function parseArgs(argv) {
 /** [{ kind: 'plugins'|'services', id }] to pack. */
 function selectExtensions(root, { ids, all }) {
   const manifestOf = (kind, id) => {
-    const file = path.join(root, kind, id, 'extension.json');
+    const file = manifestFile(path.join(root, kind, id));
     return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
   };
   const present = kind => (fs.existsSync(path.join(root, kind)) ? fs.readdirSync(path.join(root, kind)) : []).filter(id => manifestOf(kind, id));
@@ -172,7 +176,7 @@ async function main() {
   if (!selected.length && (args.ids.length || args.all)) fail('nothing to pack');
   if (!selected.length) console.log('  no extensions released (release.json): index.json names Atmos alone');
   for (const { kind, id, manifest } of selected) {
-    if (!/^\d+\.\d+\.\d+/.test(manifest.version || '')) fail(`${kind}/${id} has no "version" in extension.json`);
+    if (!/^\d+\.\d+\.\d+/.test(manifest.version || '')) fail(`${kind}/${id} has no "version" in plugin.json`);
     if (manifest.publisher !== 'atmos') fail(`${kind}/${id} must have "publisher": "atmos"`);
   }
   if (!args.allowDirty) {
@@ -232,7 +236,7 @@ async function main() {
   const problems = compareWithPrevious(previous, written);
   if (problems.length && !args.sameVersion) {
     for (const { out } of written) fs.rmSync(out, { force: true });
-    fail(`${problems.join('; ')}. Existing installs only update to a higher version: bump "version" in extension.json (or --same-version). Nothing was written.`);
+    fail(`${problems.join('; ')}. Existing installs only update to a higher version: bump "version" in plugin.json (or --same-version). Nothing was written.`);
   }
   const index = buildIndex(args.out, privateKey, 'Atmos', { core, featured: args.featured });
   console.log(`  ${path.relative(process.cwd(), path.join(args.out, 'index.json'))}  ${index.packages.length} packages, signed`);
@@ -394,7 +398,7 @@ function buildIndex(dir, privateKey, name = 'Atmos', { core = null, featured = n
   for (const file of fs.readdirSync(dir).filter(f => f.endsWith(PACKAGE_EXTENSION)).sort()) {
     const buffer = fs.readFileSync(path.join(dir, file));
     const entries = new Map(readPackage(buffer).map(entry => [entry.name, entry.data]));
-    const manifest = JSON.parse(entries.get('extension.json').toString('utf8'));
+    const manifest = JSON.parse(MANIFEST_FILES.map(name => entries.get(name)).find(Boolean).toString('utf8'));
     const signature = JSON.parse(entries.get(SIGNATURE_FILE).toString('utf8'));
     const item = {
       kind: signature.payload.kind,

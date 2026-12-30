@@ -1,5 +1,5 @@
 {
-  "$schema": "./.atmos-sdk/extension.schema.json",
+  "$schema": "./.atmos-sdk/plugin.schema.json",
   "apiVersion": 4,
   "engines": { "atmos": ">={{atmos}}" },
   "version": "0.1.0",

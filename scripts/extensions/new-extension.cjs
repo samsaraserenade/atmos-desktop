@@ -14,6 +14,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const { manifestFile } = require('../../core/plugins/manifest-file.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const TEMPLATE = path.join(repo, 'templates', 'extension');
@@ -23,7 +24,7 @@ const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 /** What an extension's .atmos-sdk/ holds, from Atmos's core/sdk. */
 const SDK_FILES = [
   'atmos-sdk.d.ts',
-  'extension.schema.json',
+  'plugin.schema.json',
   'extension-access.mjs',
   'LICENSE',
   'midi-filter.mjs',
@@ -57,10 +58,10 @@ function writeSdk(dir, atmosVersion) {
     'frame (Atmos serves no folder whose name starts with a dot).',
     '',
     '- `atmos-sdk.d.ts`: the SDK\'s types (`jsconfig.json` points `atmos-sdk` here).',
-    '- `extension.schema.json`: the manifest\'s JSON schema (`"$schema"` in `extension.json`).',
+    '- `plugin.schema.json`: the manifest\'s JSON schema (`"$schema"` in `plugin.json`).',
     '- `testing/`: a fake Atmos for Node tests (`fake-atmos.mjs`), and',
     '  `register.mjs`, which makes `import atmos from \'atmos-sdk\'` give it.',
-    '- `pack.cjs`: packages the extension for a GitHub release (`npm run pack`;',
+    '- `pack.cjs`: packages the plugin for a GitHub release (`npm run pack`;',
     '  `-- --key <file>` to sign it, `-- --kind service` for a service). Its comment says how.',
     '',
     'Refresh from a newer Atmos: `npm run new:extension -- <this folder> --update-sdk`',
@@ -90,7 +91,7 @@ function templateFiles(dir = TEMPLATE, out = []) {
 function createExtension(dir, { name = null, publisher = null } = {}) {
   const folder = path.resolve(dir);
   const id = path.basename(folder);
-  if (!VALID_ID.test(id)) throw new Error(`the folder's name is the extension's id: use lowercase letters, numbers and hyphens ('${id}')`);
+  if (!VALID_ID.test(id)) throw new Error(`the folder's name is the plugin's id: use lowercase letters, numbers and hyphens ('${id}')`);
   if (fs.existsSync(folder) && fs.readdirSync(folder).length) throw new Error(`${folder} isn't empty`);
   const atmosVersion = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version;
   const displayName = (name || titleCase(id)).trim().slice(0, 60);
@@ -127,7 +128,7 @@ function main() {
   try {
     if (updateSdk) {
       // An extension's folder, or a repository of several that keeps one copy at its top.
-      if (!fs.existsSync(path.join(dir, 'extension.json')) && !fs.existsSync(path.join(dir, '.atmos-sdk'))) throw new Error(`${path.resolve(dir)} has no extension.json`);
+      if (!fs.existsSync(manifestFile(dir)) && !fs.existsSync(path.join(dir, '.atmos-sdk'))) throw new Error(`${path.resolve(dir)} has no plugin.json`);
       writeSdk(path.resolve(dir), JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version);
       console.log(`updated ${path.join(path.resolve(dir), '.atmos-sdk')} to SDK ${sdkVersion()}`);
       return;
@@ -137,7 +138,7 @@ function main() {
 
 Next:
   cd "${folder}" && npm test             # its tests, in Node
-  Then in Atmos: Settings → Extensions → Sources → Develop from a folder, and pick it.
+  Then in Atmos: Settings → Plugins → Sources → Develop from a folder, and pick it.
 
 Its README says more.`);
   } catch (error) {

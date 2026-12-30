@@ -5,6 +5,7 @@ const path = require('path');
 const { normalizeDependencies } = require('./extension-dependencies.cjs');
 const { checkEngines } = require('./extension-version.cjs');
 const { startProcessBackend, wantsProcess, processRefusal } = require('./extension-process.cjs');
+const { manifestFile } = require('./manifest-file.cjs');
 
 // Main-process mirror of capabilities.js. Keep these values aligned so a
 // manifest receives the same decision before privileged and renderer loading.
@@ -36,14 +37,14 @@ const LEGACY_CAPABILITIES = new Set(['files.open', 'overlay.effect', 'settings.b
 const ACTIVATION_TIMEOUT_MS = 10_000;
 
 function readCompatibleManifest(extensionRoot, options) {
-  const manifestPath = path.join(extensionRoot, 'extension.json');
+  const manifestPath = manifestFile(extensionRoot);
   if (!fs.existsSync(manifestPath)) return { compatible: true, manifest: null };
 
   let manifest;
   try {
     manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   } catch (error) {
-    return { compatible: false, reason: `invalid extension.json: ${error.message}` };
+    return { compatible: false, reason: `invalid plugin.json: ${error.message}` };
   }
   return checkCompatibility(manifest, options);
 }
@@ -55,7 +56,7 @@ function readCompatibleManifest(extensionRoot, options) {
  */
 function checkCompatibility(manifest, { appVersion = null } = {}) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
-    return { compatible: false, reason: 'extension.json root must be an object' };
+    return { compatible: false, reason: 'plugin.json root must be an object' };
   }
   if (manifest.apiVersion !== undefined && !Number.isFinite(manifest.apiVersion)) {
     return { compatible: false, reason: 'apiVersion must be a number' };
@@ -209,7 +210,7 @@ function createExtensionHost(dependencies) {
   function context(kind, id, root, manifest = null) {
     const permissions = normalizePermissions(manifest?.permissions);
     const label = `${kind} '${id}'`;
-    const deny = what => { throw new Error(`[extensions] ${label} is not permitted to ${what}; declare it in extension.json "permissions"`); };
+    const deny = what => { throw new Error(`[extensions] ${label} is not permitted to ${what}; declare it in plugin.json "permissions"`); };
     const own = registrationsOf(kind, id);
     // After a failed or timed-out activate(), late registrations are refused.
     const live = () => { if (own.revoked) throw new Error(`[extensions] ${label} failed to start; it can't register anything now`); };

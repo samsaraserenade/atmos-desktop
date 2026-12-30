@@ -26,9 +26,9 @@ function scaffold(t, name = 'hello-there', options = {}) {
 test('a new extension is one this Atmos loads, declaring exactly what it uses', t => {
   const { id, folder, files } = scaffold(t, 'hello-there', { name: 'Hello "There"', publisher: 'someone' });
   assert.equal(id, 'hello-there');
-  assert.ok(files.includes('extension.json') && files.includes('panel.js') && !files.includes('sidebar.js'));
+  assert.ok(files.includes('plugin.json') && files.includes('panel.js') && !files.includes('sidebar.js'));
   for (const file of SDK_FILES) assert.ok(fs.existsSync(path.join(folder, '.atmos-sdk', file)), file);
-  const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'extension.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'plugin.json'), 'utf8'));
   assert.equal(manifest.displayName, 'Hello "There"');
   assert.equal(manifest.publisher, 'someone');
   assert.equal(manifest.apiVersion, 4);
@@ -55,9 +55,9 @@ test('a new extension\'s own tests pass, with the fake Atmos standing in', t => 
   assert.match(run.stdout, /# pass 2/);
 });
 
-test('the fake Atmos takes extension.json, and a failing test with a timer running still ends', t => {
+test('the fake Atmos takes plugin.json, and a failing test with a timer running still ends', t => {
   const { folder } = scaffold(t);
-  const manifestFile = path.join(folder, 'extension.json');
+  const manifestFile = path.join(folder, 'plugin.json');
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
   manifest.contributes.taskbar = { label: 'Hello' };
   manifest.contributes.commands = [{ name: 'hi', about: 'Say hi' }];
@@ -66,7 +66,7 @@ test('the fake Atmos takes extension.json, and a failing test with a timer runni
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeAtmos } from '../.atmos-sdk/testing/fake-atmos.mjs';
-import manifest from '../extension.json' with { type: 'json' };
+import manifest from '../plugin.json' with { type: 'json' };
 test('declared', async () => {
   const atmos = installFakeAtmos({ manifest });
   assert.equal(atmos.extension.version, manifest.version);

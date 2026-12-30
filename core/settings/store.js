@@ -35,7 +35,7 @@ function _packageOf(key) {
   return (manager.latest?.status?.packages || []).find(item => `${item.kind}:${item.id}` === key) || null;
 }
 
-/** Links from an installed extension.json: https only, the kinds Settings knows. */
+/** Links from an installed plugin.json: https only, the kinds Settings knows. */
 function _ownLinks(links) {
   if (!links || typeof links !== 'object' || Array.isArray(links)) return null;
   const out = {};

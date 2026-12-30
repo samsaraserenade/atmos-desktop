@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const { standInProblem, oneLine, refusedFolders, developerFolderQuestion } = require('./extension-catalog.cjs');
 const { resolveDependencies, refOf } = require('./extension-dependencies.cjs');
+const { MANIFEST_FILES, manifestFile } = require('./manifest-file.cjs');
 
 function createDeveloperFolders({
   electron, frames, catalog: _catalog, trust: _trust, dependencyState: _dependencyState, started: _started,
@@ -25,7 +26,7 @@ function createDeveloperFolders({
   const { BrowserWindow, dialog } = electron;
 
   // ── Developer folders (--dev-extension) and stand-ins ───────────────────────
-  // A change to a file reloads the extension's frames; a changed extension.json
+  // A change to a file reloads the extension's frames; a changed plugin.json
   // is read again first (permissions, network hosts). New or removed surfaces
   // need a restart, which Settings says. So does a change to a stand-in's
   // main-process code (21 October 2026): its main.cjs, and every file of the
@@ -65,7 +66,7 @@ function createDeveloperFolders({
     }
   }
 
-  /** One developer folder watched: a change reloads its frames (all windows'), extension.json read again first. */
+  /** One developer folder watched: a change reloads its frames (all windows'), plugin.json read again first. */
   function _watchDeveloperFolder(entry) {
     const kind = `${entry.kind}s`;
     _closeWatcher(refOf(entry));
@@ -86,7 +87,7 @@ function createDeveloperFolders({
         const before = JSON.stringify(frames.describeContributions(entry, walked));
         let manifest;
         try {
-          const text = fs.readFileSync(path.join(entry.path, 'extension.json'), 'utf8');
+          const text = fs.readFileSync(manifestFile(entry.path), 'utf8');
           manifest = JSON.parse(text);
           if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) manifest = { invalid: true, error: 'manifest root must be an object' };
         } catch (error) {
@@ -100,14 +101,14 @@ function createDeveloperFolders({
         if (problem) {
           restart = true;
           _developerRestart.add(refOf(entry));
-          console.warn(`[extensions] ${entry.kind} '${entry.id}': extension.json changed, not applied: ${problem}; its own copy loads at the next start`);
+          console.warn(`[extensions] ${entry.kind} '${entry.id}': plugin.json changed, not applied: ${problem}; its own copy loads at the next start`);
         } else {
           entry.manifest = manifest;
           _trust().reassess(kind, entry);
           restart = JSON.stringify(frames.describeContributions(entry, _filesOf(entry))) !== before
             || _trust().get(entry)?.loadable === false;
           if (restart) _developerRestart.add(refOf(entry));
-          console.log(`[extensions] ${entry.kind} '${entry.id}': extension.json changed${restart ? '; restart Atmos to apply its surfaces' : ''}`);
+          console.log(`[extensions] ${entry.kind} '${entry.id}': plugin.json changed${restart ? '; restart Atmos to apply its surfaces' : ''}`);
         }
       }
       if (entry.access !== 'sandboxed') {
@@ -128,7 +129,7 @@ function createDeveloperFolders({
       watched.watcher = fs.watch(entry.path, { recursive: true }, (_event, filename) => {
         const name = String(filename || '');
         if (name && _DEV_IGNORED.test(name)) return;
-        if (name === 'extension.json') manifestChanged = true;
+        if (MANIFEST_FILES.includes(name)) manifestChanged = true;
         if (name) changed.add(name);
         clearTimeout(watched.timer);
         watched.timer = setTimeout(flush, 150);

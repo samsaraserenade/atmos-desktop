@@ -139,7 +139,7 @@ function createExtensionNotifications({
   function show(kind, id, options, permissions, from = '') {
     if (typeof kind !== 'string' || typeof id !== 'string' || !kind || !id) throw new TypeError('notifications need a plugin');
     if (!allowsNotifications(permissions)) {
-      const error = new Error(`${kind} '${id}' may not show notifications; declare "notifications" in extension.json "permissions.browser"`);
+      const error = new Error(`${kind} '${id}' may not show notifications; declare "notifications" in plugin.json "permissions.browser"`);
       error.name = 'AtmosPermissionError';
       throw error;
     }

@@ -802,7 +802,7 @@ test('folders: declared or refused, read never writes, picked only from a frame 
   const none = harness(createExtensionBridge, { extension: { access: 'sandboxed' }, deps: { folders } });
   const undeclared = await none.request('folders.list');
   assert.equal(undeclared.error.name, 'AtmosPermissionError');
-  assert.match(undeclared.error.message, /declare it in extension\.json "permissions" \("folders"/);
+  assert.match(undeclared.error.message, /declare it in plugin\.json "permissions" \("folders"/);
 
   const reader = harness(createExtensionBridge, { extension: { access: 'sandboxed', permissions: { folders: 'read' } }, deps: { folders } });
   assert.deepEqual((await reader.request('folders.pick')).result, { path: '/home/you/Music', name: 'Music' });

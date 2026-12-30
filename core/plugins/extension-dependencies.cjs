@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Extension dependencies (extension.json "dependencies").
+ * Extension dependencies (plugin.json "dependencies").
  *
  *   "dependencies": {
  *     "charting":    "^1.2.0",

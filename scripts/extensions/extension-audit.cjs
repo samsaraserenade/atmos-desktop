@@ -7,7 +7,7 @@
  * shared capabilities, browser permissions, the
  * network hosts it names, and other extensions' IPC it calls.
  * auditExtension(dir) compares that with the `permissions` declared in
- * extension.json and returns the problems. The test in
+ * plugin.json and returns the problems. The test in
  * scripts/extensions/extension-permissions.test.cjs runs it over every bundled
  * extension, whatever its tier.
  *
@@ -18,6 +18,7 @@
 const fs = require('fs');
 const path = require('path');
 const { normalizePermissions, normalizeExports } = require('../../core/plugins/extension-permissions.cjs');
+const { manifestFile } = require('../../core/plugins/manifest-file.cjs');
 
 // Folders Atmos never executes (dev tooling, companion apps, fixtures, end-to-end scripts).
 const NOT_EXECUTED = new Set([
@@ -50,7 +51,7 @@ function stripComments(source) {
 }
 
 function scanExtension(dir) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'extension.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(manifestFile(dir), 'utf8'));
   const id = path.basename(dir);
   // Itself, as another extension would name it: a service is one by its manifest or its folder (services/).
   const self = `${manifest.kind === 'service' || path.basename(path.dirname(dir)) === 'services' ? 'service' : 'plugin'}:${id}`;
@@ -145,7 +146,7 @@ function auditExtension(dir) {
   } catch (error) {
     return [`${id}: ${error.message}`];
   }
-  if (!manifest.permissions) problems.push(`${id}: extension.json has no "permissions" block`);
+  if (!manifest.permissions) problems.push(`${id}: plugin.json has no "permissions" block`);
   const missing = (key, values, allowed) => {
     for (const value of values) {
       if (!allowed(value)) problems.push(`${id}: uses ${key} '${value}' without declaring it (${where[`${key}:${value}`]?.slice(0, 3).join(', ')})`);
@@ -204,7 +205,7 @@ const ATMOS_GLOBALS = /\bwindow\.atmos(Core)?\b|\batmosCore\b/;
  * library code, and are covered by auditExtension().
  */
 function auditLibrary(dir, { allowStorage = [] } = {}) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'extension.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(manifestFile(dir), 'utf8'));
   const id = path.basename(dir);
   const problems = [];
   if (manifest.library !== true) return problems;

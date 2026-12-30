@@ -132,10 +132,10 @@ test('full access is approved like anything else, and its approval says what it 
   }
   assert.match(status('lib').permissionSummary[0], /inside the plugins that use it/);
   for (const id of ['delta', 'epsilon', 'lib']) assert.equal(status(id).webOnly, false, id);
-  assert.match(status('zeta').reason, /no extension\.json/);
+  assert.match(status('zeta').reason, /no plugin\.json/);
   assert.equal(status('zeta').status, 'blocked');
   assert.match(status('eta').reason, /permissions are invalid/);
-  assert.throws(() => trust.approve('services', catalog.find('services', 'zeta'), 'x'), /no extension\.json/);
+  assert.throws(() => trust.approve('services', catalog.find('services', 'zeta'), 'x'), /no plugin\.json/);
   trust.approve('services', catalog.find('services', 'delta'), status('delta').fingerprint);
   ({ catalog, trust } = setup());
   assert.equal(status('delta').status, 'approved');

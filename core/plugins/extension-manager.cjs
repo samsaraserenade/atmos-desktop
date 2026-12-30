@@ -64,6 +64,7 @@ const { normalizeDependencies } = require('./extension-dependencies.cjs');
 const { checkCompatibility } = require('./extension-host.cjs');
 const { describePermissions } = require('./extension-permissions.cjs');
 const { readIndexStore, mediaType, LIMITS: STORE_LIMITS } = require('../sdk/store.cjs');
+const { MANIFEST_FILES, manifestFile } = require('./manifest-file.cjs');
 
 const KIND_FOLDER = { plugin: 'plugins', service: 'services' };
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -298,7 +299,7 @@ function createExtensionManager({
     const folder = path.resolve(expanded);
     // An extension's own folder holds no packages: it's run with Develop from
     // a folder, which is what was meant (13 October: it was tried here).
-    if (fs.existsSync(path.join(folder, 'extension.json'))) {
+    if (fs.existsSync(manifestFile(folder))) {
       throw new Error('That folder is a plugin, not a source of them: to run it, use Develop from a folder…');
     }
     return folder;
@@ -681,7 +682,7 @@ function createExtensionManager({
       }
       visiting.add(key);
       // What the version it has (staged, else installed) already recommended.
-      const current = staged ? readJson(path.join(userData, staged.staged || '', 'extension.json'), null) : entry?.manifest;
+      const current = staged ? readJson(manifestFile(path.join(userData, staged.staged || '')), null) : entry?.manifest;
       const before = have && current ? normalizeDependencies({ dependencies: current.dependencies }).list : [];
       const isNew = dep => !before.some(old => old.kind === dep.kind && old.id === dep.id && old.recommended);
       for (const dep of normalizeDependencies({ dependencies: item.dependencies }).list) {
@@ -753,7 +754,7 @@ function createExtensionManager({
    */
   function finishStaging(item, temp, unpackedFiles) {
     const target = path.join(dirs.staging, `${item.kind}-${item.id}-${item.version}`);
-    const manifest = readJson(path.join(temp, 'extension.json'), null);
+    const manifest = readJson(manifestFile(temp), null);
     if (!manifest || manifest.version !== item.version) throw new Error(`${item.file} is not version ${item.version} of ${item.id}`);
     const hasher = unpackedHasher(temp, unpackedFiles);
     const checked = checkPackage(item, temp, manifest, hasher);
@@ -804,7 +805,7 @@ function createExtensionManager({
    * signature) and its id as a repository's: never Atmos's own, nor one installed from a
    * repository (remove that first). Its id, kind and version come from the
    * index.json beside it (pack.cjs writes both) when that lists this very
-   * file; else from its signature (what its author signed it as), extension.json
+   * file; else from its signature (what its author signed it as), plugin.json
    * and the file's name (<id>-<version>.atmos). It has no source, so it never
    * updates itself; another file of it can replace it. What it needs
    * (required dependencies) comes from the sources when one has it; what
@@ -877,9 +878,9 @@ function createExtensionManager({
     try {
       let unpacked;
       try { unpacked = await unpackPackageInWorker({ file: filePath, dir: temp, maxBytes: MAX_FILE_BYTES }); } catch (error) { throw new Error(`${file} isn't an Atmos package (${error.message})`); }
-      const manifest = unpacked.files.some(entry => entry.name === 'extension.json') ? readJson(path.join(temp, 'extension.json'), null) : null;
-      if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error(`${file} has no extension.json that can be read`);
-      if (!isValidVersion(manifest.version)) throw new Error(`${file}'s extension.json has no version`);
+      const manifest = unpacked.files.some(entry => MANIFEST_FILES.includes(entry.name)) ? readJson(manifestFile(temp), null) : null;
+      if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error(`${file} has no plugin.json that can be read`);
+      if (!isValidVersion(manifest.version)) throw new Error(`${file}'s plugin.json has no version`);
       return { filePath, file, temp, unpacked, manifest };
     } catch (error) {
       fs.rmSync(temp, { recursive: true, force: true });
@@ -903,7 +904,7 @@ function createExtensionManager({
     const out = installed().map(entry => entry.manifest).filter(Boolean);
     for (const change of pendingChanges()) {
       if (change.action !== 'install' || typeof change.staged !== 'string') continue;
-      const manifest = readJson(path.join(userData, change.staged, 'extension.json'), null);
+      const manifest = readJson(manifestFile(path.join(userData, change.staged)), null);
       if (manifest) out.push(manifest);
     }
     return out;
@@ -993,7 +994,7 @@ function createExtensionManager({
     const brought = [];
     for (const change of added) {
       const pending = pendingChanges().find(item => item.action === 'install' && item.kind === change.kind && item.id === change.id);
-      const manifest = pending?.staged ? readJson(path.join(userData, pending.staged, 'extension.json'), null) : null;
+      const manifest = pending?.staged ? readJson(manifestFile(path.join(userData, pending.staged)), null) : null;
       for (const dep of normalizeDependencies(manifest).list) {
         if (dep.optional || dependencyMet(dep)) continue;
         try {
@@ -1034,7 +1035,7 @@ function createExtensionManager({
       || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
     for (const change of pending) {
       if (change.action !== 'install' || typeof change.staged !== 'string') continue;
-      const manifest = readJson(path.join(userData, change.staged, 'extension.json'), null);
+      const manifest = readJson(manifestFile(path.join(userData, change.staged)), null);
       const needs = normalizeDependencies(manifest).list
         .filter(dep => !dep.optional && !dependencyMet(dep, kept, pending))
         .map(dep => ({ kind: dep.kind, id: dep.id, name: nameOf(dep.kind, dep.id), range: dep.range }));

@@ -114,8 +114,8 @@ test('a developer folder handed over while Atmos runs: added as one given at the
     assert.match(catalog.addDeveloperFolder('services', path.join(dir, 'elsewhere', 'recall')).problem, /another developer folder has the id 'recall'/);
     assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'Not An Id')).problem, /name is its id/);
     assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'missing')).problem, /name is its id/);
-    assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'no-manifest')).problem, /extension\.json can't be read \(missing\)/);
-    assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'broken')).problem, /extension\.json can't be read/);
+    assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'no-manifest')).problem, /plugin\.json can't be read \(missing\)/);
+    assert.match(catalog.addDeveloperFolder('plugins', path.join(dev, 'broken')).problem, /plugin\.json can't be read/);
     assert.throws(() => catalog.addDeveloperFolder('widgets', dev), TypeError);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -333,7 +333,7 @@ test('a missing or wrong folder never stands in: the official copy loads and say
     [{ standIns: { finance: 'relative/finance' } }, /isn.t there/],
     [{ folderName: 'finance-dev' }, /folder's name must be the plugin's id/],
     [{ manifest: { ...FINANCE, id: 'other' } }, /says it is 'other'/],
-    [{ manifest: null }, /no extension\.json/],
+    [{ manifest: null }, /no plugin\.json/],
   ];
   for (const [options, reason] of cases) {
     const made = standInFixture(options);
@@ -350,7 +350,7 @@ test('a missing or wrong folder never stands in: the official copy loads and say
   try {
     fs.writeFileSync(path.join(broken.folder, 'extension.json'), '{ nope');
     const catalog = createExtensionCatalog({ bundledRoot: kind => path.join(broken.bundled, kind), installedRoot: () => null, standIns: () => ({ finance: broken.folder }), warn() {} });
-    assert.match(catalog.find('plugins', 'finance').standInRefused.reason, /extension\.json is invalid/);
+    assert.match(catalog.find('plugins', 'finance').standInRefused.reason, /plugin\.json is invalid/);
   } finally {
     broken.done();
   }

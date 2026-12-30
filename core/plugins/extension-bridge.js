@@ -242,7 +242,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   const may = target => target === self || invokes.has(target);
   const requireMidi = () => {
     if (!(extension.permissions?.browser || []).includes('midi')) {
-      throw new BridgeError(`${self} may not hear MIDI devices; declare it in extension.json "permissions.browser" ("midi")`);
+      throw new BridgeError(`${self} may not hear MIDI devices; declare it in plugin.json "permissions.browser" ("midi")`);
     }
   };
   // Folders you choose (atmos.folders, SDK 1.20): "folders": "read" or "write" declared. The main process
@@ -250,7 +250,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   const requireFolders = (write = false) => {
     const level = extension.permissions?.folders;
     if (level !== 'read' && level !== 'write') {
-      throw new BridgeError(`${self} may not reach folders; declare it in extension.json "permissions" ("folders": "read" or "write")`);
+      throw new BridgeError(`${self} may not reach folders; declare it in plugin.json "permissions" ("folders": "read" or "write")`);
     }
     if (write && level !== 'write') throw new BridgeError(`${self} may only read its folders; changing files takes "folders": "write"`);
     if (!deps.folders) throw new BridgeError('folders aren\u2019t available here', 'Error');
@@ -258,7 +258,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   };
   // "nowPlaying": what's playing in any app, and its controls (now-playing.cjs), through the main process, which checks it again.
   const askPlaying = async (...args) => {
-    if (extension.permissions?.nowPlaying !== true) throw new BridgeError(`${self} may not see what\u2019s playing; declare it in extension.json "permissions" ("nowPlaying": true)`);
+    if (extension.permissions?.nowPlaying !== true) throw new BridgeError(`${self} may not see what\u2019s playing; declare it in plugin.json "permissions" ("nowPlaying": true)`);
     return deps.nowPlaying ? deps.nowPlaying(...args) : null;
   };
   const playerId = id => {
@@ -276,7 +276,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   const requireTarget = (target, what) => {
     const parsed = parseTarget(target);
     if (!may(target)) {
-      throw new BridgeError(`${self} is not permitted to ${what} ${target}; declare it in extension.json "permissions.invokes"`);
+      throw new BridgeError(`${self} is not permitted to ${what} ${target}; declare it in plugin.json "permissions.invokes"`);
     }
     return parsed;
   };
@@ -293,7 +293,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
   const NOUNS = { ipc: 'handler', events: 'events', methods: 'method' };
   const requireShared = (target, kind, name) => {
     if (!shares(target, kind, name)) {
-      throw new BridgeError(`${target} doesn't share its '${name}' ${NOUNS[kind]} with ${whom} ("exports.${kind}" in its extension.json)`);
+      throw new BridgeError(`${target} doesn't share its '${name}' ${NOUNS[kind]} with ${whom} ("exports.${kind}" in its plugin.json)`);
     }
   };
   const fullEventName = name => {
@@ -443,7 +443,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
       try { parsed = new URL(url); } catch { throw new BridgeError(`'${String(url).slice(0, 200)}' is not a URL`, 'TypeError'); }
       if (parsed.protocol !== 'https:') throw new BridgeError(`atmos.fetch() only reaches https:// addresses (${parsed.protocol}//${parsed.host})`, 'TypeError');
       if (!hostAllowed(parsed.hostname.replace(/^\[|\]$/g, ''), extension.permissions?.network)) {
-        throw new BridgeError(`${self} may not connect to ${parsed.hostname}; declare it in extension.json "permissions.network"`);
+        throw new BridgeError(`${self} may not connect to ${parsed.hostname}; declare it in plugin.json "permissions.network"`);
       }
       if (typeof method !== 'string' || !FETCH_METHODS.has(method)) throw new BridgeError(`atmos.fetch() doesn't send ${method} requests`, 'TypeError');
       if (!Array.isArray(headers) || !headers.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(part => typeof part === 'string'))) {
@@ -682,7 +682,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     // "permissions.browser"; Atmos's main process checks it again.
     'notifications.show': options => {
       if (!(extension.permissions?.browser || []).includes('notifications')) {
-        throw new BridgeError(`${self} may not show notifications; declare "notifications" in extension.json "permissions.browser"`);
+        throw new BridgeError(`${self} may not show notifications; declare "notifications" in plugin.json "permissions.browser"`);
       }
       const { title, body, tag, silent } = plainObject(options, 'notification');
       if (typeof title !== 'string' || !title.trim()) throw new BridgeError('notifications.show({ title, body? }) needs a title', 'TypeError');
@@ -835,7 +835,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
     // "contributes.commands"; Core asks the frame to run them (requestCommand).
     'commands.handle': (name, meta) => {
       if (typeof name !== 'string' || !(extension.frame?.commands || []).some(command => command.name === name)) {
-        throw new BridgeError(`rev/${String(name).slice(0, 40)} isn't a command ${self} declares ("contributes.commands" in its extension.json)`, 'TypeError');
+        throw new BridgeError(`rev/${String(name).slice(0, 40)} isn't a command ${self} declares ("contributes.commands" in its plugin.json)`, 'TypeError');
       }
       deps.commands?.handle(name, { suggests: meta?.suggests === true });
     },
@@ -858,7 +858,7 @@ export function createExtensionBridge({ extension, surface, post, deps }) {
 
     // Its slot on the taskbar (SDK 1.26): data only, cleaned where it's kept (taskbar-slots.cjs).
     'taskbar.set': async value => {
-      if (!extension.frame?.slot) throw new BridgeError(`${self} has no slot on the taskbar ("contributes.taskbar" in its extension.json)`, 'TypeError');
+      if (!extension.frame?.slot) throw new BridgeError(`${self} has no slot on the taskbar ("contributes.taskbar" in its plugin.json)`, 'TypeError');
       const said = value === null ? null : plainObject(value, 'what the slot shows');
       await deps.saySlot?.(said && { text: said.text, sub: said.sub, title: said.title, image: said.image, dim: said.dim === true });
     },

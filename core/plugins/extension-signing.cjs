@@ -35,6 +35,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { compareFiles } = require('./extension-integrity.cjs');
+const { manifestFile } = require('./manifest-file.cjs');
 
 const SIGNATURE_FILE = 'signature.json';
 const TRUSTED_KEYS_FORMAT = 1;
@@ -117,7 +118,7 @@ function signedFiles(dir, hasher) {
  * `privateKey` is a crypto KeyObject (Ed25519).
  */
 function signExtension(dir, { kind, id, privateKey, hasher, embedPublicKey = false }) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'extension.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(manifestFile(dir), 'utf8'));
   const publicKey = crypto.createPublicKey(privateKey);
   const payload = {
     format: 1,
@@ -181,7 +182,7 @@ function checkSignature(dir, { kind, id, manifest, trustedKeys }) {
     return { ...base, status: 'untrusted', reason: `The key belongs to '${trusted.publisher}', not '${payload.publisher}'` };
   }
   if (manifest && (manifest.version !== payload.version || manifest.publisher !== payload.publisher)) {
-    return { ...base, status: 'invalid', reason: 'Its extension.json does not match what was signed' };
+    return { ...base, status: 'invalid', reason: 'Its plugin.json does not match what was signed' };
   }
   if (!payload.files || typeof payload.files !== 'object') return { ...base, status: 'invalid', reason: 'signature.json lists no files' };
   return { ...base, status: 'valid', reason: null, publisher: payload.publisher, known: true, version: payload.version, files: payload.files };
@@ -244,7 +245,7 @@ function verifyAuthorSignature(dir, { kind, id, manifest, hasher, trustedKeys = 
     return { status: 'invalid', keyId, reason: `It is signed as ${payload.kind} '${payload.id}', not ${kind} '${id}'` };
   }
   if (manifest && (manifest.version !== payload.version || manifest.publisher !== payload.publisher)) {
-    return { status: 'invalid', keyId, reason: 'Its extension.json does not match what was signed' };
+    return { status: 'invalid', keyId, reason: 'Its plugin.json does not match what was signed' };
   }
   if (!payload.files || typeof payload.files !== 'object') return { status: 'invalid', keyId, reason: 'signature.json lists no files' };
   const mismatch = compareFiles(signedFiles(dir, hasher), payload.files);

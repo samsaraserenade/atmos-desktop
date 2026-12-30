@@ -19,7 +19,7 @@
  *     pending     never approved — not loaded
  *     changed     files or permissions changed since approval, and it isn't
  *                 that kind of update — not loaded
- *     blocked     cannot be approved: a missing or invalid extension.json or
+ *     blocked     cannot be approved: a missing or invalid plugin.json or
  *                 permissions, or a broken signature — not loaded
  *
  *   a stand-in (a developer folder you let stand in for a plugin; extension-catalog.cjs)
@@ -80,14 +80,14 @@ function isLoadable(status) {
 }
 
 /**
- * Why an extension can never be approved, or null: no extension.json, or
+ * Why an extension can never be approved, or null: no plugin.json, or
  * invalid permissions. The extension manager checks a downloaded package with
  * this before it is staged, so nothing that would be blocked is ever offered
  * for approval.
  */
 function installProblem({ manifest, permissionError = null }) {
-  if (!manifest) return 'It has no extension.json, so its permissions are unknown';
-  if (manifest.invalid) return `Its extension.json is invalid: ${manifest.error}`;
+  if (!manifest) return 'It has no plugin.json, so its permissions are unknown';
+  if (manifest.invalid) return `Its plugin.json is invalid: ${manifest.error}`;
   let permissions = null;
   try { permissions = normalizePermissions(manifest.permissions); } catch (error) { permissionError ||= error.message; }
   if (!permissions || permissionError) return `Its permissions are invalid: ${permissionError}`;

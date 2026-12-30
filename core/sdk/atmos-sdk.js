@@ -8,7 +8,7 @@
  *   await atmos.state.update({ visits: (saved.visits ?? 0) + 1 });
  *
  * Every call goes through a message port to Atmos Core, which checks it
- * against the permissions in the extension's extension.json. The frame has
+ * against the permissions in the extension's plugin.json. The frame has
  * no other route to Atmos: it cannot see the Atmos page, other extensions'
  * frames or Electron. See ATMOS_CORE_INTEGRATION.md, section 4, and the
  * typings beside this file (atmos-sdk.d.ts).
@@ -685,7 +685,7 @@ export const panel = Object.freeze({
 
 /**
  * This extension's slot on the taskbar (SDK 1.26), by the clock: declared in
- * extension.json ("contributes": { "taskbar": { "label": "Weather" } }),
+ * plugin.json ("contributes": { "taskbar": { "label": "Weather" } }),
  * and there once the user turns it on (Settings → Extensions). Say what it shows from boot.js, so
  * it's there with your panel closed: set({ text: '4°', sub: 'Rain', title:
  * 'Rain until six' }), or set(null) for nothing. Atmos draws it; `dim: true`
@@ -926,7 +926,7 @@ export const lifecycle = Object.freeze({
 // ── atmos.commands (SDK 1.3) ─────────────────────────────────────────────────
 /**
  * rev/ commands in Atmos's command bar (Alt+\, or rev/ typed into a field
- * that hands it over). Declare each in extension.json:
+ * that hands it over). Declare each in plugin.json:
  *
  *   "contributes": { "commands": [
  *     { "name": "go", "args": "room or person", "about": "Open a room", "takesArgs": true, "suggests": true }
@@ -972,7 +972,7 @@ export const lifecycle = Object.freeze({
 const FOLLOW_MS = 1000; // field(): how long keys typed after the hand-over still follow it
 const commandsApi = Object.freeze({
   handle(name, run, { suggest } = {}) {
-    if (typeof name !== 'string' || !name) throw new TypeError('atmos.commands.handle(name, run): name is a command declared in extension.json');
+    if (typeof name !== 'string' || !name) throw new TypeError('atmos.commands.handle(name, run): name is a command declared in plugin.json');
     if (typeof run !== 'function') throw new TypeError('atmos.commands.handle(name, run): run must be a function');
     if (suggest !== undefined && typeof suggest !== 'function') throw new TypeError('atmos.commands.handle(name, run, { suggest }): suggest must be a function');
     const handler = { run, suggest };
@@ -1381,7 +1381,7 @@ function toBytes(value) {
 
 /**
  * atmos.folders (1.20): folders you choose for this extension, for one
- * declaring "folders": "read" or "write" in extension.json "permissions".
+ * declaring "folders": "read" or "write" in plugin.json "permissions".
  * Nothing else on the computer is reachable, nor anything hidden (a name
  * starting with ".") in them; a link leading outside isn't followed. Paths
  * are absolute, as these give them.
@@ -1448,7 +1448,7 @@ export { nowPlayingApi as nowPlaying };
 
 /**
  * atmos.midi (1.10): what MIDI keyboards and controllers play, for an
- * extension declaring "midi" in extension.json "permissions.browser".
+ * extension declaring "midi" in plugin.json "permissions.browser".
  * Channel messages only (notes, pressure, controls, program changes, pitch
  * bend), input only: never system-exclusive or other system messages. Atmos
  * opens MIDI itself; a frame gets no Web MIDI of its own.

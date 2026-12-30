@@ -359,7 +359,7 @@ function createExtensionAsks({
     }
     const browser = _trust().get(entry)?.permissions.browser || [];
     if (!browser.includes('notifications')) {
-      const error = new Error(`${kind} '${id}' may not show notifications; declare "notifications" in extension.json "permissions.browser"`);
+      const error = new Error(`${kind} '${id}' may not show notifications; declare "notifications" in plugin.json "permissions.browser"`);
       error.name = 'AtmosPermissionError';
       throw error;
     }

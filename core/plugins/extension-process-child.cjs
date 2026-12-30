@@ -82,7 +82,7 @@ function runChild(port, { load = file => require(file) } = {}) {
   function contextFrom(init) {
     const { kind, id, root, permissions } = init;
     const label = `${kind} '${id}'`;
-    const deny = what => { throw new Error(`[extensions] ${label} is not permitted to ${what}; declare it in extension.json "permissions"`); };
+    const deny = what => { throw new Error(`[extensions] ${label} is not permitted to ${what}; declare it in plugin.json "permissions"`); };
     const context = {
       kind, id, root, permissions,
       handle(name, handler) {

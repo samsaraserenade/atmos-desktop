@@ -33,7 +33,7 @@ test('full access is what a plugin declares, never who made it', () => {
   assert.equal(full({ manifest: { publisher: 'atmos', tier: 'first-party', isolation: 'origin' } }), false, 'nothing it says about itself');
   assert.equal(full({ manifest: { invalid: true, library: true } }), false, 'a plugin.json that can\'t be read');
   // What can never be approved is only what can't be read.
-  assert.match(installProblem({ manifest: null }), /no extension\.json/);
+  assert.match(installProblem({ manifest: null }), /no plugin\.json/);
   assert.match(installProblem({ manifest: { invalid: true, error: 'x' } }), /invalid/);
   assert.match(installProblem({ manifest: { permissions: { network: 'nope' } } }), /permissions are invalid/);
   assert.equal(installProblem({ manifest: { permissions: { ipc: true, web: true } } }), null);

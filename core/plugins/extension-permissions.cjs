@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Extension permissions: the `permissions` block of extension.json.
+ * Extension permissions: the `permissions` block of plugin.json.
  *
  *   "permissions": {
  *     "network":   ["api.example.com", "*.example.org"] | ["*"],

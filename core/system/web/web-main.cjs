@@ -44,7 +44,7 @@ function createWebMain({
   // open in the user's browser (or in Atmos Browser, when the user turned that
   // on); everything else is refused. Browser permissions (location,
   // notifications, camera...) are granted only to the Atmos page and frame
-  // origins, and only those some active extension declares in extension.json
+  // origins, and only those some active extension declares in plugin.json
   // "permissions.browser".
   //
   // The one exception is the web engine an extension brings (web-seat.cjs): web

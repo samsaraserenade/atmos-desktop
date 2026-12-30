@@ -196,7 +196,7 @@ function createExtensionInstalls({
   });
   _managerHandler('cancel', (kind, id) => _broadcastManager(_manager.cancel(kind, id)));
   // A picture of an extension's for Settings → Extensions (store.cjs: 'banner', 'icon', 'screenshot' n), as a data:
-  // address: from the copy installed here when it has one (its own files, named by its extension.json), else from the
+  // address: from the copy installed here when it has one (its own files, named by its plugin.json), else from the
   // source that offers it, checked against that source's index. Null when it has none.
   _managerHandler('media', async (kind, id, role, n) => {
     if (!['plugin', 'service'].includes(kind) || typeof id !== 'string' || !['banner', 'icon', 'screenshot'].includes(role)) return null;

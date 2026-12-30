@@ -2,7 +2,7 @@
 /**
  * What an extension shows in Settings → Extensions beyond its name and one
  * line (6 Dec 2026, the store): a banner, an icon, up to four screenshots, a
- * longer About and links to its creator. All optional, in extension.json:
+ * longer About and links to its creator. All optional, in plugin.json:
  *
  *   "banner":      "store/banner.webp"           shown 3:1, at least 1200 × 400 looks sharp
  *   "icon":        "icon.svg"                    (else its panel's icon)
@@ -52,7 +52,7 @@ function readLink(value) {
 }
 
 /**
- * extension.json's store fields: { banner, icon, screenshots, about, links }
+ * plugin.json's store fields: { banner, icon, screenshots, about, links }
  * (pictures as paths inside the extension) and what's wrong with them, as
  * sentences. A packer stops on a problem; Atmos leaves that field out.
  */
@@ -114,11 +114,11 @@ const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
  */
 function storeForIndex(manifest, files, stem, write) {
   const { fields, problems } = readStoreManifest(manifest);
-  if (problems.length) throw new Error(`extension.json: ${problems.join('; ')}`);
+  if (problems.length) throw new Error(`plugin.json: ${problems.join('; ')}`);
   if (!hasStore(fields)) return null;
   const media = (file, role, suffix) => {
     const data = files.get(file);
-    if (!data) throw new Error(`extension.json names ${file}, which isn't in the package`);
+    if (!data) throw new Error(`plugin.json names ${file}, which isn't in the package`);
     const limit = LIMITS[role];
     if (data.length > limit) throw new Error(`${file} is ${Math.ceil(data.length / 1024)} KB; a ${role} may be ${limit / 1024} KB at most`);
     const name = `${stem}.${suffix}${path.posix.extname(file).toLowerCase()}`;

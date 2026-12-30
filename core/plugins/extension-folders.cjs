@@ -2,7 +2,7 @@
 /**
  * Folders you choose for an extension (atmos.folders, SDK 1.20): a
  * sandboxed extension declaring "folders": "read" or "write" in
- * extension.json "permissions" asks for a folder, you pick it in the
+ * plugin.json "permissions" asks for a folder, you pick it in the
  * system's folder dialog (main.js extensions:folders-pick), and from then on
  * it can list and read the files in it, and with "write" change them; nothing
  * else on your computer. 7 Dec 2026: Music needed full access only to read

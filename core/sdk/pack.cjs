@@ -15,7 +15,7 @@
  *   index.json             what Atmos reads first: the package's id,
  *                          version, size and SHA-256
  *   <id>-<version>.banner.webp …  its banner, icon and screenshots, when
- *                          extension.json names them (store.cjs), so
+ *                          plugin.json names them (store.cjs), so
  *                          Settings shows them before it's installed
  *
  * Attach them all to a GitHub release (the latest release is the one Atmos
@@ -179,8 +179,10 @@ function pack(argv = process.argv.slice(2)) {
   const root = path.resolve(args.dir);
   const outDir = path.resolve(root, args.out);
   let manifest;
-  try { manifest = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf8')); } catch (error) {
-    fail(`no readable extension.json in ${root} (${error.message})`);
+  const own = ['plugin.json', 'extension.json'].filter(name => fs.existsSync(path.join(root, name)));
+  if (own.length > 1) fail('it has a plugin.json and an extension.json: keep plugin.json');
+  try { manifest = JSON.parse(fs.readFileSync(path.join(root, own[0] || 'plugin.json'), 'utf8')); } catch (error) {
+    fail(`no readable plugin.json in ${root} (${error.message})`);
   }
   let id = args.id;
   if (!id) {
@@ -188,14 +190,16 @@ function pack(argv = process.argv.slice(2)) {
     id ||= path.basename(root);
   }
   if (!VALID_ID.test(id)) fail(`'${id}' isn't a valid id (lowercase letters, numbers and hyphens); pass --id`);
-  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version || '')) fail('extension.json needs a "version" like 1.0.0');
-  if (typeof manifest.publisher !== 'string' || !manifest.publisher) fail('extension.json needs a "publisher" (your name or handle)');
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version || '')) fail('plugin.json needs a "version" like 1.0.0');
+  if (typeof manifest.publisher !== 'string' || !manifest.publisher) fail('plugin.json needs a "publisher" (your name or handle)');
   // Atmos checks the key: only one of its own may say this, and it refuses the package otherwise.
   if (manifest.publisher === 'atmos' && !args.key && !args.newKey) fail('"publisher": "atmos" is for Atmos\'s own keys; sign with one (--key), or use your own name');
 
   const names = packageFiles(root, outDir, args.exclude).filter(name => name !== 'signature.json');
-  if (!names.includes('extension.json')) fail('extension.json would be left out');
+  if (!names.includes(own[0])) fail(`${own[0]} would be left out`);
   const files = names.map(name => ({ name, data: fs.readFileSync(path.join(root, ...name.split('/'))) }));
+  // Atmos before 2.0.30 reads extension.json: the same bytes under that name, so it can install this too.
+  if (own[0] === 'plugin.json') files.push({ name: 'extension.json', data: files.find(file => file.name === 'plugin.json').data });
   const keyFile = args.newKey ? newKey(args.newKey, root) : args.key;
   let keyId = null;
   if (keyFile) {

@@ -1,5 +1,5 @@
 // The panel: a glass card with a counter kept in atmos.state, which every
-// frame of this extension shares.
+// frame of this plugin shares.
 import atmos from 'atmos-sdk';
 import { getCount, increment, reset, onCount } from './src/counter.js';
 
@@ -23,7 +23,7 @@ button.addEventListener('click', async () => show(await increment()));
 atmos.lifecycle.onCleanup(onCount(show));
 
 // Atmos draws the frosted glass behind every element marked data-atmos-glass
-// ("glass": true on the panel in extension.json).
+// ("glass": true on the panel in plugin.json).
 atmos.lifecycle.onCleanup(atmos.surface.trackGlass());
 
 // Menus are Atmos's own: the frame sends plain data, Atmos draws them.

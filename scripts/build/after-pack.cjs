@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const { writeIntegrityList } = require('../../core/plugins/extension-integrity.cjs');
+const { manifestFile } = require('../../core/plugins/manifest-file.cjs');
 
 /**
  * Keep only the released extensions (release.json) in a packed build, so an
@@ -33,7 +34,7 @@ function pruneUnreleased(extensionsRoot, release = readRelease()) {
       removed.push(`${kind}/${id}`);
     }
     for (const id of keep) {
-      if (!fs.existsSync(path.join(dir, id, 'extension.json'))) throw new Error(`after-pack: release.json lists ${kind}/${id}, which is not in the build`);
+      if (!fs.existsSync(manifestFile(path.join(dir, id)))) throw new Error(`after-pack: release.json lists ${kind}/${id}, which is not in the build`);
     }
   }
   return removed;
@@ -79,7 +80,7 @@ async function packOptionalExtensions(extensionsRoot, { privateKey = null, trust
   for (const kind of ['plugins', 'services']) {
     const dir = path.join(extensionsRoot, kind);
     for (const id of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
-      const file = path.join(dir, id, 'extension.json');
+      const file = manifestFile(path.join(dir, id));
       if (!fs.existsSync(file)) continue;
       const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
       if (manifest.tier === 'system') throw new Error(`after-pack: ${kind}/${id} says "tier": "system", but system services live in core/system`);
@@ -129,7 +130,7 @@ function dropOptionalExtensions(extensionsRoot, builtIn = readBuiltIn()) {
       dropped.push(id);
     }
     for (const id of builtIn[kind] || []) {
-      if (!fs.existsSync(path.join(dir, id, 'extension.json'))) {
+      if (!fs.existsSync(manifestFile(path.join(dir, id)))) {
         throw new Error(`after-pack: ${kind}/${id} is built in (core/built-in-extensions.json) but not in the build; release.json must release it`);
       }
     }

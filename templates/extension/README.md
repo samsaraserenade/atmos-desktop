@@ -1,17 +1,17 @@
 # {{name}}
 
-An [Atmos](https://github.com/samsaraserenade/atmos-desktop) extension, made
+An [Atmos](https://github.com/samsaraserenade/atmos-desktop) plugin, made
 from Atmos's template: a panel with a counter. Change anything.
 
 ## Run it
 
-In Atmos: Settings → Extensions → Sources → **Develop from a folder**, and pick
+In Atmos: Settings → Plugins → Sources → **Develop from a folder**, and pick
 this one. It loads straight from here, without asking for approval, and is in
 the launcher. Its frames reload whenever you save a file. Adding or removing a
-surface in `extension.json` needs a restart, and after a restart you pick the
+surface in `plugin.json` needs a restart, and after a restart you pick the
 folder again.
 
-If an installed extension already has this folder's name as its id, Atmos
+If an installed plugin already has this folder's name as its id, Atmos
 loads that one instead and says so: remove it, or rename this folder.
 
 From a copy of Atmos's source (after `npm install` there), this does the same,
@@ -28,14 +28,14 @@ npm test
 ```
 
 The tests run in Node (22 or later) against a fake Atmos
-(`.atmos-sdk/testing/`), which takes your `extension.json` and refuses what it
+(`.atmos-sdk/testing/`), which takes your `plugin.json` and refuses what it
 doesn't declare.
 
 ## What's here
 
 | File | |
 |---|---|
-| `extension.json` | The manifest: its name, the Atmos it needs (`engines`), its surfaces (`contributes`) and what it may use (`permissions`) |
+| `plugin.json` | The manifest: its name, the Atmos it needs (`engines`), its surfaces (`contributes`) and what it may use (`permissions`) |
 | `panel.js` | The panel |
 | `src/` | Code both use, kept apart from the page so it can be tested in Node |
 | `styles.css`, `icon.svg` | Styles (Atmos's theme arrives as CSS variables) and the icon, drawn in the text colour |
@@ -52,23 +52,23 @@ panel (a socket, a poller) goes in a `boot.js`, which runs all session.
 `permissions.network` lists the hosts it may reach, from its frames and
 through `atmos.fetch()`, which also works for APIs that send no CORS
 headers. Add `"invokes": ["service:location"]` to read the location set in the
-Location extension with `atmos.location` (it may not be installed, so keep it
+Location plugin with `atmos.location` (it may not be installed, so keep it
 an optional dependency), `"notifications"` under
 `browser` to show notifications, `"webrtc"` there for `RTCPeerConnection`
 (its frames have none without it), and so on. Atmos refuses anything undeclared, and people see
-the list before they approve the extension.
+the list before they approve the plugin.
 
 ## Publish it
 
 Put this folder in a GitHub repository, then for each version:
 
-1. Raise `"version"` in `extension.json`.
+1. Raise `"version"` in `plugin.json`.
 2. `npm run pack -- --key ../my.pem` (the first time, `--new-key ../my.pem`
    makes the key). Keep the key outside the repository, and keep a copy.
 3. Make a GitHub release and attach everything in `dist/`. Atmos reads the
    latest one.
 
-People add `github.com/you/repo` in Settings → Extensions → Sources, install
+People add `github.com/you/repo` in Settings → Plugins → Sources, install
 it, and approve what it asks for. An update signed with the same key that asks
 for nothing new installs without asking again. Without a key it works too, but
 shows as **Unsigned** and asks every time.

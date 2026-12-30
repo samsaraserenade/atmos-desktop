@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeAtmos } from '../.atmos-sdk/testing/fake-atmos.mjs';
-import manifest from '../extension.json' with { type: 'json' };
+import manifest from '../plugin.json' with { type: 'json' };
 
 const { getCount, increment, reset, onCount } = await import('../src/counter.js');
 

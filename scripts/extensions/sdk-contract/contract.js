@@ -34,7 +34,7 @@ async function outcome(run) {
   try {
     return { ok: shape(await run()) };
   } catch (error) {
-    return { error: error?.name || 'Error', saysWhatToDeclare: /declare it in extension\.json/.test(String(error?.message)) };
+    return { error: error?.name || 'Error', saysWhatToDeclare: /declare it in plugin\.json/.test(String(error?.message)) };
   }
 }
 
