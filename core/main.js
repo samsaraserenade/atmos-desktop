@@ -451,7 +451,7 @@ app.on('select-client-certificate', (event, _contents, _url, _list, callback) =>
   callback();
 });
 
-// ── Plugins (plugins) ─────────────────────────────────────────────────────
+// ── Plugins ───────────────────────────────────────────────────────────────
 // Which there are, and which may run: kept here, since most of Atmos reads it. What's done with them is in that folder,
 // each file of it given what it needs below.
 const {

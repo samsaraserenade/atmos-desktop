@@ -221,9 +221,11 @@ export function kindOf(entry) {
   if (kind) return kind;
   return entry.exec ? 'program' : 'file';
 }
-// Names of their own for the kinds of program a file can be (what the dialog that won't run them says).
-const TYPE_NAMES = { atmos: 'Atmos package', desktop: 'Launcher', appimage: 'AppImage program', exe: 'Windows program', msi: 'Windows installer', bat: 'Windows script', cmd: 'Windows script', jar: 'Java program', flatpakref: 'Flatpak link', run: 'Installer', bin: 'Program', sh: 'Shell script', bash: 'Shell script', zsh: 'Shell script', fish: 'Shell script', py: 'Python script', pl: 'Perl script', rb: 'Ruby script' };
-const TYPE_WORDS = { image: 'image', video: 'video', audio: 'audio', pdf: 'PDF document', ebook: 'e-book', archive: 'archive', document: 'document', spreadsheet: 'spreadsheet', presentation: 'presentation', code: 'source code', text: 'text', font: 'font', program: 'program' };
+// Names of their own: the kinds of program a file can be (what the dialog that won't run them says), and code by its language.
+const TYPE_NAMES = { atmos: 'Atmos package', desktop: 'Launcher', appimage: 'AppImage program', exe: 'Windows program', msi: 'Windows installer', bat: 'Windows script', cmd: 'Windows script', jar: 'Java program', flatpakref: 'Flatpak link', run: 'Installer', bin: 'Program', sh: 'Shell script', bash: 'Shell script', zsh: 'Shell script', fish: 'Shell script', py: 'Python script', pl: 'Perl script', rb: 'Ruby script',
+  js: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', jsx: 'JavaScript', ts: 'TypeScript', tsx: 'TypeScript', json: 'JSON', html: 'HTML', css: 'CSS', scss: 'SCSS', xml: 'XML', yaml: 'YAML', yml: 'YAML', toml: 'TOML',
+  c: 'C', h: 'C header', cpp: 'C++', hpp: 'C++ header', cs: 'C#', rs: 'Rust', go: 'Go', java: 'Java', kt: 'Kotlin', php: 'PHP', lua: 'Lua', md: 'Markdown' };
+const TYPE_WORDS = { image: 'image', video: 'video', audio: 'audio', pdf: 'PDF document', ebook: 'e-book', archive: 'archive', document: 'document', spreadsheet: 'spreadsheet', presentation: 'presentation', code: 'code', text: 'text', font: 'font', program: 'program' };
 /** The Type column: "Folder", "PNG image", "Link (broken)", "File". */
 export function typeLabel(entry) {
   if (isFolder(entry)) return entry.kind === 'link' ? 'Link to folder' : 'Folder';

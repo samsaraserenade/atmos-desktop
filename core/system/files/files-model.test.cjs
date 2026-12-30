@@ -115,6 +115,8 @@ test('kinds and types from the name, a folder\'s from what it is', async () => {
   assert.equal(M.typeLabel(entry('x.pdf')), 'PDF document');
   assert.equal(M.typeLabel(entry('launcher.desktop')), 'Launcher');
   assert.equal(M.typeLabel(entry('install.sh')), 'Shell script');
+  assert.equal(M.typeLabel(entry('main.js')), 'JavaScript');
+  assert.equal(M.typeLabel(entry('sizes.HPP')), 'C++ header');
   assert.equal(M.typeLabel(entry('Game.AppImage')), 'AppImage program');
 });
 

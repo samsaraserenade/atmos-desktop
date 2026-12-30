@@ -154,6 +154,7 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 /* A row: name, (a search's folder,) modified, size, type. */
 .files-item { display:flex; align-items:center; }
 .files-item .files-cell { display:flex; align-items:center; min-width:0; padding:0 10px; white-space:nowrap; overflow:hidden; color:rgba(var(--ink-rgb),.55); font-size:.73rem; }
+.files-item .files-cell.files-col-type { display:block; text-overflow:ellipsis; }
 .files-item .files-cell.files-col-name { align-self:stretch; color:inherit; font-size:.78rem; }
 /* What drags an item: its icon and name, no wider (the rest of the row draws a box: .files-box). */
 .files-item .files-grab { display:flex; align-items:center; align-self:stretch; gap:9px; min-width:0; flex:0 1 auto; }
