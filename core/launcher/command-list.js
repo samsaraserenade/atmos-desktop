@@ -142,7 +142,7 @@ function appMatches(query, apps) {
   for (const app of apps.list) {
     const name = lower(app.name);
     if (name.startsWith(text)) starts.push(app);
-    else if ([...words(app.name), ...words(app.generic), ...(app.keywords || []).flatMap(words)].some(word => word.startsWith(text)) || name.includes(` ${text}`)) others.push(app);
+    else if ([...words(app.name), ...words(app.generic), ...(app.keywords || []).flatMap(words)].some(word => word.startsWith(text)) || name.includes(` ${text}`) || wordsMatch(text, [app.name, app.generic])) others.push(app);
   }
   return { starts, words: others };
 }
@@ -627,6 +627,9 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     return railed(rows); // none: nothing shown
   }
   const { command, args } = parsed;
+  // An app whose name starts with all of it ("video trimmer", "sleep timer") is what's meant, not the command its first word is.
+  const named = command && args ? appMatches(`${parsed.name} ${args}`, apps).starts : [];
+  if (named.length) return railed(named.slice(0, APP_ROWS).map(appRow));
   if (!command) {
     // Not a command: words. A panel, a command, a page, or an app by its whole name ("momentum mod", "atmos reload").
     const whole = `${parsed.name} ${args}`.trim();
@@ -637,7 +640,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
       ...pages.filter(page => wordsMatch(whole, ['settings', page.label, page.about])).map(pageRow),
       ...[...hits.starts, ...hits.words].slice(0, APP_ROWS).map(appRow),
     ]).map(row => ({ ...row, loose: true }));
-    return found.length ? result(found) : railed(found);
+    return railed(found);
   }
 
   if (command.source) {

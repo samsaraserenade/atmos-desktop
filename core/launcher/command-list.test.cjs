@@ -656,6 +656,10 @@ test('installed apps by name: Enter starts one (Core does), with its icon', asyn
   assert.deepEqual(titles(suggest('rev/steam', { apps: APPS })), ['Steam'], 'with the prefix too');
   assert.deepEqual(titles(suggest('momentum mod', { apps: APPS })), ['Momentum Mod Playtest'], 'by its whole name, spaces and all');
   assert.deepEqual(titles(suggest('games', { apps: APPS })), ['Steam'], 'by a keyword');
+  const more = { list: ['Counter-Strike 2', 'Video Trimmer', 'Sleep Timer', 'Volume Control'].map(name => ({ id: `${name}.desktop`, name, generic: '', keywords: [], icon: null })) };
+  assert.deepEqual(titles(suggest('counter strike', { apps: more })), ['Counter-Strike 2'], 'each word, however it\'s written');
+  for (const name of ['Video Trimmer', 'Sleep Timer', 'Volume Control']) assert.deepEqual(titles(suggest(name.toLowerCase(), { apps: more })), [name], 'not the command its first word is');
+  assert.ok(!titles(suggest('volume 50', { apps: more })).includes('Volume Control'), 'a command with what it takes is still that');
   assert.deepEqual(titles(suggest('file', { apps: APPS })), ['Dolphin'], 'by its generic name');
   assert.equal('icon' in suggest('dolphin', { apps: APPS }).rows[0], false, 'an icon that isn\'t a data: image is left out');
   assert.deepEqual(titles(suggest('s', { apps: APPS })).filter(title => title === 'Steam'), [], 'not from one letter');
