@@ -1,10 +1,16 @@
 import { SETTINGS_COG } from '../settings/settings-icon.mjs';
+import { FILES_ICON } from '../system/files/files-icon.mjs';
+import { TERMINAL_ICON } from '../system/terminal/terminal-icon.mjs';
+
+/** An app's own mark, as one of the set. */
+const mark = svg => `<g fill="currentColor" stroke="none">${svg.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>`;
 
 /**
  * The taskbar's icons, one set: Feather's (feathericons.com, MIT, Cole
  * Bemis), drawn on its 24-unit grid with round caps and joins. The bar
  * draws every one at the same size and stroke (css/desktop.css, .taskbar-*), so
- * they line up and weigh the same. Our own, solid: the settings cog and `leave`.
+ * they line up and weigh the same. Our own, solid: the settings cog, `leave`,
+ * the Terminal's and Files'.
  */
 const paths = {
   package: '<line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
@@ -31,8 +37,8 @@ const paths = {
   power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
   // Solid, beside Files' and the Terminal's marks in the launcher at rest; `power` is the leave screen's, thin as the rest there.
   leave: '<path stroke-width="3.6" d="M6.5 8.1a7.1 7.1 0 1 0 11 0"/><path stroke-width="3.6" d="M12 4.4V9.6"/>',
-  terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
-  folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+  terminal: mark(TERMINAL_ICON),
+  folder: mark(FILES_ICON),
   file: '<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>',
   search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
   windows: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',

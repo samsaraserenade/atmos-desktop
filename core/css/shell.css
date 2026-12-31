@@ -416,18 +416,15 @@ html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shado
 .leave-said { position:absolute; top:calc(50% + 96 * var(--u)); left:0; right:0; margin:0; color:rgba(var(--ink-rgb),.7); font-size:calc(12 * var(--u)); text-align:center; }
 @media (prefers-reduced-motion:reduce) { .leave.is-open .leave-choice, .leave.is-open :is(.leave-icon, .leave-label) { transition:none; } }
 
-/* The launcher's rows, when it lists them (what a command offers, every command): edge to edge, their icons where the taskbar's Atmos button is. */
-.bar-window .command-bar-rows { padding:0 0 4px; }
-.bar-window .command-bar-item { gap:12px; border-radius:0; padding-left:15px; padding-right:14px; }
-/* One column for every icon, so an app's title and a command's line up. */
-.bar-window .command-bar-item-icon { width:22px; }
-.bar-window .command-bar-heading { padding-left:15px; }
-.bar-window .command-bar-note { padding-left:15px; }
-/* An app is bigger than a command: something to open, not an item in a menu. */
-.bar-window .command-bar-item.is-app { min-height:44px; }
-.bar-window .command-bar-item.is-app .command-bar-item-icon { height:22px; }
-.bar-window .command-bar-item.is-app .command-bar-item-icon :is(svg, .atmos-extension-icon) { width:22px; height:22px; stroke-width:2.1; opacity:.88; }
-.bar-window .command-bar-item.is-app .command-bar-item-title { font-size:14px; }
+/* The launcher's rows, when it lists them (what a command offers, every command): its rail with every name showing. The icons in the
+   rail's own column (54), as big, the names where the rail says the chosen one's. */
+.bar-window .command-bar-rows { padding:0; }
+.bar-window .command-bar-item { min-height:44px; gap:13px; border-radius:0; padding:6px 14px 6px 16px; }
+.bar-window .command-bar-item-icon { width:22px; height:22px; }
+.bar-window .command-bar-item-icon :is(svg, .atmos-extension-icon) { width:22px; height:22px; stroke-width:2.1; opacity:.88; }
+.bar-window .command-bar-item-title { font-size:14px; }
+.bar-window .command-bar-heading { padding-left:16px; }
+.bar-window .command-bar-note { padding-left:16px; }
 /* The bar bends (command-bar-view.js rail): apps and commands up the screen's edge, as wide as the taskbar is tall, the best match next to the typing. Only the one chosen, or under the pointer, says its name, beside it. */
 .bar-window[data-rail] .bar-window-list { align-self:flex-start; width:54px; }
 .bar-window[data-rail] .command-bar-rows { display:flex; flex-direction:column-reverse; padding:0; overflow:visible; }
@@ -445,5 +442,4 @@ html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shado
   position:absolute; left:calc(100% + 1px); top:0; bottom:0; flex:none; display:flex; align-items:center; gap:10px; width:max-content; max-width:490px; padding:0 20px 0 12px;
   background:color-mix(in srgb, rgb(var(--ink-rgb)) 9%, rgb(var(--surface-rgb)));
 }
-.bar-window[data-rail] .command-bar-item-title { font-size:14px; }
 .bar-window[data-rail] .command-bar-item-sub { flex:0 1 auto; }
