@@ -46,6 +46,15 @@ test('the terminal\'s keys, by place; the rest is the shell\'s', async () => {
   assert.equal(tabKeyAction(null), null);
 });
 
+test('letters go by what\'s typed, whatever the layout: AZERTY\'s Z is where W is', async () => {
+  const { tabKeyAction } = await load();
+  const ctrl = (code, letter, shiftKey = false) => tabKeyAction({ ctrlKey: true, shiftKey, altKey: false, metaKey: false, code, key: letter });
+  assert.equal(ctrl('KeyW', 'z'), null, 'Ctrl+Z suspends');
+  assert.equal(ctrl('KeyZ', 'w'), 'close');
+  assert.equal(ctrl('KeyQ', 'A', true), 'select-all');
+  assert.equal(ctrl('KeyW', 'ц'), 'close', 'no Latin letter: by its place');
+});
+
 test('the keys of Linux\'s terminals: Ctrl+Shift for the terminal\'s, Ctrl alone the shell\'s', async () => {
   const { tabKeyAction, zoomedSize } = await load();
   const key = (code, extra = {}) => ({ ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, code, key: '', ...extra });

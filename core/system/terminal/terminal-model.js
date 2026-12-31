@@ -52,15 +52,16 @@ export function terminalTheme({ light = false, ink, background } = {}) {
  * Ctrl+Shift for the terminal's own, as Ctrl alone is the shell's (Ctrl+C
  * interrupts, Ctrl+N is the next line of history, and editors in it use
  * them all), but for Ctrl+W, which closes the tab as in Atmos's other apps
- * (25 Dec, you); Ctrl+Backspace deletes a word in its place. By the key's place (code), so it's the
- * same on any layout. Returns 'copy', 'paste', 'select-all', 'new', 'close',
+ * (25 Dec, you); Ctrl+Backspace deletes a word in its place. By the letter typed (AZERTY's Z
+ * is where W is), and by the key's place where that's no Latin letter. Returns 'copy', 'paste', 'select-all', 'new', 'close',
  * 'next', 'previous', 'move-right', 'move-left', { tab: n } (Alt+1–9),
  * 'zoom-in', 'zoom-out', 'zoom-reset', 'page-up', 'page-down', 'top',
  * 'bottom', 'new-line' (Shift+Enter), 'delete-word'.
  */
 export function tabKeyAction(event) {
   if (!event || event.metaKey) return null;
-  const { ctrlKey: ctrl, shiftKey: shift, altKey: alt, code, key } = event;
+  const { ctrlKey: ctrl, shiftKey: shift, altKey: alt, key } = event;
+  const code = /^[a-z]$/i.test(key || '') ? `Key${key.toUpperCase()}` : event.code;
   // Alt+1 to Alt+9: that tab (GNOME Terminal's). Never with Ctrl: AltGr is Ctrl+Alt.
   if (alt && !ctrl && !shift) {
     const digit = /^Digit([1-9])$/.exec(String(code || ''));
