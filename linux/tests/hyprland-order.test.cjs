@@ -1,5 +1,5 @@
 'use strict';
-// Order Windows in hyprland.lua (atmosOrder), in the model of Hyprland (scripts/e2e/hypr-model.lua): the windows read,
+// Sort Windows in hyprland.lua (atmosOrder), in the model of Hyprland (scripts/e2e/hypr-model.lua): the windows read,
 // glided where they're told, and put back as they were, maximised ones maximised. Needs lua.
 const test = require('node:test');
 const assert = require('node:assert/strict');

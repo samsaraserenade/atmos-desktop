@@ -138,7 +138,7 @@ export const SESSION_ROWS = Object.freeze([
   { id: 'snip-screen', label: 'Screenshot of the screen', display: 'Super+Shift+F, Shift+Print' },
   { id: 'record', label: 'Record the screen, and stop', display: 'Super+Shift+R' },
   { id: 'clipboard', label: 'Clipboard history', display: 'Super+V' },
-  { id: 'order', label: 'Order Windows, and back', display: 'Super+O' },
+  { id: 'order', label: 'Sort Windows, and back', display: 'Super+S' },
   { id: 'files', label: 'Files', display: 'Super+E' },
   { id: 'device-monitor', label: 'Device Monitor', display: 'Ctrl+Shift+Esc' },
   { id: 'lock', label: 'Lock', display: 'Super+L' },

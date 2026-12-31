@@ -1488,7 +1488,7 @@ function atmosGrid.gaps(from, to, start, length, step, fine)
     local gap = math.max(fine, math.floor(step / 2 / fine + 0.5) * fine)
     local function close(distance) return distance > -gap and distance <= step end
     return close(from - start) and start + gap or nil,
-        -- Down, never up, to whole pixels, as Order Windows does (order-windows.cjs): both end on the same one.
+        -- Down, never up, to whole pixels, as Sort Windows does (order-windows.cjs): both end on the same one.
         close(start + length - to) and start + math.floor((length - gap) / fine) * fine or nil
 end
 -- The same beside another window: the gap from it, whatever its
@@ -2368,9 +2368,9 @@ function atmosCanvas.reveal(window, reason)
     end
 end
 
--- ── Order Windows ──
+-- ── Sort Windows ──
 -- The launcher's `order`: Atmos works out where each goes (core/system/shell/order-windows.cjs), as that's no work for
--- the compositor's thread; here they're read, glided there, and put back as they were (`order undo`).
+-- the compositor's thread; here they're read, glided there, and put back as they were (`sort undo`).
 atmosOrder = { before = nil, glide = nil }
 local ORDER_MS, ORDER_STEP = 380, 8
 -- "atmos-order <the work area> <gap> <the grid's step> <whole pixels>; <address> <x> <y> <width> <height> <playing>; …", the
@@ -2526,8 +2526,8 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("/usr/bin/atmos-lock"))
 -- the compositor (atmosTell), as the switcher's keys are: atmos-control only
 -- where it couldn't (18 Nov: three processes a press until then).
 hl.bind("SUPER + V", function() atmosTell("clipboard") end)
--- Order Windows (atmosOrder); again, back as they were.
-hl.bind("SUPER + O", function() atmosTell("order") end)
+-- Sort Windows (atmosOrder); again, back as they were.
+hl.bind("SUPER + S", function() atmosTell("order") end)
 -- Super+E: Files, and Ctrl+Shift+Esc: Device Monitor, as Windows' Explorer and Task Manager.
 hl.bind("SUPER + E", function() atmosTell("files") end)
 hl.bind("CTRL + SHIFT + Escape", function() atmosTell("device-monitor") end)

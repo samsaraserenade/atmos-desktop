@@ -679,12 +679,12 @@ test('rev/intro: only with the shell\'s windows; Enter plays it', async () => {
   assert.ok(!suggest('rev/').rows.some(row => row.title === 'Preview the shutdown animation'), 'not without them');
 });
 
-test('order: Order Windows, first for its name in full or in part, and its undo', async () => {
+test('sort (order, its name until 31 Dec 2026): Sort Windows, first for its name in full or in part, and its undo', async () => {
   const { suggest } = await load();
   const at = text => suggest(text, { restack: true }).rows;
-  for (const text of ['order', 'order windows', 'order ', 'Order Win']) assert.deepEqual(at(text)[0].enter, { run: { command: 'order', target: null } }, text);
-  assert.deepEqual(at('order undo')[0].enter, { run: { command: 'order', target: 'undo' } });
-  assert.ok(!suggest('order', {}).rows.some(row => row.enter?.run?.command === 'order'), 'not without the shell\u2019s windows');
+  for (const text of ['sort', 'sort windows', 'sort ', 'Sort Win', 'order', 'order windows']) assert.deepEqual(at(text)[0].enter, { run: { command: 'sort', target: null } }, text);
+  for (const text of ['sort undo', 'order undo']) assert.deepEqual(at(text)[0].enter, { run: { command: 'sort', target: 'undo' } });
+  assert.ok(!suggest('sort', {}).rows.some(row => row.enter?.run?.command === 'sort'), 'not without the shell\u2019s windows');
 });
 
 test('rev/restack (rev/reset-windows): only with the shell\'s windows; Enter runs it', async () => {

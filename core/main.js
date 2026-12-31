@@ -368,7 +368,7 @@ function createWindow() {
       else if (command === 'screens') _layOut();
       // Super+V: clipboard history, opened or closed (with the shell's windows only: it's drawn in one).
       else if (command === 'clipboard') _toggleClipboard();
-      // Super+O: Order Windows, or back as they were.
+      // Super+S: Sort Windows, or back as they were.
       else if (command === 'order') _order.toggle().catch(error => console.warn('[order]', error.message));
       // Super+E, Ctrl+Shift+Esc: opened as their names typed in the launcher are.
       else if (command === 'files' || command === 'device-monitor') void _command.run(command.replace('-', ' '));
@@ -1229,7 +1229,7 @@ async function _restackWindows() {
 }
 _page.handle('shell:restack', [ROLE.desktop], () => _restackWindows());
 
-// Order Windows (the launcher's `order`, and `order undo`): system/shell/order-windows.cjs.
+// Sort Windows (the launcher's `sort`, and `order undo`): system/shell/order-windows.cjs.
 const _order = createOrder({ hyprEval: _hyprEval });
 _page.handle('shell:order-windows', [ROLE.desktop], (_event, undo) => (undo === true ? _order.undo() : _order.order()));
 

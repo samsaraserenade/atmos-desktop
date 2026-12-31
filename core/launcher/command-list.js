@@ -78,11 +78,11 @@ const FIND_COMMAND = Object.freeze({ name: 'find', label: 'Find files', glyph: '
 const INTRO_COMMAND = Object.freeze({ name: 'intro', label: 'Preview the shutdown animation', glyph: 'play', about: 'Play it, and come back' });
 const RESTACK_COMMAND = Object.freeze({ name: 'restack', label: 'Put Atmos\u2019s windows right', glyph: 'windows', about: 'Put Atmos\u2019s windows right: on top as they should be, back on the screen, nothing stuck', aliases: ['reset-windows'] });
 
-/** order: your windows side by side, none over another, and `order undo` back (main.js shell:order-windows), with the shell's windows. */
-const ORDER_COMMAND = Object.freeze({ name: 'order', label: 'Order Windows', glyph: 'windows', args: 'undo', about: 'Put your windows side by side, none over another', optionalArgs: true });
+/** sort (order until 31 Dec 2026, and still): your windows side by side, none over another, and `sort undo` back (main.js shell:order-windows), with the shell's windows. */
+const ORDER_COMMAND = Object.freeze({ name: 'sort', label: 'Sort Windows', glyph: 'windows', args: 'undo', about: 'Put your windows side by side, none over another (Super+S)', aliases: ['order'], optionalArgs: true });
 const ORDER_CHOICES = Object.freeze([
-  { id: 'windows', label: 'Order Windows', about: ORDER_COMMAND.about },
-  { id: 'undo', label: 'Undo Order Windows', about: 'Put them back where they were' },
+  { id: 'windows', label: 'Sort Windows', about: ORDER_COMMAND.about },
+  { id: 'undo', label: 'Undo Sort Windows', about: 'Put them back where they were' },
 ].map(Object.freeze));
 
 /** rev/screenshot: the snipping tool, in the Atmos session on Linux (`suggest`'s `screenshot`). */
@@ -675,13 +675,13 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     }));
     return result(found.length ? found : [{ note: 'Screenshot takes region, window or screen.' }]);
   }
-  if (command.name === 'order') {
+  if (command.name === 'sort') {
     const typed = args.trim().toLowerCase();
     const found = ORDER_CHOICES.filter(choice => choice.id.startsWith(typed)).map(choice => ({
-      title: choice.label, sub: choice.about, glyph: ORDER_COMMAND.glyph, action: choice.id === 'undo' ? 'Undo' : 'Order',
-      enter: runs('order', choice.id === 'undo' ? 'undo' : null), tab: completes(`order ${choice.id}`),
+      title: choice.label, sub: choice.about, glyph: ORDER_COMMAND.glyph, action: choice.id === 'undo' ? 'Undo' : 'Sort',
+      enter: runs('sort', choice.id === 'undo' ? 'undo' : null), tab: completes(`sort ${choice.id}`),
     }));
-    return result(found.length ? found : [{ note: 'Order takes undo, or nothing.' }]);
+    return result(found.length ? found : [{ note: 'Sort takes undo, or nothing.' }]);
   }
   if (command.name === 'terminal') {
     const rows = [

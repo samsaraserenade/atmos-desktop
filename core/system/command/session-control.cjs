@@ -39,7 +39,7 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   'screens',
   // Super+V (hyprland.lua): clipboard history (clipboard-history.cjs), opened or closed.
   'clipboard',
-  // Super+O (hyprland.lua): Order Windows (order-windows.cjs); again, back as they were.
+  // Super+S (hyprland.lua): Sort Windows (order-windows.cjs); again, back as they were.
   'order',
   // Super+E and Ctrl+Shift+Esc (hyprland.lua): Files, and Device Monitor.
   'files', 'device-monitor',

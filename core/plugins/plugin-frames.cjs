@@ -268,7 +268,7 @@ function describeContributions(entry, files) {
 const CORE_COMMAND_NAMES = Object.freeze([
   'settings', 'plugins', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload',
   'output', 'audio', 'sound', 'volume', 'scale', 'terminal', 'files', 'find', 'locate',
-  'screenshot', 'snip', 'record', 'recording', 'video', 'order', 'restack', 'reset-windows', 'intro',
+  'screenshot', 'snip', 'record', 'recording', 'video', 'sort', 'order', 'restack', 'reset-windows', 'intro',
   'power', 'lock', 'sleep', 'suspend', 'logout', 'log-out', 'reboot', 'restart', 'shutdown', 'poweroff', 'power-off',
 ]);
 const COMMAND_NAME = /^[a-z][a-z0-9-]{0,29}$/;

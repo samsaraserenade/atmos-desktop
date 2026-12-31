@@ -173,7 +173,7 @@ const canvasZoom = steps => `if atmosCanvas and atmosCanvas.zoom then atmosCanva
  */
 const canvasFit = () => 'if atmosCanvas and atmosCanvas.fit then atmosCanvas.fit() end';
 /**
- * Order Windows (core/system/shell/order-windows.cjs; hyprland.lua atmosOrder): the windows read, raised as an error so
+ * Sort Windows (core/system/shell/order-windows.cjs; hyprland.lua atmosOrder): the windows read, raised as an error so
  * the answer comes back (as luaReport), glided to `places`, and put back. Checked addresses and whole numbers only.
  */
 const orderRead = () => 'if atmosOrder then error(atmosOrder.windows(), 0) end';

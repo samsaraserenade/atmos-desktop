@@ -661,7 +661,7 @@ function run({ command, target }, go = false) {
     Promise.resolve(window.atmosCore?.restackWindows?.()).then(said => flash(typeof said === 'string' ? said : 'Atmos\u2019s windows put right.', where), () => flash('Atmos\u2019s windows couldn\u2019t be put right.', where));
     return;
   }
-  if (command === 'order') {
+  if (command === 'sort') {
     const where = barRect();
     closeBar({ focus: 'back' });
     // Seen as it happens: only what can't be is said.
@@ -890,7 +890,7 @@ onShortcut('command-bar', () => toggleCommandBar());
 // Super tapped alone, in the Atmos session (hyprland.lua, atmos-control launcher): the same.
 window.atmosCore?.onLauncher?.(() => toggleCommandBar());
 
-/** The launcher's `order`, or `order undo`: { ok, text }, once they're there. */
+/** The launcher's `sort`, or `order undo`: { ok, text }, once they're there. */
 async function orderWindows(target) {
   try { return await window.atmosCore.orderWindows(target === 'undo'); }
   catch (error) { console.warn('[commands] order:', error.message); return { ok: false, text: 'The windows couldn\u2019t be ordered.' }; }
@@ -933,7 +933,7 @@ async function runTyped(text) {
       if (said || (adjust && !detail.now)) return { ok: false, text: String(said || 'The wallpaper didn’t change') };
       return { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : action === 'next' ? 'The next wallpaper' : row.title.replace(/^Wallpaper: /, 'Wallpaper ') };
     }
-    if (step.run.command === 'order') return orderWindows(step.run.target);
+    if (step.run.command === 'sort') return orderWindows(step.run.target);
     run(step.run, undefined);
     return { ok: true, text: [row.title, row.sub].filter(Boolean).join(' · ') };
   }

@@ -100,7 +100,7 @@ test('order, then undo: what Hyprland is told, and what\u2019s said', async () =
   const goes = told.filter(lua => lua.includes('atmosOrder.go'));
   assert.match(goes[0], /\{ '0xa1', \d+, \d+, \d+, \d+ \}.*, false\) end$/);
   assert.equal((await order.undo()).text, 'Windows back where they were.');
-  // Super+O: ordered, and once they are, back.
+  // Super+S: ordered, and once they are, back.
   let rects = { '0xa1': [0, 0, 1500, 900], '0xa2': [200, 100, 1500, 900] };
   const said = [];
   const key = createOrder({ wait: async () => {}, hyprEval: async lua => {

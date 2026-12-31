@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Order Windows (the launcher's `order`): your windows, however they lie, put side by side without overlapping, each
+ * Sort Windows (the launcher's `sort`): your windows, however they lie, put side by side without overlapping, each
  * as near as can be to the shape and the place it had. No app is known by name: a window's own size says what it
  * wants. Every way of splitting the screen among them is tried, and the one that bends and moves them least is taken.
  * All stay in view while there's room to use them; only more than that wait beside the screen, on the canvas, those
@@ -8,7 +8,7 @@
  *
  *   parseWindows(answer)   hyprland.lua atmosOrder.windows()'s line, as { area, gap, step, fine, windows }, or null
  *   planSettled(desk)      → { places: [{ address, x, y, width, height }], aside: how many beside the screen, settled }
- *   createOrder({ hyprEval, wait }) → { order, undo, toggle }, each resolving { ok, text }; toggle (Super+O): ordered, or in order already, undone
+ *   createOrder({ hyprEval, wait }) → { order, undo, toggle }, each resolving { ok, text }; toggle (Super+S): ordered, or in order already, undone
  *
  * Places and sizes include a window's title bar. hyprland.lua (atmosOrder) reads them and glides them there.
  */
@@ -161,7 +161,7 @@ function planOrder(desk, least = new Map()) {
 }
 
 function createOrder({ hyprEval, wait = ms => new Promise(done => setTimeout(done, ms)) }) {
-  const NOT_YET = { ok: false, text: 'Order Windows is there from the next time you log in.' };
+  const NOT_YET = { ok: false, text: 'Sort Windows is there from the next time you log in.' };
   async function read() {
     let answer = await hyprEval(hyprLua.orderRead());
     // Zoomed out: on its way back in, and read once it's there.

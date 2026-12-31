@@ -14,7 +14,7 @@
 #   atmos-control clipboard
 #        Super+V (hyprland.lua): clipboard history, opened or closed
 #   atmos-control order
-#        Super+O (hyprland.lua): Order Windows; in order already, back as they were
+#        Super+S (hyprland.lua): Sort Windows; in order already, back as they were
 #   atmos-control leave | leave-shutdown
 #        Ctrl+Alt+Delete (hyprland.lua): the screen to lock, sleep, restart, shut down or log out
 #   atmos-control switcher-next | switcher-previous | switcher-commit | switcher-cancel | switcher-close | switcher-open

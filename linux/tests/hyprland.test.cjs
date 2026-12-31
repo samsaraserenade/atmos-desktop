@@ -1772,7 +1772,7 @@ print('compositor:' .. table.concat(told, ' ') .. '|' .. (#recorded.execs - befo
 local function bound(keys) for _, b in ipairs(recorded.binds) do if b.keys == keys then return b end end end
 told = {}
 local locked = {}
-for _, keys in ipairs({ 'SUPER + V', 'SUPER + O', 'XF86AudioPlay', 'XF86AudioPause', 'XF86AudioNext', 'XF86AudioPrev' }) do
+for _, keys in ipairs({ 'SUPER + V', 'SUPER + S', 'XF86AudioPlay', 'XF86AudioPause', 'XF86AudioNext', 'XF86AudioPrev' }) do
   local b = bound(keys)
   b.action()
   if b.options.locked then table.insert(locked, keys) end
@@ -1794,7 +1794,7 @@ print('failed:' .. tostring(recorded.execs[#recorded.execs]))
   const lines = Object.fromEntries(result.stdout.trim().split('\n').filter(line => line.includes(':')).map(line => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]));
   assert.equal(lines.compositor, 'switcher-next launcher|0', 'through the compositor: no process started');
   assert.equal(lines.keys, 'clipboard order play-pause play-pause next previous|0|XF86AudioPlay XF86AudioPause XF86AudioNext XF86AudioPrev',
-    'Super+V, Super+O and the media keys through it too, the media keys still on the lock screen');
+    'Super+V, Super+S and the media keys through it too, the media keys still on the lock screen');
   assert.equal(lines['keys refused'], '/usr/bin/atmos-control clipboard', 'refused: atmos-control, as before');
   assert.equal(lines.refused, '/usr/bin/atmos-control switcher-commit', 'the compositor couldn\'t write it: atmos-control');
   assert.equal(lines.failed, '/usr/bin/atmos-control launcher', 'an error in it: atmos-control');

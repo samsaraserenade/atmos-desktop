@@ -124,7 +124,7 @@ test('Settings lists the desktop\'s own keys first', async () => {
   const titles = sections => sections.map(section => section.title);
   const session = settingsShortcutSections();
   assert.deepEqual(titles(session), ['Desktop', 'Atmos'], 'no app\'s keys: they\'re its own to show');
-  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+Shift+R', 'Super+V', 'Super+O', 'Super+E', 'Ctrl+Shift+Esc', 'Super+L', 'Alt+Tab', 'Alt+F4', 'Super+Drag, a drag of the desktop', 'Super+Wheel, Super+-, Super+=', 'Super+Tab, Super+A', 'Super+0, Esc', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
+  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+Shift+R', 'Super+V', 'Super+S', 'Super+E', 'Ctrl+Shift+Esc', 'Super+L', 'Alt+Tab', 'Alt+F4', 'Super+Drag, a drag of the desktop', 'Super+Wheel, Super+-, Super+=', 'Super+Tab, Super+A', 'Super+0, Esc', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
 });
 
 // Atmos Browser's new tab shows its shortcuts from the same table (the SDK's
