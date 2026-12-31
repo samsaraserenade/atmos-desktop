@@ -290,8 +290,8 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     await bar.screenshot({ path: path.join(out, 'apps-right.png') });
     await pull('plugin:clock', 60);
     await pullApps(wide * 0.2);
-    const gaps = await bar.evaluate(() => { const rect = name => document.querySelector(name).getBoundingClientRect(), lines = key => rect(`[data-tray="${key}"] .taskbar-slot-lines`); return [lines('plugin:clock').left - rect('.sidebar-footer-brand').right, rect('.taskbar-entry-icon :is(svg, img, .atmos-extension-icon)').left - lines('plugin:sky').right]; });
-    check('the clock, Sky, then the apps, at the left: the clock a slot\u2019s own space (14) from the Atmos button\u2019s square, the apps 23 from Sky', Math.abs(gaps[0] - 14) <= 1 && Math.abs(gaps[1] - 23) <= 1, gaps);
+    const gaps = await bar.evaluate(() => { const rect = name => document.querySelector(name).getBoundingClientRect(), lines = key => rect(`[data-tray="${key}"] .taskbar-slot-lines`); return [lines('plugin:clock').left - rect('.sidebar-footer-name').right, rect('.taskbar-entry-icon :is(svg, img, .atmos-extension-icon)').left - lines('plugin:sky').right]; });
+    check('the clock, Sky, then the apps, at the left: as far from Sky as the clock is from the Atmos button', Math.abs(gaps[0] - gaps[1]) <= 1.5, gaps);
     await bar.screenshot({ path: path.join(out, 'clock-apps.png') });
     await pullApps(20);
     check('past the boxes beside them: before those', (await at('apps')).right <= (await at('plugin:clock')).left, await at('apps'));

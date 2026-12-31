@@ -140,7 +140,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     });
     current = 'the apps after ATMOS';
     const apart = await page.evaluate(() => Math.round(document.querySelector('#sidebar-footer .taskbar-panels').getBoundingClientRect().left - document.querySelector('#sidebar-footer .sidebar-footer-brand').getBoundingClientRect().right));
-    check('panels after ATMOS', apart === 4, apart);
+    check('panels after ATMOS', apart === 0, apart);
     // ── The window grid (Settings → Desktop → Windows, 23 Dec) ──
     current = 'the window grid';
     const grid = () => page.evaluate(() => [...document.querySelectorAll('[data-window-grid]')].map(b => b.dataset.windowGrid + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join(' '));

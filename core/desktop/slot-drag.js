@@ -52,7 +52,7 @@ export function slotDrag(bar, { onDrop, onCancel, onOver } = {}) {
   function follow(x) {
     const { item } = press, width = item.offsetWidth;
     const brand = bar.querySelector('.sidebar-footer-brand').getBoundingClientRect();
-    const left = Math.max(brand.right - 8 /* its padding over the square's edge: far enough to come before a narrower one */, Math.min(bar.clientWidth - 8 - width, x - press.grab)), held = { left, width };
+    const left = Math.max(brand.right - 8 /* its own padding over the button's: far enough to come before a narrower one */, Math.min(bar.clientWidth - 8 - width, x - press.grab)), held = { left, width };
     const apps = bar.querySelector('.taskbar-tray[data-side="left"] > .taskbar-panels');
     const tray = bar.querySelector(`.taskbar-tray[data-side="${sideAt(left + width / 2, bar.clientWidth, apps && apps !== item ? apps.offsetLeft + apps.offsetWidth : 0)}"]`);
     const others = () => [...tray.querySelectorAll(MOVABLE)].filter(element => element !== item);
