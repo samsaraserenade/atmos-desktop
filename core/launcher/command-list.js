@@ -191,11 +191,9 @@ export const SETTINGS_PAGES = Object.freeze([
 
 /** What Settings used to have that's elsewhere now: `rev/settings <name>` says where. */
 const SETTINGS_ELSEWHERE = Object.freeze([
-  { id: 'browser', label: 'Browser', note: 'Atmos Browser (a plugin of its own, when it’s installed) has its settings on its new tab (the “Browser settings” card).' },
-  { id: 'wiring', label: 'Wiring', note: 'The look is changed where you see it: hold Super and right-click anything on the screen. Settings → Appearance lists what you’ve changed.' },
+  { id: 'browser', label: 'Browser', note: 'Atmos Browser (a plugin of its own, when it’s installed) has its settings on a page of its own, from its menu.' },
   // Their names until 28 Oct.
-  { id: 'hotkeys', label: 'Hotkeys', note: 'Every shortcut is on Settings → Keyboard.' },
-  { id: 'system', label: 'System', note: 'What’s built in is at the foot of Settings → Plugins.' },
+  { id: 'hotkeys', label: 'Hotkeys', note: 'Every shortcut is on Settings → Keyboard & Mouse.' },
   { id: 'display', label: 'Display', note: 'The screen’s scale is on Settings → Desktop.' },
 ].map(Object.freeze));
 
@@ -336,7 +334,7 @@ export function findAnswer(query, answer) {
     // As typed: in quotes of its own unless it has some.
     const asked = findName(query.includes('"') ? query : `\u201c${query}\u201d`);
     notes.unshift({ note: `Nothing in your home matches ${asked}.` });
-    if (answer?.hidden === false) notes.push({ note: 'Hidden folders (games, apps\u2019 data) aren\u2019t searched: Settings \u2192 Panels \u2192 Atmos Files \u2192 Include hidden folders.' });
+    if (answer?.hidden === false) notes.push({ note: 'Hidden folders (games, apps\u2019 data) aren\u2019t searched: in Files, click a drive, then Index hidden folders.' });
     return notes;
   }
   const more = Number.isSafeInteger(answer?.matched) ? answer.matched - rows.length : 0;

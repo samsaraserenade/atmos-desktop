@@ -298,6 +298,8 @@ function defaultExec(file, args, options) {
   });
 }
 
+const MEMORY_MS = 5000;
+
 function createCollector({
   readFile = defaultReadFile,
   readDir = defaultReadDir,
@@ -311,6 +313,8 @@ function createCollector({
   let previous = null;
   let gpuCache = { value: null, until: 0 };
   let atmosNames = { value: new Map(), until: 0 };
+  // Adding up a process's memory is by far the dearest thing here (the kernel walks all of it): every MEMORY_MS for each, a new one at once.
+  let memories = new Map(); // `${pid}:${started}` -> { pss, until }, pss null for one that isn't ours to read
 
   // Atmos's own processes are all called "atmos"; it says which is which, asked every 5 s while the list is shown.
   // By its full path: inside Atmos, plain "atmos" is the app itself.
@@ -356,14 +360,19 @@ function createCollector({
     const all = new Map();
     const parents = new Map();   // every process, ours to read or not: an app's tree may pass through one that isn't
     const atmosSessions = new Set();
+    const kept = new Map(), at = now();
     for (const entry of readDir(proc) || []) {
       if (!/^\d+$/.test(entry)) continue;
       const pid = Number(entry);
       const stat = parseStat(readFile(`${proc}/${entry}/stat`));
       if (!stat) continue;
       parents.set(pid, stat.parent);
-      const memory = parseSmapsRollup(readFile(`${proc}/${entry}/smaps_rollup`));
-      if (!memory) continue;
+      const known = `${pid}:${stat.started}`;
+      let memory = memories.get(known);
+      // Not all on the same second: spread by pid.
+      if (!memory || at >= memory.until) memory = { pss: parseSmapsRollup(readFile(`${proc}/${entry}/smaps_rollup`))?.pss ?? null, until: at + MEMORY_MS - (memory ? 0 : pid % 5 * 1000) };
+      kept.set(known, memory);
+      if (memory.pss === null) continue;
       const comm = (readFile(`${proc}/${entry}/comm`) || '').trim();
       const args = (readFile(`${proc}/${entry}/cmdline`) || '').split('\0').filter(Boolean);
       const atmos = names.has(pid) || isAtmos(comm, args.join(' '));
@@ -373,6 +382,7 @@ function createCollector({
         cgroup: readFile(`${proc}/${entry}/cgroup`) || '', program: programOf(comm, args, readLink(`${proc}/${entry}/exe`)),
       });
     }
+    memories = kept;
     const atmosScopes = new Set([...all.values()].filter(item => names.has(item.pid)).map(item => item.cgroup));
     for (const item of all.values()) if (item.atmos && item.comm === 'Hyprland') atmosScopes.delete(item.cgroup);
     atmosScopes.delete('');

@@ -21,6 +21,13 @@ test('shown with its thousands, copied without; no stray digits', async () => {
   assert.equal(sumAnswer('0*-1').copy, '0');
   assert.equal(sumAnswer('9^99').shown, sumAnswer('9^99').copy);
 });
+test('a comma for the point, and every figure of a big whole number', async () => {
+  const { sumAnswer } = await import('./sum.js');
+  assert.equal(sumAnswer('3,5*2').copy, '7');
+  assert.equal(sumAnswer('62,000/2').copy, '31000');
+  assert.equal(sumAnswer('123456789*1000001').copy, '123456912456789');
+});
+
 test('not a sum: nothing', async () => {
   const { workOut } = await load();
   for (const text of ['', '5', '-5', '5%', '240*', 'files', '/', 'rev/switch', '2+a', '1/0', '0/0', '2 3', '2+*3', ')2+2', '1.2.3+1', 'x2', '7zip', '1password', 'alert(1)', '9'.repeat(300), null, 4]) assert.equal(workOut(text), null, String(text));

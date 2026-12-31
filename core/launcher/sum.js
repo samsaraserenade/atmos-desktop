@@ -3,7 +3,7 @@
  * "1840-5%"), worked out. Read here, never run as code. Null for anything
  * that isn't one: a sum has two numbers and something to do between them.
  */
-const TOKEN = /\s*(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d*)?|\.\d+)|([-+*/^()%]))/y;
+const TOKEN = /\s*(?:(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+,\d{1,2}(?![\d,])|\d+(?:\.\d*)?|\.\d+)|([-+*/^()%]))/y;
 
 function tokensOf(text) {
   const plain = text.replace(/[×✕]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-').replace(/\*\*/g, '^').replace(/(?<=[\d).%]\s*)x(?=\s*[-(.\d])/gi, '*').trimEnd();
@@ -12,7 +12,8 @@ function tokensOf(text) {
   while (TOKEN.lastIndex < plain.length) {
     const match = TOKEN.exec(plain);
     if (!match) return null;
-    tokens.push(match[1] !== undefined ? Number(match[1].replace(/,/g, '')) : match[2]);
+    // 62,000 is thousands; 3,5 is three and a half, as most of Europe writes it.
+    tokens.push(match[1] !== undefined ? Number(/^\d+,\d{1,2}$/.test(match[1]) ? match[1].replace(',', '.') : match[1].replace(/,/g, '')) : match[2]);
   }
   // Still typing: "240*2+" is 240*2 until there's more.
   while (tokens.length && typeof tokens.at(-1) === 'string' && '+-*/^('.includes(tokens.at(-1))) tokens.pop();
@@ -71,11 +72,11 @@ export function workOut(text) {
   } catch { return null; }
 }
 
-/** The answer as it's shown (62,000.5) and as it's copied (62000.5), or null. Twelve figures: no 0.30000000000000004. */
+/** The answer as it's shown (62,000.5) and as it's copied (62000.5), or null. Twelve figures: no 0.30000000000000004; a whole number has all of its own. */
 export function sumAnswer(text) {
   const value = workOut(text);
   if (value === null) return null;
-  const tidy = Number(value.toPrecision(12)) + 0; // (-0 is 0)
+  const tidy = (Number.isSafeInteger(value) ? value : Number(value.toPrecision(12))) + 0; // (-0 is 0)
   const copy = String(tidy);
   const [whole, rest] = copy.split('.');
   return { copy, shown: copy.includes('e') ? copy : whole.replace(/\B(?=(\d{3})+$)/g, ',') + (rest ? `.${rest}` : '') };

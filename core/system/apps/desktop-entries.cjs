@@ -32,7 +32,7 @@ const MAX_ICON = 256 * 1024;
 const MAX_ONLY_ICON = 1024 * 1024; // …or this, for an app with no smaller one (osu!lazer's is 439 KB)
 const MAX_TEXT = 120;
 const DEPTH = 3;
-const ICON_SIZES = ['scalable', '256x256', '192x192', '128x128', '96x96', '64x64', '48x48', '32x32', '24x24', '16x16'];
+const ICON_SIZES = ['scalable', '256x256', '192x192', '128x128', '96x96', '64x64', '512x512', '1024x1024', '48x48', '32x32', '24x24', '16x16'];
 // Webcam test tools of v4l-utils, on every PC with Atmos (its ffmpeg brings them): not listed, unless the user has a file of their own for one.
 const PULLED_IN = new Set(['qv4l2.desktop', 'qvidcap.desktop']);
 const ICON_TYPES = Object.freeze({ '.png': 'image/png', '.svg': 'image/svg+xml' });

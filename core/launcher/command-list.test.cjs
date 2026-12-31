@@ -198,8 +198,6 @@ test('rev/settings opens Settings, or a page of it', async () => {
   assert.deepEqual(SETTINGS_PAGES.map(page => page.id), ['atmos', 'appearance', 'desktop', 'system', 'keyboard', 'extensions']);
   // Their names until 28 Oct: where they went.
   assert.match(titles(suggest('rev/settings hotkeys'))[0], /Settings → Keyboard/);
-  // Wiring went (27 Oct): where the look is changed now.
-  assert.match(titles(suggest('rev/settings wiring'))[0], /Super and right-click/);
   // Every keyboard shortcut, on a page of its own.
   const keyboard = suggest('rev/settings key');
   assert.deepEqual(titles(keyboard), ['Settings → Keyboard & Mouse']);
@@ -209,7 +207,7 @@ test('rev/settings opens Settings, or a page of it', async () => {
   assert.deepEqual(titles(atmos), ['Settings → Atmos']);
   assert.match(atmos.rows[0].sub, /version and updates/);
   // Atmos Browser's settings are on its new tab: said where, not a page that isn't there.
-  assert.deepEqual(titles(suggest('rev/settings browser')), ['note: Atmos Browser (a plugin of its own, when it’s installed) has its settings on its new tab (the “Browser settings” card).']);
+  assert.deepEqual(titles(suggest('rev/settings browser')), ['note: Atmos Browser (a plugin of its own, when it’s installed) has its settings on a page of its own, from its menu.']);
 });
 
 test('a command that takes nothing more runs whatever follows; an unknown one says so', async () => {
@@ -729,7 +727,7 @@ test('rev/find\'s answer: the query in quotes once; what wasn\'t understood; how
   assert.deepEqual(notes('terraria', { rows: [], hidden: true }), ['Nothing in your home matches \u201cterraria\u201d.']);
   const hint = notes('terraria', { rows: [], hidden: false });
   assert.equal(hint.length, 2);
-  assert.match(hint[1], /Include hidden folders/);
+  assert.match(hint[1], /Index hidden folders/);
   assert.equal(notes('terraria', { rows: [] }).length, 1, 'no hint unless the answer says hidden folders aren\'t searched');
   assert.deepEqual(notes('x size:huge', { rows: [], problems: ['size:huge'], hidden: true }), ['Nothing in your home matches \u201cx size:huge\u201d.', 'Not understood, so left out: size:huge']);
   const rows = findRows([{ entry: 1, name: 'a.txt', rel: '', kind: 'file' }, { entry: 2, name: 'b.txt', rel: '', kind: 'file' }]);
