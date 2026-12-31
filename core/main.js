@@ -74,6 +74,7 @@ const { createLeaveMain } = require('./system/shell/leave-main.cjs');
 const { createOrder } = require('./system/shell/order-windows.cjs');
 const { createWindowIcons } = require('./system/windows/window-icons.cjs');
 const { createShellGuard } = require('./system/shell/shell-guard.cjs');
+const { createPageRecovery } = require('./system/shell/page-recovery.cjs');
 const { createOpenApps } = require('./system/apps/open-apps.cjs');
 const { TO_DESKTOP, TO_SHELL, checkMessage } = require('./system/shell/shell-windows.cjs');
 const { mimeFor: _mimeFor } = require('./system/chromium/protocol-files.cjs');
@@ -415,6 +416,10 @@ function createWindow() {
   });
 
   Menu.setApplicationMenu(null);
+
+  // Its page crashed: loaded again, or the desktop would be gone until you logged in again.
+  const recovery = createPageRecovery({ reload: () => { if (!win.isDestroyed()) win.webContents.reload(); } });
+  win.webContents.on('render-process-gone', (_event, details) => recovery.gone(details?.reason));
 
   win.webContents.on('preload-error', (_, preloadPath, error) => {
     console.error('[main] preload-error:', preloadPath, error);
