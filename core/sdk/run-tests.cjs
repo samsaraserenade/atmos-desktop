@@ -13,6 +13,7 @@
  */
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const SKIPPED = new Set(['node_modules', 'vendor', 'backend', 'mobile-android', 'e2e', 'dist']);
@@ -27,20 +28,24 @@ function testFiles(dir, out = []) {
   return out.sort();
 }
 
+// The tests' temporary files in one folder, gone when they end: /tmp is memory on many systems.
+const own = fs.mkdtempSync(path.join(os.tmpdir(), 'at-'));
+const env = { ...process.env, TMPDIR: own };
 let failed = false;
 const folders = process.argv.slice(2);
 for (const folder of folders.length ? folders : ['.']) {
   const own = path.join(folder, 'package.json');
   const script = folder !== '.' && fs.existsSync(own) ? JSON.parse(fs.readFileSync(own, 'utf8')).scripts?.test : null;
   const result = script
-    ? spawnSync('npm', ['test', '--silent'], { cwd: folder, stdio: 'inherit' })
+    ? spawnSync('npm', ['test', '--silent'], { cwd: folder, stdio: 'inherit', env })
     : spawnSync(process.execPath, [
       '--experimental-vm-modules',
       // The fake Atmos ('atmos-sdk' imports), as `npm test` loads it in a template-made plugin.
       ...(fs.existsSync(path.join(folder, '.atmos-sdk', 'testing', 'register.mjs'))
         ? ['--import', './' + path.join(path.relative(process.cwd(), folder) || '.', '.atmos-sdk', 'testing', 'register.mjs')] : []),
       // A timer a failed test left running mustn't keep the run from ending.
-      '--test-force-exit', '--test', ...testFiles(folder)], { stdio: 'inherit' });
+      '--test-force-exit', '--test', ...testFiles(folder)], { stdio: 'inherit', env });
   if (result.status !== 0) failed = true;
 }
+fs.rmSync(own, { recursive: true, force: true, maxRetries: 3 });
 process.exit(failed ? 1 : 0);

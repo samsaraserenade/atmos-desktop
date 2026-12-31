@@ -8,6 +8,15 @@
 // there: use WSL or a Linux/macOS machine.
 const fs = require('fs'), os = require('os'), path = require('path');
 
+// A check's temporary files in one folder of its own, gone as it ends: /tmp is memory on Arch, and 20 MB a home adds up.
+// ATMOS_E2E_KEEP=1 keeps them, to look at after.
+process.env.TMPDIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ae-'));
+if (process.env.ATMOS_E2E_KEEP !== '1') {
+  const own = process.env.TMPDIR;
+  process.on('exit', () => { try { fs.rmSync(own, { recursive: true, force: true, maxRetries: 3 }); } catch { /* still in use: left */ } });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(1));
+}
+
 /**
  * `keepDisplay`: for the checks that send real X input (keys.cjs,
  * browser.cjs, plugin-links.cjs), the X display they were run on
