@@ -51,7 +51,7 @@ export const POWER_COMMANDS = Object.freeze([
 ].map(Object.freeze));
 
 /** The Ctrl+Alt+Delete screen, with all of those on it (pages/leave.js): where the shell's windows are, to draw it. */
-const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'power', about: 'Lock, sleep, restart, shut down or log out (Ctrl+Alt+Delete)' });
+const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'leave', about: 'Lock, sleep, restart, shut down or log out (Ctrl+Alt+Delete)' });
 
 /** What the bar shows with nothing typed: commands, and an app Atmos comes with by its panel; those of them that are here (power only in the Atmos session). */
 const AT_REST = Object.freeze(['terminal', 'files', 'device-monitor', 'settings', 'power']);

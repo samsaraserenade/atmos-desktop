@@ -43,6 +43,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
+import { SETTINGS_ICON } from './settings-icon.mjs';
 import { view, EXTENSIONS_PAGE_ID } from './state.js';
 import { renderAtmos, wireAtmosActions } from './atmos.js';
 import { upgradeSelects } from './select-picker.js';
@@ -251,7 +252,6 @@ function _goTo(page) {
 // the taskbar while it's open. It's a child window of this page
 // (surface-window.js), so this code goes on drawing it, with Atmos's one copy
 // of what it shows; its element moves there and back. Closing it quits it.
-const _GEAR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
 
 let _opening = null;  // its window on its way
 
@@ -268,7 +268,7 @@ function _showInWindow(draw) {
     if (!surface) { draw(); view.overlay.classList.add('open'); return; } // none to be had: over Atmos's window, as before
     view.window = surface;
     surface.doc.title = 'Settings';
-    drawTitleBar(surface.doc, 'settings', { label: 'Settings', iconSvg: _GEAR_ICON });
+    drawTitleBar(surface.doc, 'settings', { label: 'Settings', iconSvg: SETTINGS_ICON });
     surface.doc.body.append(surface.doc.adoptNode(view.overlay));
     view.overlay.classList.add('open');
     draw();

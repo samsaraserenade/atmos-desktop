@@ -1,6 +1,6 @@
 {
   "apiVersion": 4,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "publisher": "atmos",
   "exports": {},
   "displayName": "Device Monitor",
