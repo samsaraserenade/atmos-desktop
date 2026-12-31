@@ -14,21 +14,21 @@ html, body { height: 100%; }
 body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
 .btop { min-height: 100%; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: transparent; }
 .meta { display: flex; gap: 12px; color: rgba(var(--ink-rgb), .58); font-size: 11px; font-variant-numeric: tabular-nums; }
-.metrics { display: flex; flex-wrap: wrap; gap: 24px 28px; padding: 6px 14px 0; }
+.metrics { display: flex; flex-wrap: wrap; gap: 18px 28px; padding: 4px 14px 0; }
 .metric[hidden] { display: none; }
-.metric { position: relative; flex: 1 1 170px; min-width: 0; font-variant-numeric: tabular-nums; }
-.metric h2 { margin: 0 0 8px; font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); }
-.metric strong { display: block; font-size: 26px; font-weight: 650; line-height: 1; white-space: nowrap; }
+.metric { position: relative; flex: 1 1 230px; min-width: 0; font-variant-numeric: tabular-nums; }
+.metric h2 { margin: 0 0 6px; font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); }
+.metric strong { display: block; font-size: 22px; font-weight: 650; line-height: 1; white-space: nowrap; }
 .metric strong.hot { color: var(--color-negative); }
-.metric p { margin: 7px 0 0; font-size: 11px; color: rgba(var(--ink-rgb), .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cores { position: absolute; top: 18px; right: 0; display: flex; align-items: flex-end; gap: 2px; width: 46%; max-width: 96px; height: 26px; }
+.metric p { margin: 6px 0 0; font-size: 11px; color: rgba(var(--ink-rgb), .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cores { position: absolute; bottom: 1px; right: 0; display: flex; align-items: flex-end; gap: 2px; width: 42%; max-width: 96px; height: 12px; }
 .cores i { flex: 1; min-width: 0; height: 100%; background: linear-gradient(rgba(var(--ink-rgb), .8), rgba(var(--ink-rgb), .8)) bottom / 100% max(2px, var(--busy, 0%)) no-repeat rgba(var(--ink-rgb), .08); border-radius: 1px; }
-.swapped { position: absolute; top: 28px; right: 0; font-size: 11px; color: rgba(var(--ink-rgb), .55); }
-.graph { display: block; width: 100%; height: 44px; margin-top: 12px; border-bottom: 1px solid rgba(var(--ink-rgb), .12); }
+.swapped { position: absolute; bottom: 0; right: 0; font-size: 11px; color: rgba(var(--ink-rgb), .55); }
+.graph { position: absolute; top: 0; right: 0; width: 42%; height: 38px; border-bottom: 1px solid rgba(var(--ink-rgb), .12); }
 .graph polyline { fill: none; stroke: rgba(var(--ink-rgb), .85); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .graph polyline.second { stroke: rgba(var(--ink-rgb), .3); }
 .graph polygon { fill: rgba(var(--ink-rgb), .07); }
-.procs { flex: 1; min-height: 160px; margin: 14px -14px -14px; display: flex; flex-direction: column; }
+.procs { flex: 1; min-height: 160px; margin: 10px -14px -14px; display: flex; flex-direction: column; }
 .procs h2 { margin: 0; font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); }
 .procs-head { display: flex; justify-content: space-between; align-items: center; padding: 0 28px; margin-bottom: 6px; }
 .temporary { display: flex; justify-content: space-between; margin: 0; padding: 7px 28px; border: 0; background: rgba(var(--ink-rgb), .04); color: inherit; font: inherit; font-weight: 650; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
