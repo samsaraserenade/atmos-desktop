@@ -190,7 +190,7 @@ export function createIntro({ bar, tone = null, screen = null, screens = [], don
     main = all.find(item => item.name === null) || { x: 0, y: 0, width: W, height: H };
     // It lands exactly on the taskbar's own mark.
     const box = screen === null && bar.querySelector('.sidebar-footer-name')?.getBoundingClientRect();
-    landing = box && box.width ? { x: box.left + box.width / 2, y: box.top + box.height / 2, height: box.height } : { x: main.x + 27, y: main.y + main.height - 26.5, height: 26 };
+    landing = box && box.width ? { x: box.left + box.width / 2, y: box.top + box.height / 2, height: box.height } : { x: main.x + 27, y: main.y + main.height - 26.5, height: 21.6 };
     farX = Math.max(...all.flatMap(item => [landing.x - item.x, item.x + item.width - landing.x])) + 60;
     toLeft = all.some(item => item.x < main.x);
     const across = Math.hypot(main.width / main.height, 1);

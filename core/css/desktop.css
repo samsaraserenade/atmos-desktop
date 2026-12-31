@@ -96,7 +96,7 @@ html[data-desktop] .atmos-toast.is-staying { right:0; bottom:var(--taskbar-heigh
 #sidebar-footer.is-taskbar .sidebar-footer-name { cursor:pointer; line-height:1; }
 /* Atmos's mark, not the word, in the taskbar (as the taskbar's own window draws it, css/shell.css): the text stays, for a screen reader. */
 #sidebar-footer.is-taskbar .sidebar-footer-name {
-  display:block; width:28px; height:26px; font-size:0; letter-spacing:0;
+  display:block; width:23.2px; height:21.6px; font-size:0; letter-spacing:0;
   background:rgba(var(--ink-rgb),.82);
   -webkit-mask:url(../assets/atmos-mark.png) center / contain no-repeat; mask:url(../assets/atmos-mark.png) center / contain no-repeat;
 }
@@ -107,7 +107,7 @@ html[data-desktop] .atmos-toast.is-staying { right:0; bottom:var(--taskbar-heigh
 #sidebar-footer.is-taskbar .sidebar-footer-brand { position:relative; }
 /* The corner, as shell.css's; not while the launcher types in it. */
 #sidebar-footer.is-taskbar:not(.is-commanding) .sidebar-footer-brand {
-  align-self:stretch; box-sizing:border-box; width:54px; margin:0 -14px 0 -15px; justify-content:center;
+  align-self:stretch; box-sizing:border-box; width:52px; padding-left:2px; margin:0 -14px 0 -15px; justify-content:center;
 }
 #sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:10px; right:8px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-update::after { background:rgb(129,140,248); }
