@@ -324,7 +324,12 @@ function createPluginInstalls({
         'Its windows reload with the new version.',
       ].join('\n\n'),
     });
-    return response === 0 && _updateNow(entry);
+    if (response !== 0) return false;
+    // Only what the question was about: another put in its place meanwhile waits, and is asked about itself.
+    const nowStaged = _manager.stagedFolder(entry.kind, entry.id), changed = _updateNowProblem(entry, nowStaged)
+      || (preview.fingerprint && _trust().assess(kindFolder, _catalog.peek(kindFolder, entry.id, nowStaged)).fingerprint === preview.fingerprint ? null : 'another update took its place while you were asked');
+    if (changed) { console.log(`[extensions] ${refOf(entry)} waits for the next start: ${changed}`); return false; }
+    return _updateNow(entry);
   }
 
   /** The update staged for `entry` in its place now, approved, its frames reloaded (nothing asks here). Whether it was. */
