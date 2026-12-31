@@ -2,7 +2,7 @@
  * A panel's own window (panel.html; panel-window-host.cjs), in the Atmos
  * session with the shell's windows: Core's title bar, drawn with the theme
  * the desktop window sends (pages/look.js), and one panel under it: the
- * Terminal (terminal-panel.js), Atmos Files (files-panel.js), or an
+ * Terminal (terminal-panel.js), Atmos Files (files-panel.js), or a
  * plugin's panel in its frame (plugin-frame-host.js mountPanelWindow),
  * whose state, calls and events reach the other windows through the main
  * process. An app's window (Atmos Browser's, step 6) holds its engine and its

@@ -218,7 +218,7 @@ const BAR_INPUT = Object.freeze({
   dismiss: () => true,
 });
 // What the bar's logic tells its window: open, the text it set, the list (as
-// data: the window draws it, command-bar-view.js), keys typed in an
+// data: the window draws it, command-bar-view.js), keys typed in a
 // plugin's field before the window had the keyboard, close, a flash.
 const BAR_ROW = row => !!row && typeof row === 'object'
   && ['heading', 'note', 'title', 'hint', 'sub', 'source', 'action', 'glyph'].every(key => row[key] === undefined || row[key] === null || text(row[key], 600))

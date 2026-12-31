@@ -71,7 +71,7 @@ function createWebMain({
   }
 
   /**
-   * The frame directly inside the Atmos page that `frame` is in (an
+   * The frame directly inside the Atmos page that `frame` is in (a
    * plugin's frame, whatever frame of its own has the keyboard), or null
    * when it's the Atmos page itself.
    */

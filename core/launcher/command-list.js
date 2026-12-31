@@ -159,7 +159,7 @@ function appRow(app) {
 /**
  * Whether the bar may choose `row` for the user (the default row, or by
  * Tab); ↑↓ and a click choose any. `typedBy`: { plugin, text } when text
- * a plugin put there is in the bar; `opener`: { plugin } when an
+ * a plugin put there is in the bar; `opener`: { plugin } when a
  * plugin opened it. Never then: another plugin's row while a command
  * name it typed is in the bar; a destructive row; and a row that changes a
  * setting (rev/theme, rev/font, rev/scale, rev/wallpaper, rev/output, rev/volume), so a plugin

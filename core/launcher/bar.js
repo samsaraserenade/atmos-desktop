@@ -7,7 +7,7 @@
  * 'window'); this window has the field and draws the list from what it's sent
  * (command-bar-view.js), and sends back what's typed (with `rev`, its count
  * of its own edits), the keys the bar acts on, and clicks. Text the desktop
- * sets is taken only if nothing has been typed here since; keys typed in an
+ * sets is taken only if nothing has been typed here since; keys typed in a
  * plugin's field before this window had the keyboard are put together with
  * what's typed here (mergeFollow), here, where both are known. The window stays
  * one size while it's open, clear above what it draws, so what's in it can move

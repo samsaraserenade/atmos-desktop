@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The taskbar's slots, by its right end or where you drag them (22 December 2026): each an
+ * The taskbar's slots, by its right end or where you drag them (22 December 2026): each a
  * plugin's. It declares one ("contributes.taskbar", SDK 1.26) and its
  * frame says what it shows (atmos.taskbar.set); Atmos draws it
  * (taskbar-tray.js drawSlot). Two come with Atmos (plugins/clock and

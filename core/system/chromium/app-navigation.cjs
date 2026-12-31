@@ -8,7 +8,7 @@
  * away. Links and window.open() to the web from it and from plugin
  * frames open in the user's browser (or in Atmos Browser, when the user
  * turned that on: main.js's openExternally); everything else is refused.
- * Frames only ever show plugin documents. Core creates them; an
+ * Frames only ever show plugin documents. Core creates them; a
  * plugin frame may reload or move within its own origin, never to the
  * web, to another plugin's origin, or to Atmos itself.
  */

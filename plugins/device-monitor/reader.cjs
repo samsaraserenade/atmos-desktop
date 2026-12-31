@@ -5,7 +5,7 @@
  *
  *   createCollector() → { snapshot(), end(id, force) }
  *
- * The processes come in four groups: `app`, `extension`, `atmos` and `background`. An app or an
+ * The processes come in four groups: `app`, `extension`, `atmos` and `background`. An app or a
  * plugin is one row however many processes it runs, and only an app can be ended: the rest is the desktop, or what systemd would start again.
  */
 

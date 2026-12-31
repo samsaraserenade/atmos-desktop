@@ -51,7 +51,7 @@ how it limits what they can do.
   whether it's signed, and whether it has full access. A name is only a name:
   one calling itself "Settings" still shows who made it, and only Atmos's own
   keys get to say Atmos.
-- **Integrity checks.** Each time Atmos starts it checks an
+- **Integrity checks.** Each time Atmos starts it checks a
   plugin's files against what you approved and against its signature.
   One that changed waits for your approval again; one whose signature
   doesn't match its files doesn't load.

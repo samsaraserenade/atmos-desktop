@@ -8,7 +8,7 @@ const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 
 /**
  * Core-owned enablement state. This intentionally lives outside renderer
- * localStorage so the main process can make the decision before requiring an
+ * localStorage so the main process can make the decision before requiring a
  * plugin's privileged entry point.
  */
 function createPluginPreferences(filePath) {

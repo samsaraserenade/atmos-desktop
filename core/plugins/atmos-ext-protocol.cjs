@@ -1,7 +1,7 @@
 'use strict';
 /**
  * atmos-ext://: what plugin frames load. Each plugin's files from its
- * own origin (frames.frameHost), Core's SDK files to origins that have an
+ * own origin (frames.frameHost), Core's SDK files to origins that have a
  * plugin, a frame's document and each of its files with that plugin's
  * Content-Security-Policy and Connection-Allowlist, a library service's modules to the frames that declared it, and
  * Core's storage page only to the origin being cleared now. Moved out

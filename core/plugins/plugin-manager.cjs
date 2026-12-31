@@ -37,7 +37,7 @@
  * (releases/latest/download/index.json), except:
  *   - its index needn't be signed;
  *   - an id Atmos's own sources have, or Atmos's own copy installed here has,
- *     or one Atmos ships with, is never taken from a repository (what an
+ *     or one Atmos ships with, is never taken from a repository (what a
  *     plugin keeps is named by its id);
  *   - the first install binds the id to its repository
  *     (extension-community.json in user data), so the same id from another
