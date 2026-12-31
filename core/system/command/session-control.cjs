@@ -37,6 +37,8 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   'square',
   // Windows moved or resized, and still again (hyprland.lua atmosMoved): the same.
   'moved',
+  // A window taken hold of by its title (hyprland.lua atmosSnap.began): the snap layouts go.
+  'grabbed',
   // The main screen has another size (hyprland.lua atmosScreens): laid out again.
   'screens',
   // Super+V (hyprland.lua): clipboard history (clipboard-history.cjs), opened or closed.

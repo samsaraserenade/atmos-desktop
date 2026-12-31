@@ -1283,6 +1283,7 @@ function atmosSnap.began(address, x, y, left, top, width, height)
     local window = windowByAddress(address)
     if not snappable(window) then return end
     local bar = atmosBars and atmosBars.height(window) or 0
+    atmosTell("grabbed")
     atmosSnap.drag = { address = address, cursor = { x = x, y = y }, from = { x = left, y = top - bar, width = width, height = height + bar } }
 end
 local function zoneNow(x, y) return atmosMax.area and atmosSnap.zoneAt({ x = x, y = y }, screenRect()) or nil end

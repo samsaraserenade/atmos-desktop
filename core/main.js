@@ -366,6 +366,7 @@ function createWindow() {
       // A window's corners went square or round in Hyprland (maximised, snapped, back: hypr.cjs squareSignal):
       // the window list read again, so its page draws its edge for it (_windowLook.tellSquare). Or windows moved.
       else if (command === 'square' || command === 'moved') void _windows?.resync();
+      else if (command === 'grabbed') _snapLayoutsGone();
       else if (command === 'screens') _layOut();
       // Super+V: clipboard history, opened or closed (with the shell's windows only: it's drawn in one).
       else if (command === 'clipboard') _toggleClipboard();
@@ -1079,7 +1080,7 @@ const _toShell = (topic, payload) => {
 };
 
 // ── The taskbar's flyouts, and snap layouts (system/shell/flyouts-main.cjs) ───
-const { snapLayoutsOfApp: _snapLayoutsOfApp } = createFlyoutsMain({
+const { snapLayoutsOfApp: _snapLayoutsOfApp, snapLayoutsGone: _snapLayoutsGone } = createFlyoutsMain({
   page: _page, ROLE, shell: () => _shell, windows: () => _windows, panelWindows: () => _panelWindows, settingsWindow: _SETTINGS_WINDOW,
   toShell: _toShell, hyprEval: _hyprEval,
   taskbarPanel: _taskbarPanel, taskbarProgramName: _taskbarProgramName, taskbarNativeWindows: _taskbarNativeWindows, openSlotPopup: _openSlotPopup,

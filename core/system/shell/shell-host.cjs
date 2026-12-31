@@ -29,7 +29,7 @@ const { SHELL_TITLES, PER_SCREEN, SCREEN_NAME, kindOf, screenOf, titleOf, surfac
 
 const SAME_COMMAND_MS = 600; // what was just asked of a window isn't asked again before Hyprland can show it
 /** The layouts flyout stays this long once the pointer has left both it and the maximise button (on its way from one to the other). */
-const SNAP_LAYOUTS_LINGER_MS = 400;
+const SNAP_LAYOUTS_LINGER_MS = 200;
 /** A monitor back: this long for Hyprland to set its mode and hand its workspaces back before the shell's windows are looked at. */
 const MONITOR_SETTLE_MS = 1500;
 
@@ -736,6 +736,14 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
           onFlyoutGone();
         }, SNAP_LAYOUTS_LINGER_MS);
       }
+      return true;
+    },
+    /** The layouts flyout gone at once, if it's shown. */
+    snapLayoutsGone() {
+      if (!flyout.shown || flyout.kind !== 'snap') return false;
+      clearTimer(lingering);
+      this.hideFlyout('none');
+      onFlyoutGone();
       return true;
     },
     /** A zone chosen in the layouts flyout: { address, zone } for the window it's for (the flyout gone), or null. */

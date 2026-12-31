@@ -12,7 +12,7 @@
  *     settingsWindow      Settings' window's id among the apps' windows
  *     taskbarPanel, taskbarProgramName, taskbarNativeWindows, openSlotPopup   taskbar-main.cjs's
  *     clipboardHidden()   another flyout, or none: clipboard history isn't showing
- *   → { snapLayoutsOfApp }   an app's window's, from the title bar the compositor draws
+ *   → { snapLayoutsOfApp, snapLayoutsGone }   an app's window's, from the title bar the compositor draws; gone at once
  */
 const { lua: hyprLua } = require('../windows/hypr.cjs');
 const { checkFlyout, SNAP_LAYOUTS } = require('./shell-windows.cjs');
@@ -109,7 +109,13 @@ function createFlyoutsMain({
     return _shell()?.hideFlyout(focus === 'none' ? 'none' : 'back') ?? null;
   });
 
-  return { snapLayoutsOfApp: _snapLayoutsOfApp };
+  /** A window taken hold of: the layouts would stay where its button was. */
+  function _snapLayoutsGone() {
+    _resting += 1;
+    return _shell()?.snapLayoutsGone() ?? false;
+  }
+
+  return { snapLayoutsOfApp: _snapLayoutsOfApp, snapLayoutsGone: _snapLayoutsGone };
 }
 
 module.exports = { createFlyoutsMain };

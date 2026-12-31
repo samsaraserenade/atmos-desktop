@@ -228,6 +228,19 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
     await finance.click('.panel-titlebar-buttons [data-action="maximise"]');
     await sleep(400);
 
+    current = 'grabbed with the layouts showing';
+    await finance.dispatchEvent('.panel-titlebar-buttons [data-action="maximise"]', 'pointerenter');
+    const beforeGrab = await waitFor(async () => rectOf(await windowIn('0xc4')), rect => rect?.y < 1728, 40, 100);
+    const held = rectOf(await windowIn('0xb1'));
+    await ask(`pointer ${held.x + 300} ${held.y + 18}`);
+    await ask('press');
+    await ask('tick');
+    await ask(`drag ${held.x + 340} ${held.y + 48}`);
+    const grabbed = await waitFor(async () => rectOf(await windowIn('0xc4')), rect => rect?.y >= 1728, 40, 100);
+    await ask('release');
+    await finance.dispatchEvent('.panel-titlebar-buttons [data-action="maximise"]', 'pointerleave');
+    check('the window taken hold of with the layouts showing: they go, before the pointer is said to have left the button', beforeGrab?.y < 1728 && grabbed?.y >= 1728, { beforeGrab, grabbed });
+
     current = 'Super+D';
     await focusIn('0xb1');
     await ask('key SUPER + D');
