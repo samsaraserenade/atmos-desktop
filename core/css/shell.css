@@ -46,10 +46,11 @@ html[data-bar-join] #sidebar-footer.is-taskbar { --join-to:var(--bar-join-width,
 /* Its field is in this row: what's under it makes way (blurred through the glass, it would only smudge). */
 html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) { visibility:hidden; }
 /* The Atmos button: a square in the corner, the bar's height and as wide as the launcher's rail (54, its line the last of them),
-   which stands on it, its icons over the mark; lit a little, as the rail lights a row (31 Dec). All of it is the button. */
+   which stands on it, its icons over the mark; only its line drawn (lit all the time, it was a grey tile: 31 Dec), and lit under
+   the pointer as the rail lights a row. All of it is the button. */
 .sidebar-footer-brand {
   position:relative; align-self:stretch; flex:none; box-sizing:border-box; width:54px; margin-left:calc(-1 * var(--tb-pad)); display:grid; place-items:center;
-  border-right:1px solid rgba(var(--ink-rgb),.09); background:rgba(var(--ink-rgb),.05); transition:background-color .12s ease;
+  border-right:1px solid rgba(var(--ink-rgb),.1); transition:background-color .12s ease;
 }
 .sidebar-footer-brand:hover { background:rgba(var(--ink-rgb),.08); }
 .sidebar-footer-brand:has(:focus-visible) { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
