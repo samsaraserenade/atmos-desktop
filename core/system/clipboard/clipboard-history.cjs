@@ -37,7 +37,8 @@ const crypto = require('crypto');
 const path = require('path');
 const { imageDimensions, MAX_SIDE, MAX_PIXELS } = require('../files/host/files-thumbs.cjs');
 
-const BIN = Object.freeze({ wlPaste: '/usr/bin/wl-paste', wlCopy: '/usr/bin/wl-copy', sh: '/bin/sh' });
+// setpriv (util-linux): the watch ends with Atmos, even one killed.
+const BIN = Object.freeze({ setpriv: '/usr/bin/setpriv', wlPaste: '/usr/bin/wl-paste', wlCopy: '/usr/bin/wl-copy', sh: '/bin/sh' });
 const MAX_ITEMS = 25;          // as Windows: the last 25 copies, pinned ones besides
 const MAX_PINS = 25;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;   // an unpinned item: forgotten a day after it was copied
@@ -662,7 +663,7 @@ function createClipboardHistory({ spawn, file, fs = require('fs'), storage = nul
     if (stopped || !on || watcher) return;
     let child;
     const startedAt = Date.now();
-    try { child = spawn(bins.wlPaste, ['--watch', bins.sh, '-c', WATCH_SCRIPT], { stdio: ['ignore', 'pipe', 'ignore'] }); }
+    try { child = spawn(bins.setpriv, ['--pdeathsig', 'TERM', bins.wlPaste, '--watch', bins.sh, '-c', WATCH_SCRIPT], { stdio: ['ignore', 'pipe', 'ignore'] }); }
     catch (error) { warn(`[clipboard] wl-paste: ${error.message}`); return; }
     watcher = child;
     let rest = '';

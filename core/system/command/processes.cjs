@@ -57,7 +57,8 @@ function pagesByProcess(pages, { isAppUrl, titleOf, nameOf, ownerOf }) {
 }
 
 /** A window of Atmos's by its title: the desktop's is "ATMOS", the shell's "Atmos Taskbar" and so on. */
-const windowName = title => (title === 'ATMOS' ? 'Desktop' : `${String(title || 'Atmos').replace(/^Atmos (?=.)/, '')} (window)`);
+// The launcher's window keeps its old title: the compositor's rules go by it.
+const windowName = title => (title === 'ATMOS' ? 'Desktop' : title === 'Atmos Command Bar' ? 'Launcher (window)' : `${String(title || 'Atmos').replace(/^Atmos (?=.)/, '')} (window)`);
 /** A process of a plugin's own code, named as main.js forks it ("Atmos plugin music"): "Music (background)"; or null. */
 function backendName(name, nameOf) {
   const [, kind, id] = /^Atmos (plugin|service) ([a-z0-9-]+)$/.exec(name || '') || [];

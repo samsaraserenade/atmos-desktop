@@ -157,7 +157,7 @@ function fakeSpawn(clipboard) {
     child.once('close', () => { call.closed = true; });
     calls.push(call);
     setImmediate(() => {
-      if (file === BIN.wlPaste && args[0] === '--watch') return; // runs until killed
+      if (file === BIN.setpriv) return; // runs until killed
       if (file === BIN.wlPaste && args[0] === '--list-types') child.stdout.end(clipboard.types.join('\n'));
       else if (file === BIN.wlPaste) { child.stdout.end(clipboard.data[args.at(-1)] ?? Buffer.alloc(0)); clipboard.afterRead?.(); }
       else if (file === BIN.wlCopy) {
@@ -209,7 +209,7 @@ test('watched with wl-paste: each "data" line read and kept, "sensitive" never r
   const service = createClipboardHistory({ spawn, file: '/x/clipboard.json', fs: memoryFs(), onChange: () => { changes += 1; } });
   service.start();
   const watcher = calls[0];
-  assert.deepEqual([watcher.file, ...watcher.args], [BIN.wlPaste, '--watch', BIN.sh, '-c', WATCH_SCRIPT]);
+  assert.deepEqual([watcher.file, ...watcher.args], [BIN.setpriv, '--pdeathsig', 'TERM', BIN.wlPaste, '--watch', BIN.sh, '-c', WATCH_SCRIPT]);
   watcher.child.stdout.write('data\n');
   await ran(calls, 1, 3);
   assert.deepEqual(service.view().items.map(item => item.text), ['hello']);

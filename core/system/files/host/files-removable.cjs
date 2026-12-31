@@ -26,6 +26,7 @@ const MIN_BYTES = 100 * 1024 * 1024;
 const LSBLK = '/usr/bin/lsblk';
 const UDISKSCTL = '/usr/bin/udisksctl';
 const FINDMNT = '/usr/bin/findmnt';
+const SETPRIV = '/usr/bin/setpriv'; // (util-linux, as findmnt is) ends findmnt with Atmos, even one killed
 const SETTLE_MS = 800;
 const MOUNTS_SETTLE_MS = 250;     // a burst of mount lines (a disk's partitions): one reload
 const RESTART_MS = [1000, 5000, 30_000]; // findmnt ended: started again after these (the last kept)
@@ -162,7 +163,7 @@ function createRemovable({ execFile, spawn = null, fs, onChange: told = () => {}
     if (!fs.existsSync(FINDMNT)) { log('[files] findmnt isn\'t there: mounts made elsewhere show when Files is opened again'); return; }
     let child;
     try {
-      child = spawn(FINDMNT, ['--poll', '--noheadings', '--output', 'ACTION,TARGET'], { stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } });
+      child = spawn(SETPRIV, ['--pdeathsig', 'TERM', FINDMNT, '--poll', '--noheadings', '--output', 'ACTION,TARGET'], { stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } });
     } catch (error) { log(`[files] findmnt didn't start: ${error.message}`); return; }
     mountWatch = child;
     const began = Date.now();

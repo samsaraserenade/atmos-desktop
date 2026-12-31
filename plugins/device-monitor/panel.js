@@ -107,7 +107,7 @@ document.body.innerHTML = `
         <span id="meta-uptime"></span>
       </div>
     </div>
-    <button class="temporary" id="temporary" type="button" title="Files kept in memory until you restart: no app has them. Open the folder in Files" hidden><span>Temporary files <small>/tmp, in memory</small></span><span id="temporary-size"></span></button>
+    <button class="temporary" id="temporary" type="button" title="Files kept in memory until you restart: no app has them. Open the folder in Files" hidden><span>Temporary files <small>/tmp</small></span><span id="temporary-size"></span></button>
     <div class="table-wrap">
       <table>
         <thead>
@@ -334,6 +334,8 @@ function render(snapshot) {
   put($('temporary-size'), formatBytes(snapshot.temporary));
 
   renderProcesses(snapshot.processes, snapshot.processCount);
+  const list = document.querySelector('.table-wrap');
+  $('temporary').style.paddingRight = `${28 + list.offsetWidth - list.clientWidth}px`; // in line with the list's, whose scrollbar takes some room
 }
 
 document.querySelectorAll('th[data-sort]').forEach(header => {

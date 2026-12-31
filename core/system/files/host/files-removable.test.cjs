@@ -198,7 +198,7 @@ test('mounts made elsewhere: findmnt --poll watched while started, Files told on
   removable.start();
   removable.start();
   assert.equal(spawned.length, 1, 'once, however often started');
-  assert.deepEqual([spawned[0].file, ...spawned[0].args], ['/usr/bin/findmnt', '--poll', '--noheadings', '--output', 'ACTION,TARGET']);
+  assert.deepEqual([spawned[0].file, ...spawned[0].args], ['/usr/bin/setpriv', '--pdeathsig', 'TERM', '/usr/bin/findmnt', '--poll', '--noheadings', '--output', 'ACTION,TARGET']);
   await removable.scan();
   await new Promise(resolve => setTimeout(resolve, 20));
   const before = changes;
