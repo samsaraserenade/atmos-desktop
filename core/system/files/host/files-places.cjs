@@ -55,19 +55,20 @@ function userDirs({ home, text = null }) {
 // \040 and the like: a space, tab, newline or backslash in a mount's path.
 const unescapeMount = field => field.replace(/\\([0-7]{3})/g, (_, octal) => String.fromCharCode(parseInt(octal, 8)));
 
-/** /proc/self/mountinfo's lines (a byte string): [{ mountPoint, root, fsType, source }]. */
+/** /proc/self/mountinfo's lines (a byte string): [{ mountPoint, root, fsType, source, readOnly }]. */
 function parseMountinfo(text) {
   const out = [];
   for (const line of String(text || '').split('\n')) {
     const fields = line.split(' ');
     const dash = fields.indexOf('-');
     if (dash < 6 || fields.length < dash + 3) continue;
-    out.push({ root: unescapeMount(fields[3]), mountPoint: unescapeMount(fields[4]), fsType: fields[dash + 1], source: unescapeMount(fields[dash + 2]) });
+    out.push({ readOnly: fields[5].split(',').includes('ro'), root: unescapeMount(fields[3]), mountPoint: unescapeMount(fields[4]), fsType: fields[dash + 1], source: unescapeMount(fields[dash + 2]) });
   }
   return out;
 }
 
 const DISK_TYPES = new Set(['ext2', 'ext3', 'ext4', 'btrfs', 'xfs', 'f2fs', 'zfs', 'vfat', 'exfat', 'ntfs', 'ntfs3', 'fuseblk', 'iso9660', 'udf', 'hfsplus', 'bcachefs']);
+const NETWORK_TYPES = new Set(['nfs', 'nfs4', 'cifs', 'smb3']);
 const SYSTEM = Object.freeze(['/boot', '/efi', '/proc', '/sys', '/dev', '/run', '/var', '/usr', '/etc', '/opt', '/srv', '/snap', '/tmp', '/root', '/nix']);
 const inside = (child, parent) => child === parent || child.startsWith(parent === '/' ? '/' : `${parent}/`);
 
@@ -91,6 +92,14 @@ function drives(mounts, { home, user }) {
     out.push({ id: `drive:${where}`, label: posix.basename(where), path: where, fsType: mount.fsType, source: mount.source });
   }
   return out.map(({ source, ...drive }) => drive);
+}
+
+/**
+ * Disks mounted inside your home (~/Games): not in the drives' list (they're reached as the folder they are),
+ * but each keeps its own Trash. Their paths; ones only read left out, nothing in them can be deleted.
+ */
+function insideHome(mounts, { home }) {
+  return [...new Set(mounts.filter(mount => (DISK_TYPES.has(mount.fsType) || NETWORK_TYPES.has(mount.fsType)) && !mount.readOnly && mount.mountPoint !== home && inside(mount.mountPoint, home)).map(mount => mount.mountPoint))];
 }
 
 // Bookmarks' URIs: file:// and the path's bytes percent-encoded, as GLib writes them.
@@ -161,5 +170,5 @@ function renameBookmark(text, where, label) {
 }
 
 module.exports = {
-  userDirs, parseMountinfo, drives, uriOf, pathOfUri, parseBookmarks, addBookmark, removeBookmark, renameBookmark,
+  userDirs, parseMountinfo, drives, insideHome, uriOf, pathOfUri, parseBookmarks, addBookmark, removeBookmark, renameBookmark,
 };

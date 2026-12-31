@@ -29,7 +29,7 @@ const path = require('path');
 const { pathOfUri } = require('./files-places.cjs');
 
 const posix = path.posix;
-const MAX_DROPPED = 1000;   // things in one drop
+const MAX_DROPPED = 10000;  // things in one drop, as in one paste
 const MAX_URI = 8192;       // characters in one URI
 const TTL_MS = 2 * 60 * 1000;
 const MAX_HELD = 4;         // drops checked and not yet acted on, per window
@@ -65,7 +65,8 @@ function createDrops({ fsp, policy, paths, now = Date.now }) {
 
   // Files' own items ({ path, id } each: the path and the device and inode the window showed), each checked.
   async function itemsAt(items) {
-    if (!items.length || items.length > MAX_DROPPED) throw fail('EINVAL', 'Nothing dropped');
+    if (!items.length) throw fail('EINVAL', 'Nothing dropped');
+    if (items.length > MAX_DROPPED) throw fail('ELIMIT', 'Too many at once');
     const list = [];
     for (const item of items) {
       if (typeof item?.id !== 'string') throw fail('EINVAL', 'Not an item');
@@ -90,7 +91,8 @@ function createDrops({ fsp, policy, paths, now = Date.now }) {
     if (Array.isArray(what?.items)) {
       list = await itemsAt(what.items);
     } else if (Array.isArray(what?.uris)) {
-      if (!what.uris.length || what.uris.length > MAX_DROPPED) throw fail('EINVAL', 'Nothing dropped');
+      if (!what.uris.length) throw fail('EINVAL', 'Nothing dropped');
+      if (what.uris.length > MAX_DROPPED) throw fail('ELIMIT', 'Too many at once');
       const found = what.uris.map(droppedPath);
       // A web address, text, any other scheme: the drop isn't taken.
       if (found.some(bytes => bytes === null)) throw fail('ENOTLOCAL', 'Only files on this computer can be dropped here');

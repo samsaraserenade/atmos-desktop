@@ -37,7 +37,7 @@ OBJECT_PATH = '/org/freedesktop/portal/desktop'
 CHOOSER = 'org.freedesktop.impl.portal.FileChooser'
 REQUEST = 'org.freedesktop.impl.portal.Request'
 METHODS = {'OpenFile': 'open', 'SaveFile': 'save', 'SaveFiles': 'save-files'}
-MAX_LINE = 64 * 1024
+MAX_LINE = 32 * 1024 * 1024  # thousands of files, each with its whole path
 CONNECT_SECONDS = 2.0
 # Nothing asked for this long: gone, its memory with it. D-Bus starts it again for the next request.
 IDLE_SECONDS = int(os.environ.get('ATMOS_PORTAL_IDLE_SECONDS', '300'))
@@ -204,7 +204,7 @@ def ask_atmos(asked, request, path):
         sock.sendall((json.dumps(request) + '\n').encode('utf-8'))
         data = b''
         while b'\n' not in data and len(data) <= MAX_LINE:
-            chunk = sock.recv(4096)
+            chunk = sock.recv(65536)
             if not chunk:
                 break
             data += chunk

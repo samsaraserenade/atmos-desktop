@@ -233,6 +233,8 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:trash', (owner, paths) => _files().trash(owner, paths));
   _filesHandle('files:trash-list', () => _files().trashList());
   _filesHandle('files:restore', (owner, items) => _files().restore(owner, items));
+  // Deleted for good without the Trash: only what it just had no room for (a full disk), after the window asked.
+  _filesHandle('files:erase-refused', owner => _files().eraseRefused(owner));
   // Deleted for good: only what's in the Trash, and only after the window asked (Delete permanently, Empty Trash).
   _filesHandle('files:erase', (owner, items) => _files().erase(owner, items));
   _filesHandle('files:empty-trash', owner => _files().emptyTrash(owner));

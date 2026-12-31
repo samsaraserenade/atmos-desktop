@@ -295,7 +295,9 @@ function factsOf(entry) {
   }
   return facts;
 }
-const lowerOf = facts => (facts.lower ??= facts.shown.toLocaleLowerCase());
+/** What names are compared by: lower case, and é one way (a Mac may write it as e and an accent). */
+const plainText = text => text.normalize('NFC').toLocaleLowerCase();
+const lowerOf = facts => (facts.lower ??= plainText(facts.shown));
 
 /**
  * comparator() over factsOf() records: the same order, each name's display
@@ -322,7 +324,7 @@ function factsComparator({ key = 'name', descending = false, mixed = false } = {
 
 /** What a tab shows: hidden ones only if asked, the filter as a case-blind part of the name, sorted. */
 export function visibleEntries(entries, { hidden = false, filter = '', sort } = {}) {
-  const needle = filter.trim().toLocaleLowerCase();
+  const needle = plainText(filter.trim());
   const kept = [];
   for (const entry of entries) {
     if (!hidden && entry.hidden) continue;
@@ -403,6 +405,7 @@ const ERRORS = {
   EINVAL: 'That name or place won’t do',
   ENAMETOOLONG: 'The name is too long',
   ENOSPC: 'The disk is full',
+  EDQUOT: 'The disk is full',
   EUNWRITTEN: 'The drive went away, or failed, before all of it was written. Copy it again',
   EROFS: 'That drive is read-only',
   EBUSY: 'It’s in use',
@@ -461,7 +464,7 @@ export function fileUri(where) {
   return out;
 }
 /** A dropped text/uri-list's URIs (comments and blank lines left out; at most `max`). */
-export function uriList(text, max = 1000) {
+export function uriList(text, max = 10000) {
   return String(text || '').split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#')).slice(0, max + 1);
 }
 
@@ -547,11 +550,11 @@ export function boxSelection(base, keys, mode) {
 
 /** Type-to-find: the first item from `start` on (wrapping) whose shown name starts with `prefix`, or -1. */
 export function findByPrefix(items, prefix, start = 0) {
-  const needle = prefix.toLocaleLowerCase();
+  const needle = plainText(prefix);
   if (!needle || !items.length) return -1;
   for (let offset = 0; offset < items.length; offset++) {
     const index = (start + offset) % items.length;
-    if (displayOf(items[index].name).toLocaleLowerCase().startsWith(needle)) return index;
+    if (plainText(displayOf(items[index].name)).startsWith(needle)) return index;
   }
   return -1;
 }

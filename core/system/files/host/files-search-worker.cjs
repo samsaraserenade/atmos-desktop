@@ -49,16 +49,18 @@ const BATCH_MS = 120;
 
 /** A name's matcher for `query`: { test(name) → rank | -1 } (0 the whole name, 1 its start, 2 elsewhere; a glob: 0 or 2). */
 function matcher(query) {
-  const wanted = String(query).toLocaleLowerCase();
+  // Lower case, and é one way (a Mac may write it as e and an accent).
+  const plain = text => text.normalize('NFC').toLocaleLowerCase();
+  const wanted = plain(String(query));
   if (/[*?]/.test(wanted)) {
     const source = wanted.split('').map(char => (char === '*' ? '.*' : char === '?' ? '.' : char.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('');
     const rx = new RegExp(`^${source}$`, 's');
-    return { glob: true, test: name => { const lower = name.toLocaleLowerCase(); return rx.test(lower) ? (lower === wanted ? 0 : 2) : -1; } };
+    return { glob: true, test: name => { const lower = plain(name); return rx.test(lower) ? (lower === wanted ? 0 : 2) : -1; } };
   }
   return {
     glob: false,
     test: name => {
-      const lower = name.toLocaleLowerCase();
+      const lower = plain(name);
       if (lower === wanted) return 0;
       if (lower.startsWith(wanted)) return 1;
       return lower.includes(wanted) ? 2 : -1;

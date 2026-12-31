@@ -48,6 +48,18 @@ test('drives: real file systems mounted for you, not the system\'s', () => {
   ]);
 });
 
+test('disks mounted inside your home: not drives, but their Trash counts; one only read, and the home itself, left out', () => {
+  const mounts = places.parseMountinfo([
+    '47 22 8:81 / /home/me rw shared:12 - ext4 /dev/sdf1 rw',
+    '48 22 8:97 / /home/me/Games rw shared:13 - ext4 /dev/sdg1 rw',
+    '49 22 0:60 / /home/me/nas rw shared:14 - nfs4 box:/share rw',
+    '50 22 8:98 / /home/me/iso ro shared:15 - iso9660 /dev/loop0 ro',
+    '51 22 0:61 / /home/me/.cache/doc rw shared:16 - fuse.portal portal rw',
+    '52 22 8:99 / /home/other rw shared:17 - ext4 /dev/sdh1 rw',
+  ].join('\n'));
+  assert.deepEqual(places.insideHome(mounts, { home: '/home/me' }), ['/home/me/Games', '/home/me/nas']);
+});
+
 test('bookmarks: GTK\'s file:// lines read, others kept as they are, written back the same way', () => {
   const text = 'file:///home/me/Projects\nfile:///home/me/My%20Stuff Stuff\nsftp://server/home Server\nfile:///bad%zz\n';
   const { bookmarks } = places.parseBookmarks(text);

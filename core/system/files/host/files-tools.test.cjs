@@ -28,6 +28,7 @@ test('names: a result beside its file, never its own name; archives by their who
   assert.equal(T.zipName(['a', 'b']), 'Archive.zip');
   assert.equal(T.zipName(['.bashrc']), 'bashrc.zip');
   assert.ok(Buffer.byteLength(T.convertedName(`${'é'.repeat(200)}.mov`, T.presetFor('video', 'mp4'))) <= 255);
+  assert.equal(T.fitName('🦆'.repeat(70), '.mp4'), `${'🦆'.repeat(62)}.mp4`, 'cut between characters');
 });
 
 test('why an archive wouldn\'t open, by what bsdtar said', () => {
@@ -130,6 +131,24 @@ test('zip, then extract: one item takes the folder’s place; a bad archive leav
       assert.deepEqual(fs.readdirSync(docs).sort(), before);
     }
     assert.ok(!fs.existsSync(path.join(docs, '..', '.local', 'share', 'Trash', 'files')));
+  } finally { done(); }
+});
+
+test('a see-through picture made a JPG is on white; a long name in any script keeps its letters', { skip: !real && 'needs ffmpeg, bwrap, bsdtar and prlimit' }, async () => {
+  const { docs, host, done } = setup();
+  const pixel = (file, x) => [...execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `crop=2:2:${x}:4,format=rgb24`, '-frames:v', '1', '-f', 'rawvideo', 'pipe:1'])].slice(0, 3);
+  try {
+    const name = 'Длинное название песни '.repeat(5).trim(); // 219 bytes: whole
+    const logo = path.join(docs, `${name}.png`);
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=black@0.0:s=64x64,format=rgba,drawbox=x=32:y=0:w=32:h=64:color=red@1:t=fill:replace=1', '-frames:v', '1', logo]);
+    for (const size of [null, 'half']) {
+      const [made] = await host.convert(owner, [logo], 'jpg', size);
+      assert.ok(made.ok, made.code);
+      assert.ok(path.basename(made.to).startsWith(name), made.to);
+      assert.ok(pixel(made.to, 4).every(value => value > 250), 'white where it was clear');
+      const [red, green] = pixel(made.to, size ? 26 : 50);
+      assert.ok(red > 240 && green < 20, 'its own colours kept');
+    }
   } finally { done(); }
 });
 

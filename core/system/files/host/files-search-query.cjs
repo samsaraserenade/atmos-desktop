@@ -108,7 +108,7 @@ function modifiedFilter(value, now) {
  */
 function parseQuery(query, { now = Date.now() } = {}) {
   if (typeof query !== 'string' || query.length > MAX_QUERY || CONTROL.test(query) || !query.isWellFormed()) throw fail('EINVAL', 'Not a search');
-  const parts = tokens(query.trim());
+  const parts = tokens(query.trim().normalize('NFC')); // as the index has the names
   if (parts.length > MAX_TERMS) throw fail('EINVAL', 'Too many words');
   const out = { terms: [], excludes: [], filters: {}, problems: [], text: '' };
   for (const { token: raw, quoted } of parts) {

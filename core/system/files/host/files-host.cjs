@@ -80,6 +80,7 @@ const CHUNK = 1000;           // entries per message
 const STAT_BATCH = 64;        // lstat()s at once
 const MAX_WATCHES = 64;       // per window (one per tab)
 const MAX_TRASH_AT_ONCE = 10000;
+const FULL = new Set(['ENOSPC', 'EDQUOT']); // no room left, or your share of it used up
 // An album's cover beside its songs: these names (any case), an image by its first bytes, at most MAX_COVER_BYTES.
 const COVER_NAME = /^(cover|folder|front|album|albumart)\.(jpe?g|png|webp)$/i;
 const COVER_ORDER = ['cover', 'folder', 'front', 'album', 'albumart'];
@@ -114,6 +115,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
   const FILE_INDEX = posix.join(bytes(dataHome), 'atmos', 'files-index');
   let mounts = [];
   let drives = [];
+  let inHome = []; // disks mounted inside your home: not listed as drives, their Trash is
   let policy = P.createPolicy();
   let refreshed = 0;
 
@@ -147,6 +149,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
   async function refresh() {
     mounts = places.parseMountinfo(readMountinfo ? await readMountinfo() : await readBytes('/proc/self/mountinfo'));
     drives = places.drives(mounts, { home: HOME, user: bytes(user) });
+    inHome = places.insideHome(mounts, { home: HOME });
     const roots = P.defaultRoots({ home: HOME, user: bytes(user), userData: bytes(userData), thumbnails: bytes(thumbnails), atmosCache: ATMOS_CACHE, fileIndex: FILE_INDEX, drives: drives.map(drive => drive.path) });
     policy = P.createPolicy({
       writable: await Promise.all(roots.writable.map(realOrSelf)),
@@ -252,10 +255,12 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
   const watchAsks = new Map(); // `${owner key}\0${tab}` -> the turn of its latest watch() (unwatch forgets it)
   let watchTurn = 0;
 
-  const trashDirs = () => [{ dir: trash.homeTrash, top: null }, ...drives.flatMap(drive => [
-    { dir: posix.join(drive.path, '.Trash', String(uid)), top: drive.path },
-    { dir: posix.join(drive.path, `.Trash-${uid}`), top: drive.path },
+  const trashDirs = () => [{ dir: trash.homeTrash, top: null }, ...[...drives.map(drive => drive.path), ...inHome].flatMap(top => [
+    { dir: posix.join(top, '.Trash', String(uid)), top },
+    { dir: posix.join(top, `.Trash-${uid}`), top },
   ])];
+  // What the Trash turned away for want of room (Delete on a full disk), per window: all eraseRefused may delete.
+  const turnedAway = new Map(); // owner key -> Map(real path -> id)
 
   // A drive's clean-up (files-clean.cjs).
   const clean = createClean({
@@ -329,10 +334,12 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     toolRuns.set(owner.key, run);
     try { return await fn(run.signal); } finally { if (toolRuns.get(owner.key) === run) toolRuns.delete(owner.key); }
   }
-  /** A hidden part file in `dir` for a result called `name`, made new (never over anything): { handle, part }. */
-  async function partFile(dir, name) {
+  /** What a tool calls its result: `make(name)` with the name as text, so its letters are counted and cut whole (as bytes, when it isn't UTF-8). */
+  const calledFrom = (name, make) => { const text = P.textOf(name); return text === null ? make(name) : bytes(make(text)); };
+  /** A hidden part file in `dir`, made new (never over anything): { handle, part }. */
+  async function partFile(dir) {
     const FS = fs.constants;
-    const part = posix.join(dir, TOOLS.fitName(`.${name}`, `.${require('crypto').randomBytes(4).toString('hex')}.part`));
+    const part = posix.join(dir, `.atmos-${require('crypto').randomBytes(6).toString('hex')}.part`);
     const handle = await fsp.open(P.fsPath(part), FS.O_RDWR | FS.O_CREAT | FS.O_EXCL | FS.O_NOFOLLOW, 0o644);
     return { handle, part };
   }
@@ -392,8 +399,8 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         const probe = await made.run(checked.handle.fd, T.tagsCommand(checked.demuxer), { timeoutMs: 10000, maxOutput: 64 * 1024 });
         if (probe.ok) duration = T.parseTags(probe.stdout).duration;
       }
-      const outName = TOOLS.convertedName(name, preset, size);
-      const out = await partFile(dir, outName);
+      const outName = calledFrom(name, text => TOOLS.convertedName(text, preset, size));
+      const out = await partFile(dir);
       part = out.part;
       let said = '', result;
       try {
@@ -983,11 +990,12 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     async trash(owner, values) {
       if (!Array.isArray(values) || !values.length || values.length > MAX_TRASH_AT_ONCE) throw fail('EINVAL', 'Nothing to trash');
       await refresh();
-      const results = [], done = [];
+      const results = [], done = [], noRoom = new Map();
+      turnedAway.set(owner.key, noRoom);
       for (const value of values) {
         try {
           const { target, stat } = await changeable(value);
-          const moved = await trash.trash(target, stat);
+          const moved = await trash.trash(target, stat).catch(error => { if (FULL.has(error.code)) noRoom.set(target, P.identity(stat)); throw error; });
           done.push({ kind: 'trash', ...moved });
           results.push({ path: P.toIpc(target), ok: true });
         } catch (error) {
@@ -995,6 +1003,28 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         }
       }
       journal.record(owner, { items: done });
+      return results;
+    },
+
+    /**
+     * Deleted for good, never through the Trash: only what the last trash() turned away because the disk is full
+     * (it has no room to note where a thing came from), and only while it's still that same thing. The window asks first.
+     */
+    async eraseRefused(owner) {
+      const noRoom = turnedAway.get(owner.key) ?? new Map();
+      turnedAway.delete(owner.key);
+      await refresh();
+      const results = [];
+      for (const [where, id] of noRoom) {
+        try {
+          const { target, stat } = await changeable(P.toIpc(where));
+          if (target !== where || P.identity(stat) !== id) throw fail('ECHANGED', 'It has changed since');
+          await removeTree({ fsp, uid }, target, stat);
+          results.push({ path: P.toIpc(where), ok: true });
+        } catch (error) {
+          results.push({ path: P.toIpc(where), ok: false, code: error.code || 'EFAIL' });
+        }
+      }
       return results;
     },
 
@@ -1231,7 +1261,8 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * its length isn't known). ENOTSUP for a file the preset isn't for.
      */
     async convert(owner, values, id, size = null, onProgress = () => {}) {
-      if (!Array.isArray(values) || !values.length || values.length > MAX_TOOL_ITEMS || typeof id !== 'string' || (size !== null && typeof size !== 'string')) throw fail('EINVAL', 'Nothing to convert');
+      if (values?.length > MAX_TOOL_ITEMS) throw fail('ELIMIT', 'Too many at once');
+      if (!Array.isArray(values) || !values.length || typeof id !== 'string' || (size !== null && typeof size !== 'string')) throw fail('EINVAL', 'Nothing to convert');
       await current();
       return withTool(owner, async signal => {
         const results = [], madeItems = [];
@@ -1251,7 +1282,8 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     },
     /** `values` (all in one folder) into a .zip beside them: { to }. `onProgress({ fraction })`. */
     async compress(owner, values, onProgress = () => {}) {
-      if (!Array.isArray(values) || !values.length || values.length > MAX_TOOL_ITEMS) throw fail('EINVAL', 'Nothing to zip');
+      if (values?.length > MAX_TOOL_ITEMS) throw fail('ELIMIT', 'Too many at once');
+      if (!Array.isArray(values) || !values.length) throw fail('EINVAL', 'Nothing to zip');
       await current();
       return withTool(owner, async signal => {
         const items = [];
@@ -1269,7 +1301,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         let total = 0;
         for (const item of items) total += item.stat.isDirectory() ? await countFiles(item.real, ZIP_COUNT - total) : 1;
         const name = bytes(TOOLS.zipName(names, items.length === 1 && items[0].stat.isDirectory()));
-        const { handle, part } = await partFile(dir, name);
+        const { handle, part } = await partFile(dir);
         let status;
         try {
           status = await new Promise(resolve => {
@@ -1316,7 +1348,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
           if (!listed.ok) throw fail(listed.error === 'EUNSUPPORTED' || listed.error === 'ESPAWN' ? 'ENOSANDBOX' : TOOLS.archiveProblem(String(listed.stdout || '')), 'Not an archive it reads');
           const total = TOOLS.countLines(listed.stdout);
           // A hidden working folder, named for good once it's whole (no half-made folder in the list meanwhile).
-          folder = await freshFolder(dir, TOOLS.fitName(`.${TOOLS.extractedName(name)}`, `.${require('crypto').randomBytes(4).toString('hex')}.part`));
+          folder = await freshFolder(dir, `.atmos-${require('crypto').randomBytes(6).toString('hex')}.part`);
           const out = await fsp.open(P.fsPath(folder.path), fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
           let result;
           try {
@@ -1357,7 +1389,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
             await fsp.rmdir(P.fsPath(folder.path)).catch(() => {});
           } catch { to = null; }
         }
-        to ??= await intoPlace(folder.path, dir, TOOLS.extractedName(name), true);
+        to ??= await intoPlace(folder.path, dir, calledFrom(name, TOOLS.extractedName), true);
         await flush(dir);
         journal.record(owner, { items: [{ kind: 'copy', to, id: P.identity(await fsp.lstat(P.fsPath(to))) }] });
         return { to: P.toIpc(to) };
@@ -1481,6 +1513,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       journal.forget(owner);
       media.release(owner);
       thumbTokens.release(owner);
+      turnedAway.delete(owner.key);
       thumbnailer.forget(owner.key);
       for (const key of [...thumbWaiters.keys()]) if (key.startsWith(`${owner.key}\0`)) thumbWaiters.delete(key);
       for (const key of [...thumbAsks.keys()]) if (key.startsWith(`${owner.key}\0`)) thumbAsks.delete(key);

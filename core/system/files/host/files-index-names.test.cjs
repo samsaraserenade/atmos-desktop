@@ -382,3 +382,18 @@ test('folder totals follow the disk: a file added, a folder removed', async t =>
   assert.ok(found.slice(0, 2).includes(music), 'with its file, the biggest');
   assert.equal(found.find(item => item.kind === 0)?.total, null, 'a file has no total');
 });
+
+test('a name with its accents written apart (a Mac\'s) is found, and its path stays its own', () => {
+  const Q2 = require('./files-search-query.cjs');
+  const store = openStore(':memory:');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-names-nfd-')));
+  try {
+    const apart = 'Café menu.pdf'.normalize('NFD');
+    for (const name of [apart, 'Café bill.pdf']) fs.writeFileSync(path.join(dir, name), 'x');
+    const pass = createPass({ fs, store, root: Buffer.from(dir).toString('latin1'), rootDev: fs.lstatSync(dir).dev });
+    store.begin(); while (!pass.step(1000)); store.commit();
+    const names = createNames(store);
+    names.rebuild();
+    for (const query of ['café', 'café'.normalize('NFD')]) assert.deepEqual(names.search(Q2.parseQuery(query), {}).slots.map(slot => names.relOf(slot)).sort(), [apart, 'Café bill.pdf'].sort());
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

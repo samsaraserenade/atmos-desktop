@@ -534,6 +534,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       mkfile: (parent, name) => call('files:mkfile', parent, String(name)),
       rename: (where, name) => call('files:rename', where, String(name)),
       trash: paths => call('files:trash', paths),
+      eraseRefused: () => call('files:erase-refused'),
       trashList: () => call('files:trash-list'),
       // The Applications place: the installed apps [{ id, name, generic, icon }], and one started ({ ok } or { ok: false, error }).
       apps: () => call('files:apps'),

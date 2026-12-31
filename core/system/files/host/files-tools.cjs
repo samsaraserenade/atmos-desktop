@@ -42,10 +42,14 @@ const filters = (...list) => { const all = list.filter(Boolean); return all.leng
 // A GIF's own colours, chosen from all of it.
 const gif = (...list) => ['-filter_complex', `[0:v:0]${[...list.filter(Boolean), 'split'].join(',')}[a][b];[a]palettegen[p];[b][p]paletteuse[out]`, '-map', '[out]', '-an', '-loop', '0'];
 const still = (codec, ...rest) => size => [...PICTURE, '-frames:v', '1', ...filters(size), '-c:v', codec, ...rest, '-update', '1'];
+// A JPG has no see-through: white behind it, as paper is (else whatever colour is stored there, mostly black).
+const CLEAR = new Set(['png_pipe', 'webp_pipe', 'gif', 'bmp_pipe', 'svg_pipe', 'tiff_pipe']);
+const ON_WHITE = 'format=rgba,split[p][q];[p]drawbox=c=white:t=fill:replace=1[w];[w][q]overlay=format=rgb,format=rgb24';
+const onPaper = size => [...PICTURE, '-frames:v', '1', ...filters(size, ON_WHITE), '-c:v', 'mjpeg', '-q:v', '2', '-update', '1'];
 const sound = (...codec) => () => [...SOUND, ...codec];
 const STILLS = [
   { id: 'png', ext: 'png', format: 'image2', args: still('png') },
-  { id: 'jpg', ext: 'jpg', format: 'image2', args: still('mjpeg', '-q:v', '2') },
+  { id: 'jpg', ext: 'jpg', format: 'image2', args: (size, demuxer) => (CLEAR.has(demuxer) ? onPaper(size) : still('mjpeg', '-q:v', '2')(size)) },
 ];
 
 /**
@@ -88,7 +92,7 @@ function convertCommand(demuxer, preset, size = null) {
   return [
     'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
     '-protocol_whitelist', 'file', '-f', demuxer, '-max_pixels', String(FFMPEG_MAX_PIXELS), '-i', 'file:/in/input',
-    ...preset.args(made?.filter ?? null), '-map_metadata', '0',
+    ...preset.args(made?.filter ?? null, demuxer), '-map_metadata', '0',
     '-progress', 'pipe:1', '-nostats', '-f', preset.format, 'file:/out/output',
   ];
 }
@@ -117,9 +121,10 @@ function stemOf(name) {
 const extOf = name => { const dot = name.lastIndexOf('.'); return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''; };
 /** A name cut to fit NAME_MAX (255 bytes) with `end` kept whole. */
 function fitName(stem, end) {
-  let out = stem;
-  while (Buffer.byteLength(out + end, 'utf8') > 255 && out.length) out = out.slice(0, -1);
-  return out + end;
+  const letters = [...stem]; // whole characters: an emoji is two of JavaScript's
+  let size = Buffer.byteLength(stem + end, 'utf8');
+  while (size > 255 && letters.length) size -= Buffer.byteLength(letters.pop(), 'utf8');
+  return letters.join('') + end;
 }
 /** What a conversion of `name` is called: its stem, the size's suffix, the new extension. */
 const convertedName = (name, preset, size = null) => fitName(stemOf(name) + (SIZES[size]?.suffix ?? ''), `.${preset.ext}`);

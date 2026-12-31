@@ -109,6 +109,17 @@ test('open: the portal\'s request as Atmos\'s, its answer as the portal\'s (the 
   } finally { atmos.close(); }
 });
 
+test('thousands of files chosen: every one reaches the app', options, async () => {
+  const runtime = tempDir(path.join(os.tmpdir(), 'atmos-portal-'));
+  const uris = Array.from({ length: 4000 }, (_, index) => `file:///home/me/Pictures/A long folder name, as folders are/IMG_${String(index).padStart(5, '0')}.jpg`.replaceAll(' ', '%20'));
+  const atmos = await standIn(runtime, () => ({ response: 0, uris }));
+  try {
+    const reply = await call(runtime, 'OpenFile', ['/org/freedesktop/portal/desktop/request/1_1/t1', 'org.example.Viewer', '', 'Choose', { multiple: ['b', true] }]);
+    assert.match(reply, /^\(uint32 0/);
+    assert.equal(reply.match(/IMG_\d{5}\.jpg/g)?.length, 4000);
+  } finally { atmos.close(); }
+});
+
 test('save: the name and folder asked; save-files: its names; cancelled: response 1', options, async () => {
   const runtime = tempDir(path.join(os.tmpdir(), 'atmos-portal-'));
   const atmos = await standIn(runtime, request => (request.kind === 'save' ? { response: 0, uris: ['file:///home/me/report.pdf'] } : { response: 1 }));

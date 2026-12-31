@@ -1690,11 +1690,31 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (tab.location.kind === 'search') void load(tab, { keep: true });
   }
   // What went to the Trash, said (with Undo): Delete's and a drop's.
-  function trashed(results, name = null) {
+  async function trashed(results, name = null) {
+    const full = results.filter(result => !result.ok && (result.code === 'ENOSPC' || result.code === 'EDQUOT'));
+    if (full.length) { await eraseInstead(full, results.some(result => result.ok)); return; }
     const moved = results.filter(result => result.ok).length;
     const problem = failures(results, 'moved to the Trash');
     if (problem) notice(problem, moved ? { label: 'Undo', run: undo } : null);
     else notice(moved === 1 && name !== null ? `“${M.displayOf(name)}” moved to the Trash` : `${M.countLabel(moved)} moved to the Trash`, { label: 'Undo', run: undo });
+  }
+
+  /** A full disk: the Trash has no room to note where a thing came from, so what makes room is deleting for good, asked first. */
+  async function eraseInstead(full, someMoved) {
+    const name = full.length === 1 ? `“${M.displayOf(full[0].path).split('/').pop()}”` : null;
+    const choice = await dialog({
+      title: name ? `Delete ${name} permanently?` : `Delete ${M.countLabel(full.length)} permanently?`,
+      text: `The disk is full, so the Trash can’t take ${name ? 'it. Deleting it' : 'them. Deleting them'} frees the space, and can’t be undone.`,
+      buttons: [{ id: 'cancel', label: 'Cancel', primary: true }, { id: 'erase', label: 'Delete permanently', danger: true }],
+    });
+    const undoable = someMoved ? { label: 'Undo', run: undo } : null;
+    if (choice !== 'erase') { if (someMoved) notice('The rest moved to the Trash', undoable); return; }
+    let results;
+    try { results = await api.eraseRefused(); } catch (error) { notice(M.errorText(error.code)); return; }
+    const gone = results.filter(result => result.ok).length;
+    notice(failures(results, 'deleted') || (name ? `${name} deleted permanently` : `${M.countLabel(gone)} deleted permanently`), undoable);
+    for (const tab of tabs) void load(tab, { keep: true });
+    void loadPlaces();
   }
 
   async function restore(tab) { await restoreItems(tab, selectedEntries(tab)); }

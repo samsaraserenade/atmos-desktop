@@ -76,7 +76,7 @@ test('a drop from another app: one URI that isn\'t a local file and nothing is t
   assert.equal(await codeOf(host.dropSources(owner, { uris: [uri('/proc/self/environ')] }, pics)), 'EACCES');
   assert.equal(await codeOf(host.dropSources(owner, { uris: [uri(path.join(docs, 'gone.txt'))] }, pics)), 'ENOENT');
   assert.equal(await codeOf(host.dropSources(owner, { uris: [] }, pics)), 'EINVAL');
-  assert.equal(await codeOf(host.dropSources(owner, { uris: Array.from({ length: 1001 }, () => uri(path.join(docs, 'notes.txt'))) }, pics)), 'EINVAL');
+  assert.equal(await codeOf(host.dropSources(owner, { uris: Array.from({ length: 10001 }, () => uri(path.join(docs, 'notes.txt'))) }, pics)), 'ELIMIT', 'said as too many');
   // Into a folder Files doesn't write in: refused there, before anything.
   assert.equal(await codeOf(host.dropSources(owner, { uris: [uri(path.join(docs, 'notes.txt'))] }, '/etc')), 'EACCES');
   assert.equal(await codeOf(host.dropSources(owner, { uris: [uri(path.join(docs, 'notes.txt'))] }, path.join(home, '.config', 'atmos'))), 'EACCES');

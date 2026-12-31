@@ -1,4 +1,7 @@
 'use strict';
+/** What's searched: lower case, and é one way (a Mac may write it as e and an accent). A name's own letters stay as they are: its path is made of them. */
+const plain = text => text.toLowerCase().normalize('NFC');
+
 /**
  * Atmos Files' fast search (docs/ATMOS_FILES.md): the
  * names list, packed, in the index's own process. Every entry's name (lower
@@ -134,7 +137,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
   function readProjects() {
     projects = new Map();
     for (const row of db.prepare('SELECT id, rel FROM repos').all()) {
-      const rel = String(row.rel).toLowerCase();
+      const rel = plain(String(row.rel));
       projects.set(row.id, { rel, name: rel.split('/').filter(Boolean).at(-1) || rel });
     }
   }
@@ -172,7 +175,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
   /** A row of the store, appended (its name through `write`, a writer()). */
   function append(row, write) {
     const text = typeof row.name === 'string' ? row.name : textOf(row.name);
-    const lower = text.toLowerCase();
+    const lower = plain(text);
     ensure(count + 1);
     const slot = count++;
     write.add(slot, lower, text);
@@ -324,7 +327,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
     /** The folder ids an `in:` names: a folder's name anywhere, or a path (~/…, or absolute under the root). */
     foldersFor(where) {
       const found = new Set();
-      const root = rootPath.toLowerCase();
+      const root = plain(rootPath);
       let rel = null;
       if (where === '~' || where === root) return new Set([rootId]);
       if (where.startsWith('~/')) rel = where.slice(2);
@@ -334,7 +337,7 @@ function createNames(store, { chunkChars = CHUNK_CHARS } = {}) {
       for (let slot = 0; slot < count; slot++) {
         if (!alive[slot] || kinds[slot] !== KIND_FOLDER || lengths[slot] !== last.length) continue;
         if (nameAt(slot) !== last) continue;
-        if (rel === null || self.relOf(slot)?.toLowerCase() === rel) found.add(ids[slot]);
+        if (rel === null || plain(self.relOf(slot) ?? '') === rel) found.add(ids[slot]);
       }
       return found;
     },

@@ -13,7 +13,7 @@ const owner = { key: 7 };
 // (left behind, their 20 000 files apiece filled /tmp's inodes on 15 October).
 const roots = [];
 process.on('exit', () => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
-function setup({ sandbox = null, files = fs } = {}) {
+function setup({ sandbox = null, files = fs, mounted = () => '' } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-files-host-')));
   roots.push(root);
   const home = path.join(root, 'home');
@@ -23,6 +23,7 @@ function setup({ sandbox = null, files = fs } = {}) {
     fs: files, spawn, procIo: () => null, home, user: os.userInfo().username, uid: process.getuid(),
     userData: path.join(configHome, 'atmos'), thumbnails: path.join(home, '.cache', 'thumbnails'),
     dataHome: path.join(home, '.local', 'share'), configHome, sandbox,
+    readMountinfo: () => mounted(home), // made up: a test that empties the Trash never sees your drives'
   });
   return { root, home, configHome, host };
 }
@@ -143,6 +144,42 @@ test('the Trash listed, and restored from it (and that undone: back to the Trash
   assert.ok(!fs.existsSync(file));
   assert.equal((await host.trashList()).length, 1);
   assert.deepEqual(await host.restore(owner, [{ trash: '/etc', name: 'passwd' }, { trash: listed[0].trash, name: '../x' }]), [{ ok: false, code: 'ENOENT' }, { ok: false, code: 'EINVAL' }]);
+});
+
+test('a disk mounted inside your home: what\'s deleted on it shows in the Trash, and goes back', async () => {
+  const { home, host } = setup({ mounted: at => `50 22 8:97 / ${at}/Games rw shared:13 - ext4 /dev/sdz9 rw` });
+  const own = path.join(home, 'Games', `.Trash-${process.getuid()}`);
+  for (const dir of ['files', 'info']) fs.mkdirSync(path.join(own, dir), { recursive: true });
+  fs.writeFileSync(path.join(own, 'files', 'save.dat'), 'x');
+  fs.writeFileSync(path.join(own, 'info', 'save.dat.trashinfo'), '[Trash Info]\nPath=save.dat\nDeletionDate=2026-12-31T12:00:00\n');
+  const listed = await host.trashList();
+  assert.deepEqual(listed.map(item => item.original), [path.join(home, 'Games', 'save.dat')]);
+  assert.equal((await host.places()).drives.length, 0, 'not a drive of its own in the sidebar');
+  assert.equal((await host.restore(owner, [{ trash: listed[0].trash, name: listed[0].name }]))[0].ok, true);
+  assert.equal(fs.readFileSync(path.join(home, 'Games', 'save.dat'), 'utf8'), 'x');
+});
+
+test('a full disk: what the Trash had no room for, and only that, may be deleted for good', async () => {
+  let full = true;
+  const promises = { ...fs.promises, writeFile: async (file, ...rest) => {
+    if (full && String(file).endsWith('.trashinfo')) throw Object.assign(new Error('No space left on device'), { code: 'ENOSPC' });
+    return fs.promises.writeFile(file, ...rest);
+  } };
+  const { home, host } = setup({ files: { ...fs, promises } });
+  const at = name => path.join(home, 'Documents', name);
+  fs.mkdirSync(at('big')); fs.writeFileSync(at('big/film.mkv'), 'x');
+  for (const name of ['a.txt', 'changed.txt', 'keep.txt']) fs.writeFileSync(at(name), 'x');
+  assert.deepEqual(await host.eraseRefused(owner), [], 'nothing turned away: nothing to delete');
+  const asked = await host.trash(owner, [at('big'), at('a.txt'), at('changed.txt'), '/etc/hostname']);
+  assert.deepEqual(asked.map(result => result.code), ['ENOSPC', 'ENOSPC', 'ENOSPC', 'EACCES']);
+  assert.ok(fs.existsSync(at('big/film.mkv')), 'nothing deleted yet');
+  fs.renameSync(at('changed.txt'), at('was.txt')); fs.writeFileSync(at('changed.txt'), 'another'); // the first still there: no reused inode
+  assert.deepEqual(await host.eraseRefused({ key: 8 }), [], 'not another window\'s');
+  assert.deepEqual((await host.eraseRefused(owner)).map(result => result.code ?? 'gone'), ['gone', 'gone', 'ECHANGED']);
+  assert.deepEqual(fs.readdirSync(path.join(home, 'Documents')).sort(), ['changed.txt', 'keep.txt', 'was.txt']);
+  assert.deepEqual(await host.eraseRefused(owner), [], 'once');
+  full = false;
+  assert.ok((await host.trash(owner, [at('keep.txt')]))[0].ok);
 });
 
 test('Delete permanently and Empty Trash: only what the Trash lists; undo of the trashing then fails, harmlessly', async () => {
