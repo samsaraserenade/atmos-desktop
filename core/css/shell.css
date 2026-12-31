@@ -440,6 +440,7 @@ html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shado
 .bar-window[data-rail] :is(.command-bar-item-text, .command-bar-item-source, .command-bar-item-action) { display:none; }
 .bar-window[data-rail] .command-bar-item:is(.active, :hover) .command-bar-item-text {
   position:absolute; left:calc(100% + 1px); top:0; bottom:0; flex:none; display:flex; align-items:center; gap:10px; width:max-content; max-width:490px; padding:0 20px 0 12px;
-  background:color-mix(in srgb, rgb(var(--ink-rgb)) 9%, rgb(var(--surface-rgb)));
+  /* The lit row's own two layers, so the wallpaper comes through both alike. */
+  background:linear-gradient(rgba(var(--ink-rgb),.08), rgba(var(--ink-rgb),.08)), rgba(var(--surface-rgb),var(--bar-opacity, .88));
 }
 .bar-window[data-rail] .command-bar-item-sub { flex:0 1 auto; }
