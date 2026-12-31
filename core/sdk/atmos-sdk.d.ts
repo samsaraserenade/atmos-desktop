@@ -315,6 +315,19 @@ export interface LocationApi {
 export declare const location: LocationApi;
 
 /**
+ * SDK 1.31: values another plugin keeps and shares. That plugin lists names of its own atmos.state in its plugin.json,
+ * "exports": { "config": { "teams": "all" } }. Atmos has them, so nothing of that plugin need be running: a plugin that
+ * is only a settings page can share what you set there. Needs "invokes": ["plugin:<id>"].
+ */
+export interface ConfigApi {
+  /** What it shares with yours, by name; null when it isn't installed, or is off. */
+  get(plugin: string): Promise<Record<string, any> | null>;
+  /** The same, whenever one of them changes. */
+  onChange(plugin: string, fn: (config: Record<string, any> | null) => void): Unsubscribe;
+}
+export declare const config: ConfigApi;
+
+/**
  * fetch(), made by Atmos for the frame: for APIs that send no CORS headers.
  * Same arguments and result as fetch(). Only https://, only hosts in
  * "permissions.network", never a private or local address; no cookies;
@@ -778,6 +791,8 @@ export interface Atmos {
   readonly wallpaper: WallpaperApi;
   readonly fetch: typeof fetch;
   readonly location: LocationApi;
+  /** SDK 1.31 */
+  readonly config: ConfigApi;
   readonly lifecycle: LifecycleApi;
   /** SDK 1.3 */
   readonly commands: CommandsApi;

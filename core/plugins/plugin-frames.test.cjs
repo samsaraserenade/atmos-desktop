@@ -301,6 +301,39 @@ test('bridge: services expose methods from boot frames and callers need permissi
   assert.equal(serviceHarness.services.has('service:helper'), false);
 });
 
+test('bridge: atmos.config is what another plugin shares, asked for by one that declares it', async () => {
+  const { createPluginBridge } = await bridgeModule();
+  const h = harness({ id: 'scores', kind: 'plugin', access: 'sandboxed', permissions: { invokes: ['plugin:teams', 'plugin:quiet', 'plugin:absent'] },
+    frame: { reach: { 'plugin:teams': { ipc: [], events: [], methods: [], config: ['teams'] }, 'plugin:quiet': { ipc: [], events: [], methods: [], config: [] } } } });
+  const asked = [], follows = new Map();
+  h.deps.config = {
+    get: async (target, reader) => { asked.push([target, reader]); return target === 'plugin:teams' ? { teams: ['a'] } : null; },
+    subscribe: (target, reader, fn) => { follows.set(target, fn); return () => follows.delete(target); },
+  };
+  const bridge = createPluginBridge({ extension: h.extension, surface: h.surface, post: m => h.posted.push(m), deps: h.deps });
+  const call = (method, ...args) => request(bridge, h.posted, method, ...args);
+  assert.deepEqual(await call('config.get', 'plugin:teams'), { teams: ['a'] });
+  assert.equal(await call('config.get', 'plugin:absent'), null, 'not installed: null, no error');
+  assert.deepEqual(asked, [['plugin:teams', 'plugin:scores'], ['plugin:absent', 'plugin:scores']]);
+  await assert.rejects(call('config.get', 'plugin:quiet'), /plugin:quiet shares no config with sandboxed plugins/);
+  await assert.rejects(call('config.get', 'plugin:finance'), /not permitted to read the config of plugin:finance; declare it/);
+  await assert.rejects(call('config.get', 'plugin:scores'), /own is atmos\.state/);
+  assert.equal(await call('config.subscribe', 'plugin:teams'), 'plugin:teams');
+  follows.get('plugin:teams')({ teams: ['b'] });
+  assert.deepEqual(h.posted.at(-1), { topic: 'config:plugin:teams', payload: { teams: ['b'] } });
+  bridge.dispose();
+  assert.equal(follows.size, 0);
+});
+
+test('a boot frame that says so waits to be asked; an app whose engine needs its window doesn\'t', () => {
+  const boot = (def, access = 'sandboxed') => frames.describeContributions(entry(access, { manifest: { contributes: { boot: def } } }), ['boot.js']).find(item => item.surface === 'boot');
+  assert.deepEqual((({ whenAsked, sleeps }) => ({ whenAsked, sleeps }))(boot({ starts: 'when-asked' })), { whenAsked: true, sleeps: true });
+  assert.equal(boot({ sleeps: true }).whenAsked, false);
+  assert.equal(boot({ starts: 'login' }).whenAsked, false);
+  assert.equal(boot(true).whenAsked, false);
+  assert.equal(boot({ starts: 'when-asked', runsIn: 'window' }, 'full').whenAsked, false);
+});
+
 test('commands come from the manifest as plain text, never Atmos\'s own names, at most 30', () => {
   const declared = (commands, extra = {}) => frames.describeCommands(entry('sandboxed', { manifest: { contributes: { commands } }, ...extra }));
   assert.deepEqual(declared([

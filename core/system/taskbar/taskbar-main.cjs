@@ -24,7 +24,7 @@ function createTaskbarMain({
   shell: _shell, windows: _windows, panelWindows, shellMode: _shellMode, extensionPreferences: _pluginPreferences, fontDefaults: _fontDefaults,
   shellCache: _shellCache, toShell: _toShell, appCatalog: _appCatalog, panelWindowSpecs: _panelWindowSpecs, panelWindowRuns: _panelWindowRuns,
   framedEntries: _framedEntries, filesOf: _filesOf, panelIconOf: _panelIconOf, panelOf: _panelOf, askingPlugin: _askingPlugin,
-  notifications: _notifications,
+  notifications: _notifications, slotTurned: _slotTurned,
 }) {
   const { app, WebContentsView } = electron;
   const _nowPlaying = createNowPlayingMain({
@@ -107,7 +107,11 @@ function createTaskbarMain({
   });
   _page.handle('taskbar:dismiss-notice', [ROLE.shell, ROLE.desktop], () => _notifications().dismissCurrent());
   // An app's shown or not (its page in Settings → Plugins).
-  _page.handle('taskbar:slot-turn', [ROLE.desktop], (_event, key, on) => _taskbarSlots().turn(key, on === true));
+  _page.handle('taskbar:slot-turn', [ROLE.desktop], (_event, key, on) => {
+    const done = _taskbarSlots().turn(key, on === true);
+    if (done) _slotTurned(key, on === true);
+    return done;
+  });
   // What a plugin's slot shows: from the page that hosts its frame, which knows whose it is (plugin-bridge.js).
   _page.handle('taskbar:slot-say', [ROLE.desktop, ROLE.background, ROLE.panel], (event, kind, id, value) => {
     const entry = _askingPlugin(event, kind, id);

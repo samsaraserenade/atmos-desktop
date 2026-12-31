@@ -10,10 +10,10 @@ const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 const { env, installRoot } = isolatedEnv('atmos-frame-sleep-');
 const IDLE = 1200;
 
-const extension = (id, contributes, files) => {
+const extension = (id, contributes, files, { exports = {}, permissions = {} } = {}) => {
   const dir = path.join(installRoot, 'plugins', id);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'extension.json'), JSON.stringify({ apiVersion: 4, version: '1.0.0', publisher: 'test', exports: {}, displayName: id, description: id, contributes, permissions: {} }));
+  fs.writeFileSync(path.join(dir, 'extension.json'), JSON.stringify({ apiVersion: 4, version: '1.0.0', publisher: 'test', exports, displayName: id, description: id, contributes, permissions }));
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
 };
 const PANEL = `import atmos from 'atmos-sdk';
@@ -26,6 +26,15 @@ const BOOT = "import atmos from 'atmos-sdk'; window.__here = true; atmos.command
 extension('sleep-quiet', { panel: { label: 'Quiet' } }, { 'panel.js': PANEL });
 extension('sleep-boot-stays', { boot: true }, { 'boot.js': BOOT });
 extension('sleep-boot-sleeps', { boot: { sleeps: true } }, { 'boot.js': BOOT });
+
+// Waits to be asked; keeps values another reads, with nothing of it running.
+extension('sleep-asked', { boot: { starts: 'when-asked' }, settings: { label: 'Asked' } }, {
+  'boot.js': "import atmos from 'atmos-sdk'; window.__here = true; atmos.expose({ teams: () => 'told' }); atmos.commands?.handle?.('hi', { run: () => 'hello' });",
+  'settings.js': "import atmos from 'atmos-sdk'; window.__atmos = atmos;",
+}, { exports: { methods: { teams: 'all' }, config: { teams: 'all' } } });
+extension('sleep-reader', { boot: true }, {
+  'boot.js': "import atmos from 'atmos-sdk'; window.__atmos = atmos; window.__heard = []; atmos.config.onChange('plugin:sleep-asked', value => window.__heard.push(value));",
+}, { permissions: { invokes: ['plugin:sleep-asked', 'plugin:sleep-gone'] } });
 
 const checks = [];
 const check = (name, ok, detail = null) => { checks.push({ name, ok: !!ok }); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || detail === null ? '' : `: ${JSON.stringify(detail)}`}`); };
@@ -51,12 +60,26 @@ async function launch() {
   const sleeping = () => page.evaluate(async () => (await import('atmos-core/plugins/plugin-frame-host.js')).listPluginFrameSleep().map(f => ({ of: `${f.extension}/${f.surface}`, asleep: f.sleeping, busy: f.busy, visible: f.visible })));
 
   await until(() => frame('sleep-boot-stays', 'boot') && frame('sleep-boot-sleeps', 'boot'));
+  await until(() => frame('sleep-reader', 'boot'));
+  const reader = fn => frame('sleep-reader', 'boot').evaluate(fn);
+  check('one that waits to be asked isn\'t started', !frame('sleep-asked', 'boot'));
+  check('…what it shares can be read all the same: nothing yet', JSON.stringify(await reader(() => window.__atmos.config.get('plugin:sleep-asked'))) === '{}');
+  check('…and one that isn\'t installed is null', await reader(() => window.__atmos.config.get('plugin:sleep-gone')) === null);
+  await page.evaluate(async () => { const host = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'asked-settings' })); const registry = await import('atmos-core/settings/settings-registry.js'); registry.mountSettingsPanel(registry.listSettingsPanels().find(item => /sleep-asked/.test(item.id)).id, host); });
+  await until(() => frame('sleep-asked', 'settings'));
+  await until(() => frame('sleep-asked', 'settings').evaluate(() => !!window.__atmos));
+  await frame('sleep-asked', 'settings').evaluate(() => window.__atmos.state.update({ teams: ['Rovers'], secret: 'mine' }));
+  check('its settings saved: a reader hears what\'s shared, and nothing else', await until(async () => JSON.stringify(await reader(() => window.__heard)) === '[{"teams":["Rovers"]}]'), await reader(() => window.__heard));
+  check('…and reads it, still with nothing of it running', JSON.stringify(await reader(() => window.__atmos.config.get('plugin:sleep-asked'))) === '{"teams":["Rovers"]}' && !frame('sleep-asked', 'boot'));
+  await page.evaluate(() => document.getElementById('asked-settings').remove());
+  check('a call starts it, and is answered', await reader(() => window.__atmos.call('plugin:sleep-asked', 'teams')) === 'told' && !!frame('sleep-asked', 'boot'));
   await show('sleep-quiet');
   await until(async () => await starts('sleep-quiet') === 1);
   await page.evaluate(async ms => (await import('atmos-core/plugins/plugin-frame-host.js')).setPluginFrameSleepThreshold(ms), IDLE);
   await page.waitForTimeout(IDLE * 2);
   check('a panel you look at stays', !!frame('sleep-quiet'), await sleeping());
   check('a boot frame that says it may sleeps', !frame('sleep-boot-sleeps', 'boot'), await sleeping());
+  check('…and so does one that was asked, once it\'s idle', !frame('sleep-asked', 'boot'), await sleeping());
   check('…one that doesn\'t say so stays', !!frame('sleep-boot-stays', 'boot'), await sleeping());
 
   await hide('sleep-quiet');

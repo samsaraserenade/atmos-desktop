@@ -27,7 +27,7 @@
  * What one window tells the others (frames:push) is checked the same way:
  * only its topics, each from the roles that may say it, in its shape.
  *
- * Pure: main.js passes the roles, where each target lives (`homeOf`: an
+ * Pure: main.js passes the roles, where each target lives (`homeOf`: a
  * plugin, a hub, or for a ping a window by role) and a way to send; frame-relay.test.cjs drives it with fakes.
  */
 const { EXTENSION_REF } = require('../system/windows/window-roles.cjs');
@@ -46,7 +46,7 @@ const TIMEOUT_MS = 15000;
 const TIMEOUT_BY_KIND = Object.freeze({ call: 120000, command: 20000 });
 
 // A hub's requests (kind "hub", 4b): each hub's operations, the arguments
-// each takes, and who may ask: `callers`, only those; `invokes`, only an
+// each takes, and who may ask: `callers`, only those; `invokes`, only a
 // plugin that declares that service, or the service itself (the main
 // process checks, as the bridge does).
 const plainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -54,12 +54,8 @@ const shortString = (value, max) => typeof value === 'string' && value.length > 
 const onlyKeys = (value, keys) => plainObject(value) && Object.keys(value).every(key => keys.includes(key));
 const HUB_OPS = Object.freeze({
   'hub:location': Object.freeze({
-    // What the Location service last said; `running`: whether it's there to say (the asking window knows).
-    get: { args: args => plainObject(args) && typeof args.running === 'boolean' && Object.keys(args).length === 1, invokes: 'service:location' },
-    // The Location service saying where you are (null: nowhere set). Checked again in the hub (cleanLocation).
-    publish: { args: args => plainObject(args) && Object.keys(args).length === 1 && (args.value === null || plainObject(args.value)), callers: ['service:location'] },
-    // The Location service stopped.
-    forget: { args: args => args === null, callers: ['service:location'] },
+    // The place it keeps.
+    get: { args: args => args === null, invokes: 'service:location' },
   }),
   // Step 6b: an app in its own window (Matrix Chat's "set as wallpaper")
   // setting an image, as base64, through the desktop window's Wallpaper
@@ -113,6 +109,8 @@ const KINDS = Object.freeze({
   // The calling plugin's own state, which the desktop window keeps.
   state: (payload, target, caller) => target === caller && plainObject(payload) && typeof payload.op === 'string'
     && Object.prototype.hasOwnProperty.call(STATE_OPS, payload.op) && STATE_OPS[payload.op](payload, caller),
+  // What another plugin keeps and shares ("exports.config"), which the desktop window has: it gives what's shared with the caller.
+  config: (payload, target, caller) => EXTENSION_REF.test(target) && target !== caller && payload === null,
   // One of a plugin's rev/ commands, from Atmos's command bar (caller "core").
   command: (payload, target, caller) => caller === 'core' && EXTENSION_REF.test(target) && onlyKeys(payload, ['action', 'name', 'input'])
     && (payload.action === 'run' || payload.action === 'suggest') && typeof payload.name === 'string' && COMMAND_NAME.test(payload.name),
@@ -122,16 +120,14 @@ const KINDS = Object.freeze({
   panel: (payload, target, caller) => target === caller && onlyKeys(payload, ['op']) && payload.op === 'show',
 });
 
-// What the window holding the hubs tells the others (frames:push): a hub's
-// value changed, or it (re)started and wants what it should know again.
+// What one window tells the others (frames:push): a hub's value changed, say.
 // `roles`: who may say it; `refs`: the plugins it's about, so it goes
 // only to windows that speak for one of them (`own`: and the window saying
 // it must speak for one too); `readers`: a service, so it goes only to
 // windows that speak for the service or a plugin that declares it.
 const EVENT_NAME = /^[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9:._-]*$/i;
 const PUSH_TOPICS = Object.freeze({
-  'hub:location': { roles: ['background'], check: payload => payload === null || plainObject(payload), readers: 'service:location' },
-  'host:ready': { roles: ['background'], check: payload => payload === null },
+  'hub:location': { roles: ['desktop'], check: payload => payload === null || plainObject(payload), readers: 'service:location' },
   // The wallpaper changed (the Wallpaper service is the desktop window's): read it again.
   'hub:wallpaper': { roles: ['desktop'], check: payload => payload === null },
   // A plugin's state changed (the desktop window keeps it): { ref, value, tag }.
@@ -141,8 +137,15 @@ const PUSH_TOPICS = Object.freeze({
       && (payload.tag == null || shortString(payload.tag, 40)),
     refs: payload => [payload.ref],
   },
+  // What a plugin shares of its config changed (the desktop window keeps it), for one that reads it: { ref, to, value }.
+  config: {
+    roles: ['desktop'],
+    check: payload => onlyKeys(payload, ['ref', 'to', 'value']) && EXTENSION_REF.test(payload.ref) && EXTENSION_REF.test(payload.to)
+      && (payload.value === null || plainObject(payload.value)),
+    refs: payload => [payload.to],
+  },
   // A plugin's event (atmos.events.emit), heard by its frames in the
-  // other windows: { name, payload }. Its owner is the name's first part (an
+  // other windows: { name, payload }. Its owner is the name's first part (a
   // plugin's id, either kind); a frame emits only its own, so the window
   // saying it speaks for the owner.
   event: {
@@ -212,6 +215,7 @@ function createFrameRelay({
       const refused = authorizeCall(caller, target, payload.method);
       if (refused) return Promise.reject(new RelayError(String(refused).slice(0, 300)));
     }
+    if (kind === 'config' && !mayUse(caller, target)) return Promise.reject(new RelayError(`${caller} doesn't invoke ${target}`));
     if (kind === 'state' && payload.op === 'legacy' && !mayReadLegacy(caller, payload.namespace)) {
       return Promise.reject(new RelayError(`${caller} may not read '${payload.namespace}'`));
     }
@@ -264,7 +268,7 @@ function createFrameRelay({
 
   /**
    * A window telling the others something (frames:push): only its topics,
-   * each from the roles that may say it, in its shape; one about an
+   * each from the roles that may say it, in its shape; one about a
    * plugin only to the windows that speak for it; a plugin's event
    * only from a window that speaks for it. Returns how many windows it went
    * to.

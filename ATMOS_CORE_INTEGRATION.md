@@ -134,6 +134,11 @@ and while you say so: `atmos.surface.setBusy('unsaved', true)`, then `false`.
 news from your other frames, let it sleep too: `"boot": { "sleeps": true }`.
 It starts again for those, but its own timers stop while it sleeps.
 
+Better still, don't start until something asks (SDK 1.31):
+`"boot": { "starts": "when-asked" }`. It's started for a command, a call, a key
+or its slot on the taskbar, sleeps again after 3 quiet minutes, and costs
+nothing until then. While its slot is on the taskbar it keeps running.
+
 ### What a frame loads
 
 Frames load ES modules, stylesheets, fonts and images from your own folder.
@@ -525,6 +530,8 @@ opens and closes.
 | `atmos.invoke('plugin:x', 'channel', ...args)` | Calls a handler in its `main.cjs` |
 | `atmos.listen('plugin:x', 'channel', fn)` | Hears what its `main.cjs` sends |
 
+| `atmos.config.get('plugin:x')` / `onChange('plugin:x', fn)` | Values it keeps and shares, or `null` when it isn't installed (SDK 1.31) |
+
 Declare the other plugin in `invokes`. It also has to share what you're
 calling ([section 7](#sharing-with-other-plugins)). Your own frames can call
 each other without either.
@@ -583,6 +590,11 @@ A plugin can do something for others: one socket, one cache or one poller for
 everyone, so it happens once. Do the work in `boot.js`, offer it with
 `atmos.expose()` and events, and list it in `exports`
 ([section 7](#sharing-with-other-plugins)). It needs no window of its own.
+
+If all you have is something the user sets, like a place or a favourite team,
+you don't need `boot.js` at all: save it with `atmos.state` from your settings
+page and share it as `config`. Think of it as a code block you can install:
+other plugins read the values, and nothing of yours runs.
 
 Until 2.0.30 these were called services. `service:<id>` still works where you
 wrote it.
@@ -671,12 +683,15 @@ Nothing you make is reachable by others until you list it:
     "palette": { "with": "all", "description": "The sky's colours now, without your location" }
   },
   "events": { "changed": "all" },
-  "ipc":    { "subscribe": "full" }
+  "ipc":    { "subscribe": "full" },
+  "config": { "teams": "all" }
 }
 ```
 
 - `"all"` is every plugin. `"full"` is only those with full access.
 - The description is shown to the user.
+- `config` names values in your `atmos.state` others may read with
+  `atmos.config`. Only those: the rest of your state stays yours.
 - With no `exports` at all, plugins with full access can reach everything.
   Add one, even `{}`, to keep things private.
 
@@ -788,6 +803,7 @@ use something new, ask for the Atmos that has it:
 
 | Atmos | SDK | New in it |
 |---|---|---|
+| 2.0.31 | 1.31 | `"starts": "when-asked"` for `boot.js`; `exports.config` and `atmos.config` |
 | 2.0.30 | 1.30 | Taskbar slots: `tone`, `whenCaptured`, `onRightClick`; `plugin.json` (`extension.json` still works), `atmos.plugin` (`atmos.extension` still works), `plugin:<id>` for every plugin |
 | 2.0.28 | 1.29 | Idle panels sleep; `atmos.surface.setBusy`, `"sleeps"` for `boot.js` |
 | 2.0.20 | 1.27 | Taskbar slots with popups, pictures and clicks; `atmos.nowPlaying` |

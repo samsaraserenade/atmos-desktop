@@ -18,14 +18,14 @@
  */
 const { reachOf: permittedReach, reaches } = require('./plugin-permissions.cjs');
 
-const NONE = Object.freeze({ ipc: Object.freeze([]), events: Object.freeze([]), methods: Object.freeze([]) });
+const NONE = Object.freeze({ ipc: Object.freeze([]), events: Object.freeze([]), methods: Object.freeze([]), config: Object.freeze([]) });
 const NOUNS = Object.freeze({ ipc: 'handler', methods: 'method' });
 
 function createInvokeAuthorizer({ actsFor, entryOf, isActive, trustOf }) {
   /** What `entry` may use of the plugin `targetRef`: { ipc, events, methods }, or null for itself. */
   function reachOf(entry, targetRef) {
     const target = entryOf(targetRef);
-    if (!target) return { ipc: [], events: [], methods: [] };
+    if (!target) return { ipc: [], events: [], methods: [], config: [] };
     return permittedReach(
       { kind: entry.kind, id: entry.id, access: entry.access, invokes: trustOf(entry)?.permissions.invokes || [] },
       { kind: target.kind, id: target.id, exports: trustOf(target)?.exports },

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { normalizeExports, exportDetails, describeExports, sharingRisk, levelAllows, reachOf, describePermissions } = require('./plugin-permissions.cjs');
 
 test('exports: missing shares nothing; names map to "full" or "all" ("official", its old name, still read)', () => {
-  assert.deepEqual(normalizeExports(undefined), { ipc: {}, events: {}, methods: {} });
+  assert.deepEqual(normalizeExports(undefined), { ipc: {}, events: {}, methods: {}, config: {} });
   assert.deepEqual(normalizeExports({ ipc: { 'read-tags': 'full' }, methods: { greet: 'all' } }).ipc, { 'read-tags': 'full' });
   assert.throws(() => normalizeExports([]), /must be an object/);
   assert.throws(() => normalizeExports({ files: {} }), /unknown exports "files"/);
@@ -20,7 +20,7 @@ test('exports: a name may say what it gives ({ with, description }), which only 
     methods: { palette: { with: 'all', description: '  The sky\'s   colours now,\nwithout your location ' }, paint: 'full' },
     events: { sky: { with: 'full' } },
   };
-  assert.deepEqual(normalizeExports(block), { ipc: {}, events: { sky: 'full' }, methods: { palette: 'all', paint: 'full' } });
+  assert.deepEqual(normalizeExports(block), { ipc: {}, events: { sky: 'full' }, methods: { palette: 'all', paint: 'full' }, config: {} });
   assert.equal(exportDetails(block).methods.palette.description, 'The sky\'s colours now, without your location');
   assert.equal(exportDetails(block).events.sky.description, null);
   assert.throws(() => normalizeExports({ methods: { a: { with: 'all', desc: 'x' } } }), /unknown "desc"/);
@@ -81,16 +81,16 @@ test('reach: own plugin everything, undeclared nothing, declared what is shared 
   assert.equal(reachOf(own, target), null);
 
   const official = { kind: 'plugin', id: 'audio-player', access: 'full', invokes: ['service:media-metadata'] };
-  assert.deepEqual(reachOf(official, target), { ipc: ['read-file-bytes', 'read-tags'], events: ['changed'], methods: [] });
+  assert.deepEqual(reachOf(official, target), { ipc: ['read-file-bytes', 'read-tags'], events: ['changed'], methods: [], config: [] });
 
   const community = { kind: 'plugin', id: 'hello', access: 'sandboxed', invokes: ['service:media-metadata'] };
-  assert.deepEqual(reachOf(community, target), { ipc: ['read-tags'], events: ['changed'], methods: [] });
+  assert.deepEqual(reachOf(community, target), { ipc: ['read-tags'], events: ['changed'], methods: [], config: [] });
 
   const undeclared = { kind: 'plugin', id: 'hello', access: 'full', invokes: [] };
-  assert.deepEqual(reachOf(undeclared, target), { ipc: [], events: [], methods: [] });
+  assert.deepEqual(reachOf(undeclared, target), { ipc: [], events: [], methods: [], config: [] });
 
   const malformed = { ...target, exports: { ipc: { read: 'everyone' } } };
-  assert.deepEqual(reachOf(official, malformed), { ipc: [], events: [], methods: [] });
+  assert.deepEqual(reachOf(official, malformed), { ipc: [], events: [], methods: [], config: [] });
 });
 
 test('the approval text says a plugin uses what others share, not that it can call them', () => {
@@ -105,8 +105,17 @@ test('reach: an official plugin with no "exports" yet shares everything with off
   const all = reachOf(finance, legacy);
   assert.deepEqual(all.ipc, ['*']);
   assert.equal(reaches(all.ipc, 'subscribe'), true);
-  assert.deepEqual(reachOf(community, legacy), { ipc: [], events: [], methods: [] });
+  assert.deepEqual(reachOf(community, legacy), { ipc: [], events: [], methods: [], config: [] });
   // An empty block is a choice: nothing shared, even with official plugins.
   assert.deepEqual(reachOf(finance, { ...legacy, exports: {} }).ipc, []);
   assert.equal(reaches([], 'subscribe'), false);
+});
+
+test('exports.config: values others may read, said in plain words; a plugin with no "exports" shares none, even with full access', () => {
+  const teams = { kind: 'plugin', id: 'teams', exports: { config: { teams: 'all', key: 'full' } } };
+  const reader = access => ({ kind: 'plugin', id: 'scores', access, invokes: ['plugin:teams'] });
+  assert.deepEqual(reachOf(reader('sandboxed'), teams).config, ['teams']);
+  assert.deepEqual(reachOf(reader('full'), teams).config, ['key', 'teams']);
+  assert.deepEqual(reachOf(reader('full'), { kind: 'plugin', id: 'teams' }).config, []);
+  assert.deepEqual(describeExports(teams.exports), ['Any plugin can read its saved teams', 'Plugins with full access can read its saved key']);
 });

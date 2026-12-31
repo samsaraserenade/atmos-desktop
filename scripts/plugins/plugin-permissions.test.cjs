@@ -185,7 +185,7 @@ test('the audit checks that what a plugin shares exists', t => {
     "sharer: shares IPC handler 'read-any-file' (\"exports.ipc\") but never registers it",
   ]);
   write({ ipc: { 'read-tags': 'full' }, resources: { art: 'full' } });
-  assert.deepEqual(auditPlugin(dir), ['sharer: unknown exports "resources" (use ipc, events, methods)']);
+  assert.deepEqual(auditPlugin(dir), ['sharer: unknown exports "resources" (use ipc, events, methods, config)']);
   write({ ipc: { 'read-tags': 'everyone' } });
   assert.deepEqual(auditPlugin(dir), ['sharer: exports.ipc.read-tags must be "full" or "all"']);
 });

@@ -44,7 +44,7 @@ function createPluginDescribe({
     const out = {};
     for (const target of _trust()?.get(entry)?.permissions.invokes || []) {
       if (target === `${entry.kind}:${entry.id}`) continue;
-      const reach = _reachOf(entry, target);
+      const reach = _entryOf(target) && _reachOf(entry, target); // none for one that isn't installed
       if (reach) out[target] = reach;
     }
     return out;
@@ -75,6 +75,7 @@ function createPluginDescribe({
         return description ? `${label} (${description})` : label;
       };
       const parts = [
+        ...(reach.config || []).map(item => said('config', item, `its saved ${item}`)),
         ...reach.ipc.map(item => said('ipc', item, item)),
         ...reach.methods.map(item => said('methods', item, item)),
         ...reach.events.map(event => said('events', event, `${event} events`)),
@@ -308,7 +309,7 @@ function createPluginDescribe({
   }
 
   return {
-    authorizeInvoke: _authorizeInvoke, describePlugin: _describePlugin, describeStandIn: _describeStandIn,
+    authorizeInvoke: _authorizeInvoke, describePlugin: _describePlugin, describeRuntime: _describeRuntime, describeStandIn: _describeStandIn,
     extensionFiles: _pluginFiles, filesOf: _filesOf, listedFiles: _listedFiles, invokes: _invokes,
   };
 }

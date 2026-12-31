@@ -99,6 +99,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
 
   let saved = clone(options.state) || {};
   let location = options.location === undefined ? null : clone(options.location);
+  const configs = new Map(Object.entries(options.configs || {}).map(([plugin, value]) => [keptRef(plugin), clone(value)])); // what other plugins share (atmos.config)
   // What a system service call needs declared, refused as Atmos refuses it.
   const needs = (target, what) => (declared(target) ? null
     : new AtmosPermissionError(`${self} is not permitted to ${what} ${target}; declare it in plugin.json "permissions.invokes"`));
@@ -147,7 +148,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   let popupOpen = false;
   const mayPlay = () => { if (permissions.nowPlaying !== true) throw new AtmosPermissionError(`${self} may not see what\u2019s playing; declare it in plugin.json "permissions" ("nowPlaying": true)`); };
 
-  // Web pages (full access, SDK 1.2): refused as Atmos refuses them; for an
+  // Web pages (full access, SDK 1.2): refused as Atmos refuses them; for a
   // plugin with full access declaring "web": true, recorded in fake.web.
   const webPages = new Map(); // tabId -> { url, title, private, zoom, muted, back: [], forward: [], blocked }
   const webRecord = { calls: [], surface: null, shown: null, options: { openLinks: false, askWhereToSave: true, blockAds: true }, adsAllowed: [] };
@@ -444,6 +445,8 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     pressKey(code) { deliver('key', { code }); },
     /** Deliver an event, as another frame (or plugin) emitting it would. */
     emit(name, payload) { deliver(`event:${name}`, payload); },
+    /** What another plugin shares of its config changed (null: it's gone, or off). */
+    setConfig(plugin, next) { configs.set(keptRef(plugin), clone(next)); deliver(`config:${keptRef(plugin)}`, next); },
     /** Change the location as the user would in Settings. */
     setLocation(next) { location = clone(next); deliver('location', location); },
     /** As the Location service: what it published, in order. */
@@ -493,7 +496,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.30.0',
+    SDK_VERSION: '1.31.0',
     ready: Promise.resolve({ extension }),
     plugin: extension,
     extension,
@@ -737,6 +740,17 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       },
     },
     fetch: fakeFetch,
+    config: {
+      get: async plugin => {
+        const refused = needs(plugin, 'read the config of');
+        if (refused) throw refused;
+        return clone(configs.get(keptRef(plugin)) ?? null);
+      },
+      onChange(plugin, fn) {
+        if (typeof fn !== 'function') throw new TypeError('atmos.config.onChange(plugin, fn): fn must be a function');
+        return follow(`config:${keptRef(plugin)}`, plugin, 'follow the config of', `the config of ${plugin}`, fn);
+      },
+    },
     location: {
       get: async () => (declared('service:location') ? clone(location) : refuse(`${self} is not permitted to read the location from service:location; declare it in plugin.json "permissions.invokes"`)),
       onChange: fn => follow('location', 'service:location', 'follow the location from', 'the location', fn),

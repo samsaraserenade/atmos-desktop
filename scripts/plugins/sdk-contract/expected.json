@@ -1,7 +1,7 @@
 {
   "all": {
     "declared": "all",
-    "sdkVersion": "1.30.0",
+    "sdkVersion": "1.31.0",
     "api": [
       "SDK_VERSION",
       "appearance",
@@ -9,6 +9,7 @@
       "call",
       "clipboard",
       "commands",
+      "config",
       "contextMenu",
       "events",
       "expose",
@@ -41,6 +42,10 @@
         "onChange",
         "restore",
         "set"
+      ],
+      "config": [
+        "get",
+        "onChange"
       ],
       "location": [
         "allowDetect",
@@ -232,7 +237,7 @@
   },
   "none": {
     "declared": "none",
-    "sdkVersion": "1.30.0",
+    "sdkVersion": "1.31.0",
     "api": [
       "SDK_VERSION",
       "appearance",
@@ -240,6 +245,7 @@
       "call",
       "clipboard",
       "commands",
+      "config",
       "contextMenu",
       "events",
       "expose",
@@ -272,6 +278,10 @@
         "onChange",
         "restore",
         "set"
+      ],
+      "config": [
+        "get",
+        "onChange"
       ],
       "location": [
         "allowDetect",

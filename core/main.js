@@ -1010,7 +1010,7 @@ const {
   shellCache: _shellCache, toShell: (topic, payload) => _toShell(topic, payload), appCatalog: () => _appCatalog(),
   panelWindowSpecs: _panelWindowSpecs, panelWindowRuns: _panelWindowRuns,
   framedEntries: _framedEntries, filesOf: _filesOf, panelIconOf: _panels.panelIconOf, panelOf: _panels.panelOf, askingPlugin: _askingPlugin,
-  notifications: () => _pluginAsks.notifications,
+  notifications: () => _pluginAsks.notifications, slotTurned: (...said) => _slotTurned(...said),
 });
 
 // ── The desktop page's own child windows (system/shell/surface-main.cjs) ──────
@@ -1132,7 +1132,7 @@ _page.handle('taskbar:place', [ROLE.shell], (_event, patch) => _shell?.taskbar({
 
 // ── The background window and the relay (plugins/background-main.cjs) ──
 // The hidden window that runs plugins' boot frames, and what one window's frames ask of another.
-const { backgroundPlugins: _backgroundPlugins, startBackgroundHost: _startBackgroundHost, relay: _relay } = createBackgroundMain({
+const { backgroundPlugins: _backgroundPlugins, backgroundWanted: _backgroundWanted, startBackgroundHost: _startBackgroundHost, slotTurned: _slotTurned, relay: _relay } = createBackgroundMain({
   electron: { app, BrowserWindow }, page: _page, roles: _roles, ROLE, coreDir: __dirname, frames,
   shellMode: () => _shellMode, trust: () => _trust, panelWindows: () => _panelWindows, fontDefaults: () => _fontDefaults(),
   framedEntries: _framedEntries, filesOf: _filesOf, described: _described, surfaceOf: _surfaceOf, panelWindowSpecs: _panelWindowSpecs,
@@ -1530,7 +1530,7 @@ if (_starts) app.whenReady().then(async () => {
   createWindow();
   _startWindowModel();
   _startShell();
-  if (_backgroundPlugins().length) _startBackgroundHost();
+  if (_backgroundWanted()) _startBackgroundHost();
   _appNotifications.start();
   _started = true;
   _devFolders.watchAll();

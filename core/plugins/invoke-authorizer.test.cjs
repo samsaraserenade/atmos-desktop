@@ -107,10 +107,10 @@ test('a handler name that only looks like a wildcard is just a name', () => {
 
 test('reachOf: what one plugin may use of another', () => {
   const { reachOf, entries } = setup();
-  assert.deepEqual(reachOf(entries['plugin:weather'], 'service:media-metadata'), { ipc: ['read-tags'], events: [], methods: ['cover'] });
-  assert.deepEqual(reachOf(entries['plugin:finance'], 'service:media-metadata'), { ipc: ['read-tags', 'write-tags'], events: [], methods: ['cover', 'tags'] });
-  assert.deepEqual(reachOf(entries['plugin:finance'], 'service:no-exports'), { ipc: ['*'], events: ['*'], methods: ['*'] });
-  assert.deepEqual(reachOf(entries['plugin:finance'], 'service:missing'), { ipc: [], events: [], methods: [] });
+  assert.deepEqual(reachOf(entries['plugin:weather'], 'service:media-metadata'), { ipc: ['read-tags'], events: [], methods: ['cover'], config: [] });
+  assert.deepEqual(reachOf(entries['plugin:finance'], 'service:media-metadata'), { ipc: ['read-tags', 'write-tags'], events: [], methods: ['cover', 'tags'], config: [] });
+  assert.deepEqual(reachOf(entries['plugin:finance'], 'service:no-exports'), { ipc: ['*'], events: ['*'], methods: ['*'], config: [] });
+  assert.deepEqual(reachOf(entries['plugin:finance'], 'service:missing'), { ipc: [], events: [], methods: [], config: [] });
   assert.equal(reachOf(entries['plugin:finance'], 'plugin:finance'), null);
 });
 

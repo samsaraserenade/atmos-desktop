@@ -2,12 +2,10 @@
  * The user's location, on its way from the Location service to the
  * plugins that read it (atmos.location, "invokes": ["service:location"]).
  *
- * Location is an service (services/location, Atmos 0.21): it keeps
- * the location, and its Settings page sets it. Core keeps only this: what
- * the service last published, checked, handed to readers (Core is in the
- * middle so a reader needs only its declared permission, not the service's
- * exports) and sent to those following it. Nothing here is saved; the
- * service publishes again when it starts.
+ * Location is a plugin (services/location): its Settings page sets the place,
+ * kept in its atmos.state. This reads it there, checked, for readers, who need
+ * only their declared permission, and tells those following it when it
+ * changes. Nothing of Location's runs for that, and nothing here is saved.
  */
 
 const MAX_LABEL = 100;
@@ -23,65 +21,26 @@ export function cleanLocation(value) {
   return { lat, lon, label, mode: value.mode === 'manual' ? 'manual' : 'auto' };
 }
 
-/**
- * `running()`: whether the Location service is there to publish (else a
- * read is null at once); `later(fn, ms)`: a timer. A read before the
- * service's first word waits for it, `waitMs` at most; once a wait runs
- * out, every read waiting ends with it and later ones are null at once
- * until it speaks (a service that never does costs one wait, not one per
- * read). It stopping ends them too.
- */
-export function createLocationHub({ running = () => true, waitMs = 15000, later = (fn, ms) => setTimeout(fn, ms) } = {}) {
-  let value = null;
-  let heard = false;
-  let gaveUp = false;
-  const waiting = [];
+/** `read()`: the place Location keeps now (null: none, or Location isn't on). */
+export function createLocationHub({ read }) {
+  let told = 'null';
   const watchers = new Set();
-  const release = () => { for (const resolve of waiting.splice(0)) resolve(); };
-  const tell = () => {
-    for (const fn of [...watchers]) {
-      try { fn(value); } catch (error) { console.error('[location] watcher failed:', error); }
-    }
-  };
+  const now = async () => cleanLocation(await read());
   return {
-    /** The Location service says where you are (null: nowhere set). */
-    publish(input) {
-      const next = cleanLocation(input);
-      const changed = JSON.stringify(next) !== JSON.stringify(value);
-      value = next;
-      heard = true;
-      gaveUp = false;
-      release();
-      if (changed) tell();
-      return value;
-    },
-    /** The location, once the service has said (or null without it). */
-    async get() {
-      if (!heard && !gaveUp && running()) {
-        await new Promise(resolve => {
-          waiting.push(resolve);
-          later(() => {
-            if (!waiting.includes(resolve)) return; // it spoke (or stopped) in time
-            gaveUp = true;
-            release();
-          }, waitMs);
-        });
+    get: now,
+    /** What Location keeps may have changed: those following hear it if it did. */
+    async changed() {
+      const value = await now(), json = JSON.stringify(value);
+      if (json === told) return;
+      told = json;
+      for (const fn of [...watchers]) {
+        try { fn(value && { ...value }); } catch (error) { console.error('[location] watcher failed:', error); }
       }
-      return value ? { ...value } : null;
     },
     /** fn(location) on every change. Returns the unsubscribe. */
     subscribe(fn) {
       watchers.add(fn);
       return () => watchers.delete(fn);
-    },
-    /** The service stopped: nothing to read until it's back. */
-    forget() {
-      const had = value !== null;
-      value = null;
-      heard = false;
-      gaveUp = false;
-      release();
-      if (had) tell();
     },
   };
 }

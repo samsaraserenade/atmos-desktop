@@ -67,7 +67,7 @@
             { "type": "boolean" },
             {
               "allOf": [{ "$ref": "#/definitions/surface" }],
-              "properties": { "runsIn": { "description": "SDK 1.23, full access: where the boot frame runs. \"window\": in its panel's window, made hidden as Atmos starts and kept when closed, so the panel can use atmos.background(). \"background\": in Atmos's background window. A sandboxed one's is always there.", "enum": ["window", "background"] }, "sleeps": { "description": "SDK 1.29: it may be put to sleep after 3 idle minutes, to save memory. It starts again (boot.js runs anew, atmos.state kept) for a command, a call, a key or news from another frame, not for its own timers, which stop. Without it, it runs all the time.", "type": "boolean" }, "keys": { "description": "First-party: KeyboardEvent.code values its frame hears anywhere in Atmos.", "type": "array", "items": { "type": "string" } } }
+              "properties": { "runsIn": { "description": "SDK 1.23, full access: where the boot frame runs. \"window\": in its panel's window, made hidden as Atmos starts and kept when closed, so the panel can use atmos.background(). \"background\": in Atmos's background window. A sandboxed one's is always there.", "enum": ["window", "background"] }, "starts": { "description": "SDK 1.31: \"when-asked\": it isn't started at login, only once something asks it (a command, a call, a key, its place on the taskbar), and sleeps again after 3 idle minutes. It costs no memory until then; atmos.state is there when it starts. \"login\": the default.", "enum": ["login", "when-asked"] }, "sleeps": { "description": "SDK 1.29: it may be put to sleep after 3 idle minutes, to save memory. It starts again (boot.js runs anew, atmos.state kept) for a command, a call, a key or news from another frame, not for its own timers, which stop. Without it, it runs all the time.", "type": "boolean" }, "keys": { "description": "First-party: KeyboardEvent.code values its frame hears anywhere in Atmos.", "type": "array", "items": { "type": "string" } } }
             }
           ]
         },
@@ -144,7 +144,8 @@
       "properties": {
         "ipc": { "$ref": "#/definitions/shared" },
         "events": { "$ref": "#/definitions/shared" },
-        "methods": { "$ref": "#/definitions/shared" }
+        "methods": { "$ref": "#/definitions/shared" },
+        "config": { "description": "SDK 1.31: names of its atmos.state that others may read (atmos.config), with nothing of it running.", "allOf": [{ "$ref": "#/definitions/shared" }] }
       },
       "additionalProperties": false
     },

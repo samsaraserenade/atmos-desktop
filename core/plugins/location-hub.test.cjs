@@ -17,56 +17,26 @@ test('only a place on Earth, with a plain label', async () => {
   assert.equal(cleanLocation({ lat: 1, lon: 2 }).mode, 'auto');
 });
 
-test('a read waits for the service\'s first word; followers hear changes only', async () => {
+test('read from what Location keeps; followers hear changes only', async () => {
   const { createLocationHub } = await load();
-  const timers = [];
-  let running = true;
-  const hub = createLocationHub({ running: () => running, later: (fn, ms) => timers.push({ fn, ms }) });
+  let kept = null;
+  const hub = createLocationHub({ read: async () => kept });
   const heard = [];
-  hub.subscribe(value => heard.push(value));
-  const early = hub.get();
-  hub.publish({ lat: 48.85, lon: 2.35, label: 'Paris', mode: 'manual' });
-  assert.deepEqual(await early, { lat: 48.85, lon: 2.35, label: 'Paris', mode: 'manual' });
-  hub.publish({ lat: 48.85, lon: 2.35, label: 'Paris', mode: 'manual' });
-  assert.equal(heard.length, 1, 'the same again: nothing to tell');
-  hub.publish(null);
-  assert.deepEqual(heard, [{ lat: 48.85, lon: 2.35, label: 'Paris', mode: 'manual' }, null]);
-  // The service gone: null at once.
-  hub.forget();
-  running = false;
+  const off = hub.subscribe(value => heard.push(value));
   assert.equal(await hub.get(), null);
-  // Running but silent: the wait ends, and the next reads don't wait again.
-  running = true;
-  timers.splice(0); // the first read's, long answered
-  const late = [hub.get(), hub.get()];
-  assert.equal(timers.length, 2);
-  timers.shift().fn(); // the first wait runs out: both end
-  assert.deepEqual(await Promise.all(late), [null, null]);
-  timers.shift().fn(); // the second's timer: nothing left to do
-  assert.equal(await hub.get(), null);
-  assert.equal(timers.length, 0, 'given up: null at once');
-  // Until it speaks; stopped and back, a read waits for it again.
-  hub.publish({ lat: 1, lon: 2 });
-  assert.deepEqual(await hub.get(), { lat: 1, lon: 2, label: null, mode: 'auto' });
-  hub.forget();
-  const again = hub.get();
-  assert.equal(timers.length, 1);
-  hub.publish(null);
-  assert.equal(await again, null);
-  timers[0].fn(); // its timer, after it spoke: nothing
-  assert.equal(timers[0].ms, 15000);
-  // Stopped while a read waits: it ends at once; its old timer, firing
-  // once the service is back, gives nothing up.
-  hub.forget();
-  timers.splice(0);
-  const waitingWhenStopped = hub.get();
-  hub.forget();
-  assert.equal(await waitingWhenStopped, null);
-  hub.publish({ lat: 3, lon: 4 });
-  timers[0].fn();
-  hub.forget();
-  const afterBack = hub.get();
-  assert.equal(timers.length, 2, 'a read waits again: nothing was given up');
-  hub.publish({ lat: 5, lon: 6 });
-  assert.equal((await afterBack).lat, 5);
+  await hub.changed();
+  assert.equal(heard.length, 0, 'none before, none now: nothing to tell');
+  kept = { lat: 48.85, lon: 2.35, label: 'Paris', mode: 'manual', extra: 'not told' };
+  const paris = { lat: 48.85, lon: 2.35, label: 'Paris', mode: 'manual' };
+  assert.deepEqual(await hub.get(), paris);
+  await hub.changed();
+  await hub.changed();
+  assert.deepEqual(heard, [paris], 'told once');
+  kept = { lat: 'x' };
+  await hub.changed();
+  assert.deepEqual(heard, [paris, null], 'what isn\'t a place is none');
+  off();
+  kept = { lat: 1, lon: 2 };
+  await hub.changed();
+  assert.equal(heard.length, 2);
 });

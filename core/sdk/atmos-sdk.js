@@ -20,7 +20,7 @@
  *                 contextMenu, clipboard, panel, invoke, listen, call,
  *                 expose, library, wallpaper, fetch, location,
  *                 lifecycle, commands (1.3),
- *                 shortcuts (1.8), files (save, 1.10), midi (1.10),
+ *                 shortcuts (1.8), files (save, 1.10), midi (1.10), config (1.31),
  *                 ready, SDK_VERSION
  *   experimental  notifications
  *   full access   surface.onKey, background(), legacy.*, web,
@@ -32,7 +32,7 @@
  * The SDK itself is MIT-licensed (LICENSE beside this file).
  */
 
-export const SDK_VERSION = '1.30.0';
+export const SDK_VERSION = '1.31.0';
 
 let port = null;
 let nextId = 1;
@@ -841,6 +841,27 @@ async function atmosFetch(input, init = undefined) {
 }
 export { atmosFetch as fetch };
 
+// ── atmos.config ─────────────────────────────────────────────────────────────
+/**
+ * SDK 1.31: values another plugin keeps and shares. That plugin lists names of
+ * its own atmos.state in "exports": { "config": { "teams": "all" } }; Atmos has
+ * them, so nothing of it need be running. Needs "invokes": ["plugin:<id>"].
+ *   get(plugin)          { teams: … }: what it shares with yours, or null when it isn't installed (or is off)
+ *   onChange(plugin, fn) the same, whenever one of them changes; returns a function that stops it
+ */
+const configApi = Object.freeze({
+  get: plugin => ask('config.get', plugin),
+  onChange(plugin, fn) {
+    if (typeof fn !== 'function') throw new TypeError('atmos.config.onChange(plugin, fn): fn must be a function');
+    let stopped = false, unsubscribe = null;
+    ask('config.subscribe', plugin).then(
+      target => { if (!stopped) unsubscribe = subscribe(`config:${target}`, fn); },
+      error => console.error(`[atmos-sdk] cannot follow the config of ${plugin}:`, error.message));
+    return () => { stopped = true; unsubscribe?.(); };
+  },
+});
+export { configApi as config };
+
 // ── atmos.location ───────────────────────────────────────────────────────────
 /**
  * The user's location as set in Atmos (Settings → Appearance → Location),
@@ -1454,7 +1475,7 @@ const nowPlayingApi = Object.freeze({
 export { nowPlayingApi as nowPlaying };
 
 /**
- * atmos.midi (1.10): what MIDI keyboards and controllers play, for an
+ * atmos.midi (1.10): what MIDI keyboards and controllers play, for a
  * plugin declaring "midi" in plugin.json "permissions.browser".
  * Channel messages only (notes, pressure, controls, program changes, pitch
  * bend), input only: never system-exclusive or other system messages. Atmos
@@ -1485,7 +1506,7 @@ export { midiApi as midi };
 
 const atmos = Object.freeze({
   SDK_VERSION, ready, plugin: extension, extension, surface, state, events, appearance, contextMenu, clipboard, panel, taskbar,
-  invoke, listen, call, expose, library, wallpaper, fetch: atmosFetch, location: locationApi, lifecycle,
+  invoke, listen, call, expose, library, wallpaper, fetch: atmosFetch, config: configApi, location: locationApi, lifecycle,
   commands: commandsApi, shortcuts: shortcutsApi, files: filesApi, folders: foldersApi, midi: midiApi, nowPlaying: nowPlayingApi,
   notifications,
   legacy, background, web,

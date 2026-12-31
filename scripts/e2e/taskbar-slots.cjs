@@ -46,6 +46,11 @@ extension('sky', { displayName: 'Sky', contributes: { panel: { label: 'Sky' }, b
   'boot.js': "import atmos from 'atmos-sdk';\nlet sub = 'Rain';\nconst say = () => atmos.taskbar.set({ text: '4°', sub, tone: 'up', whenCaptured: { text: 'Weather' } });\nsay();\natmos.taskbar.onRightClick(() => { sub = sub === 'Rain' ? 'Wet' : 'Rain'; say(); });\n",
   'panel.js': "document.body.textContent = 'Sky';\n",
 });
+// Waits to be asked, or for its place on the taskbar.
+extension('moon', { displayName: 'Moon', contributes: { panel: { label: 'Moon' }, boot: { starts: 'when-asked' }, taskbar: { label: 'Moon now' } } }, {
+  'boot.js': "import atmos from 'atmos-sdk';\natmos.taskbar.set({ text: 'Full' });\n",
+  'panel.js': "document.body.textContent = 'Moon';\n",
+});
 extension('no-slot', { displayName: 'No Slot', contributes: { boot: true } }, {
   'boot.js': "import atmos from 'atmos-sdk';\natmos.taskbar.set({ text: 'hi' }).then(() => atmos.state.set({ said: 'taken' }), error => atmos.state.set({ said: error.message }));\n",
 });
@@ -118,7 +123,7 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     await sleep(400);
     await bar.click('.taskbar-slot[data-tray="plugin:clock"]');
     check('…clicked again: the date under it', await until(async () => (await clockLines()).sub === both.sub) && (await clockLines()).size === both.size, await clockLines());
-    for (const id of ['word-clock', 'sky', 'no-slot']) await approve(page, id);
+    for (const id of ['word-clock', 'sky', 'moon', 'no-slot']) await approve(page, id);
     const turn = (key, on) => page.evaluate(([name, value]) => window.atmosCore.taskbar.turnSlot(name, value), [key, on]);
     const enable = (id, on) => page.evaluate(([name, value]) => window.atmosCore.setPluginEnabled('plugin', name, value), [id, on]);
     await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock');
@@ -220,6 +225,15 @@ const approve = (page, id) => page.evaluate(async name => { const item = (await 
     await stop();
     ({ page, bar } = await start('again'));
     check('after a restart: the same, in that order', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky'), await slots(bar));
+
+    current = 'one that waits to be asked';
+    const moonRuns = () => app.windows().some(w => !w.isClosed() && w.frames().some(frame => frame.url().includes(`${encodeURIComponent('plugin:moon')}&surface=boot`)));
+    const inBackground = () => app.windows().some(w => !w.isClosed() && w.url().includes('background.html') && w.frames().some(frame => frame.url().includes(`${encodeURIComponent('plugin:moon')}&surface=boot`)));
+    check('Moon waits to be asked: approved and on, it isn\'t started', !moonRuns());
+    await page.evaluate(() => window.atmosCore.taskbar.turnSlot('plugin:moon', true));
+    check('…its place on the taskbar turned on: it starts, in the background window, and says its words', await until(async () => (await slots(bar)).some(slot => slot.text === 'Full')) && inBackground(), await slots(bar));
+    await page.evaluate(() => window.atmosCore.taskbar.turnSlot('plugin:moon', false));
+    check('…and off: gone from there', await until(async () => await keys(bar) === 'plugin:word-clock,plugin:clock,plugin:sky'), await slots(bar));
 
     current = 'the places';
     const at = key => bar.evaluate(name => { const element = document.querySelector(`[data-tray="${name}"]`), rect = element.getBoundingClientRect(); return { side: element.parentElement.dataset.side, left: rect.left, right: rect.right, middle: rect.left + rect.width / 2 }; }, key);

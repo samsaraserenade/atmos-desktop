@@ -218,6 +218,7 @@ export function createPluginBridge({ extension, surface, post, deps }) {
   const waitingCalls = new Set(); // calls waiting for their service to start: cancelled if the frame goes
   let wallpaperWatch = null;
   let locationWatch = null;
+  const configWatches = new Map(); // "kind:id" -> stops following its config
   let webWatch = null;
   let menuChosenAt = null;         // when you last chose from this frame's own Atmos menu (clipboard.write)
   const menuChosen = () => { menuChosenAt = Date.now(); };
@@ -296,6 +297,12 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     if (!shares(target, kind, name)) {
       throw new BridgeError(`${target} doesn't share its '${name}' ${NOUNS[kind]} with ${whom} ("exports.${kind}" in its plugin.json)`);
     }
+  };
+  const requireConfig = (named, what) => {
+    const { target } = requireTarget(named, what);
+    if (target === self) throw new BridgeError(`atmos.config is another plugin's; ${self}'s own is atmos.state`, 'TypeError');
+    if (reach[target] && !reach[target].config?.length) throw new BridgeError(`${target} shares no config with ${whom} ("exports.config" in its plugin.json)`);
+    return target;
   };
   const fullEventName = name => {
     if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9:._-]*$/i.test(name)) throw new BridgeError('event names use letters, numbers and - _ . :', 'TypeError');
@@ -432,6 +439,15 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     'location.subscribe': () => {
       requireTarget(LOCATION, 'follow the location from');
       if (!locationWatch) locationWatch = deps.location.subscribe(value => post({ topic: 'location', payload: value }));
+    },
+
+    // What another plugin keeps in its atmos.state and shares ("exports.config"): Atmos has it, so nothing of that
+    // plugin's need run. null when it isn't installed, or is off.
+    'config.get': named => deps.config.get(requireConfig(named, 'read the config of'), self),
+    'config.subscribe': named => {
+      const target = requireConfig(named, 'follow the config of');
+      if (!configWatches.has(target)) configWatches.set(target, deps.config.subscribe(target, self, value => post({ topic: `config:${target}`, payload: value })));
+      return target;
     },
 
     // atmos.fetch(): an HTTP request the main process makes for the frame,
@@ -959,6 +975,8 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     wallpaperWatch = null;
     locationWatch?.();
     locationWatch = null;
+    for (const stop of configWatches.values()) stop();
+    configWatches.clear();
     webWatch?.();
     webWatch = null;
     // A panel that goes takes its page with it (the tab stays open).

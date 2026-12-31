@@ -237,7 +237,9 @@ function describeContributions(entry, files) {
       runsIn: surface === 'boot' ? wishes.runsIn : null,
       // Whether it may be put to sleep when idle (plugin-frame-sleep.js): a boot frame, whose work is out of
       // sight, only if it says so; any other hidden one, but an app's, whose engine works with it.
-      sleeps: surface === 'boot' ? def?.sleeps === true && !wishes.runsIn : !wishes.runsIn,
+      sleeps: surface === 'boot' ? (def?.sleeps === true || def?.starts === 'when-asked') && !wishes.runsIn : !wishes.runsIn,
+      // Whether it waits to be started until something asks it (a command, a call, a key), then sleeps again.
+      whenAsked: surface === 'boot' && def?.starts === 'when-asked' && !wishes.runsIn,
       // Keys a boot frame hears wherever they are pressed in Atmos (outside
       // text fields): KeyboardEvent.code values such as "Space". Full access.
       keys: surface === 'boot' && entry.access !== 'sandboxed' && Array.isArray(def?.keys)

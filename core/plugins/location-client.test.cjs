@@ -20,41 +20,24 @@ function fakeRelay(answers = {}) {
   };
 }
 
-test('reads ask the hub in the background window, as the reader, saying whether the service runs', async () => {
+test('reads ask the hub in the desktop window, as the reader', async () => {
   const { createLocationClient } = await load();
   const relay = fakeRelay({ get: { lat: 51.5, lon: -0.12, label: 'London', mode: 'manual' } });
-  const client = createLocationClient({ running: () => true, ...relay });
+  const client = createLocationClient(relay);
   assert.deepEqual(await client.get('plugin:weather'), { lat: 51.5, lon: -0.12, label: 'London', mode: 'manual' });
-  assert.deepEqual(relay.asked, ['hub plugin:weather hub:location get {"running":true}']);
+  assert.deepEqual(relay.asked, ['hub plugin:weather hub:location get null']);
 });
 
 test('the hub out of reach: a read is null, never an error for the frame', async () => {
   const { createLocationClient } = await load();
-  const client = createLocationClient({ running: () => true, ...fakeRelay({ get: new Error("hub:location isn't running") }) });
+  const client = createLocationClient(fakeRelay({ get: new Error("hub:location isn't running") }));
   assert.equal(await client.get('plugin:weather'), null);
-});
-
-test('what the service publishes goes to the hub, and again if the hub\'s window starts over; forget stops that', async () => {
-  const { createLocationClient } = await load();
-  const relay = fakeRelay();
-  const client = createLocationClient({ running: () => true, ...relay });
-  relay.push('host:ready', null);
-  assert.equal(relay.asked.length, 0, 'nothing published yet: nothing sent');
-  await client.publish({ lat: 1, lon: 2, label: null, mode: 'auto' });
-  relay.push('host:ready', null);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(relay.asked.filter(line => / publish /.test(line)).length, 2, 'published, then again for the new window');
-  client.forget();
-  relay.push('host:ready', null);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(relay.asked.filter(line => / publish /.test(line)).length, 2, 'stopped: not sent again');
-  assert.ok(relay.asked.some(line => / forget null$/.test(line)));
 });
 
 test('the hub\'s changes reach the frames following it here', async () => {
   const { createLocationClient } = await load();
   const relay = fakeRelay();
-  const client = createLocationClient({ running: () => true, ...relay });
+  const client = createLocationClient(relay);
   const heard = [];
   const off = client.subscribe(value => heard.push(value));
   relay.push('hub:location', { lat: 3, lon: 4, label: 'Here', mode: 'manual' });

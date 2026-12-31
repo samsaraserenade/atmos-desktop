@@ -62,7 +62,7 @@ const THEME_VARS = Object.freeze([
 ]);
 const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
-export const SDK_VERSION = '1.30.0';
+export const SDK_VERSION = '1.31.0';
 
 const _states = new Map();   // "kind:id" -> { plugin, value }: each plugin's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>
@@ -394,6 +394,8 @@ function _broadcast(extensionKey, topic, payload, except = null) {
   }
   for (const controller of _frameControllers.values()) {
     if (controller.extensionKey !== extensionKey || !controller.asleep) continue;
+    // One that waits to be asked reads what changed when it next starts; only its place on the taskbar asks.
+    if (controller.whenAsked && !topic.startsWith('taskbar.')) continue;
     void controller.wake().then(awake => { if (awake) controller.post({ topic, payload }); });
   }
 }
@@ -646,14 +648,45 @@ window.addEventListener('pagehide', _flushStates);
 window.addEventListener('beforeunload', _flushStates);
 
 function _replaceState(extension, value, from, tag = null) {
-  const record = _stateFor(extension);
+  const record = _stateFor(extension), before = record.value;
   record.value = structuredClone(value);
   _writeState(key(extension));
   _broadcast(key(extension), 'state', structuredClone(record.value), from);
   // Its frames in the other windows hear it too (the main process tells only
   // those that speak for it; `tag`: the change was one of theirs, so not its sender).
   if (_inShellDesktop) relayPush('state', { ref: key(extension), value: _plainCopy(record.value), tag });
+  _configChanged(key(extension), before);
 }
+
+// ── What plugins share of their config ("exports.config", atmos.config) ──
+// A plugin's shared values are some of its atmos.state, which the window that
+// keeps every plugin's state gives out: the plugin itself need not run.
+const _configWatchers = new Map(); // "reader target" -> Set(fn), for the frames here
+/** What `reader` may see of `target`'s state (as the main process worked out: its "reach"), or null: not here, or off. */
+function _configOf(target, reader, value = undefined) {
+  const names = _framed.get(reader)?.frame?.reach?.[target]?.config || [], extension = _framed.get(target);
+  if (!extension || !names.length || _stopped.has(target) || _incompatible.has(target)) return null;
+  const state = value ?? _stateFor(extension).value;
+  return _plainCopy(Object.fromEntries(names.filter(name => Object.hasOwn(state, name)).map(name => [name, state[name]])));
+}
+function _tellConfig(target, reader, value) {
+  for (const fn of [..._configWatchers.get(`${reader} ${target}`) || []]) {
+    try { fn(structuredClone(value)); } catch (error) { console.error('[extension-frames] config listener failed:', error); }
+  }
+}
+/** `target`'s state changed from `before` (null: it stopped): each plugin that reads something of it is told, if that changed. */
+function _configChanged(target, before) {
+  if (_awayFromDesktop) return;
+  for (const [reader, extension] of _framed) {
+    if (reader === target || !extension.frame?.reach?.[target]?.config?.length) continue;
+    const value = _configOf(target, reader);
+    if (before && JSON.stringify(value) === JSON.stringify(_configOf(target, reader, before))) continue;
+    _tellConfig(target, reader, value);
+    if (_inShellDesktop) relayPush('config', { ref: target, to: reader, value });
+  }
+  if (target === LOCATION_SERVICE) void _location.changed();
+}
+if (_awayFromDesktop) onPush('config', ({ ref, to, value } = {}) => _tellConfig(ref, to, value ?? null));
 
 // The same limit as the bridge's (plugin-bridge.js checkSize): a change from the other window is checked here.
 const MAX_STATE_CHARS = 1024 * 1024;
@@ -717,6 +750,20 @@ const _deps = {
     },
   },
   events: { emit: _emitEvent, on },
+  config: {
+    async get(target, reader) {
+      if (_awayFromDesktop) return relayRequest('config', reader, target, null);
+      await _registeredNow;
+      await _stateReady;
+      return _configOf(target, reader);
+    },
+    subscribe(target, reader, fn) {
+      const k = `${reader} ${target}`;
+      if (!_configWatchers.has(k)) _configWatchers.set(k, new Set());
+      _configWatchers.get(k).add(fn);
+      return () => { const all = _configWatchers.get(k); all?.delete(fn); if (!all?.size) _configWatchers.delete(k); };
+    },
+  },
   appearance: _appearance,
   appFontData: _appFontData,
   // `owner` is the calling plugin ("plugin:<id>"): the image it sets is
@@ -804,14 +851,13 @@ const _deps = {
   // keeps the frame awake while one is pending.
   fetch: (caller, requestId, request) => window.atmosCore.extensionFetch(caller, requestId, request),
   fetchAbort: (caller, requestId) => window.atmosCore.abortPluginFetch?.(caller, requestId),
-  // atmos.location: what the Location service (services/location) last
-  // published; the bridge checks who may read it, and that only the
-  // service publishes.
+  // atmos.location: the place the Location service keeps (location-hub.js); the bridge checks who may read it.
   location: {
     get: caller => _location.get(caller),
     /** Calls fn with the location whenever it changes. Returns the unsubscribe. */
     subscribe: fn => _location.subscribe(fn),
-    publish: value => _location.publish(value),
+    /** Location 1.0.3 and older said it here; it's read from what they keep. */
+    publish() {},
     /** The location Atmos kept before 0.21 (location-legacy.js): the desktop window's. */
     takeEarlier: () => (_inBackground ? relayRequest('state', LOCATION_SERVICE, LOCATION_SERVICE, { op: 'take-earlier' }) : takeEarlierLocation()),
     /**
@@ -855,26 +901,22 @@ const _deps = {
   },
 };
 
-// The Location service (services/location): what it publishes
-// goes to readers through here. Without it running, a read is null at once.
+// The Location service (services/location): the place in its atmos.state, which
+// the desktop window keeps, goes to readers from there; nothing of it runs. The
+// other windows' frames ask through the relay.
 const LOCATION_SERVICE = 'service:location';
 const _locationRunning = () => _framed.get(LOCATION_SERVICE)?.access !== undefined && _framed.get(LOCATION_SERVICE).access !== 'sandboxed'
   && !_stopped.has(LOCATION_SERVICE) && !_incompatible.has(LOCATION_SERVICE);
-// With the shell's windows, the hub lives in the background window, with the
-// Location service's boot frame (4c); the desktop window reaches it through
-// the relay. A reader there says whether the service runs (its own list), in
-// case its boot frame isn't here.
-let _locationAskedRunning = false;
-const _location = _inShellDesktop || _inPanelWindow
-  ? createLocationClient({ running: _locationRunning, request: relayRequest, onPush })
+const _location = _awayFromDesktop
+  ? createLocationClient({ request: relayRequest, onPush })
   : createLocationHub({
-    running: () => _locationRunning() || (_inBackground && _locationAskedRunning),
-    // In the background window: a wait for the first word shorter than the relay's own (15 s), so a read answers.
-    ...(_inBackground ? { waitMs: 10000 } : {}),
+    async read() {
+      await _registeredNow;
+      await _stateReady;
+      return _locationRunning() ? _stateFor(_framed.get(LOCATION_SERVICE)).value.location : null;
+    },
   });
-if (_inBackground) {
-  _location.subscribe(value => relayPush('hub:location', value));
-}
+if (_inShellDesktop) _location.subscribe(value => relayPush('hub:location', value));
 
 /**
  * What a frame may know about the wallpaper: its mode and a small copy of
@@ -1326,7 +1368,7 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
         entry: `${base}${surface.entry}`,
         appearance: _appearance(),
         // Atmos's own keys (keymap.mjs), which the SDK takes before the
-        // plugin's code sees them, even while typing; and the keys an
+        // plugin's code sees them, even while typing; and the keys a
         // plugin's background frame declared ("keys": ["Space"]), which
         // it hands over outside fields and buttons unless the frame took
         // the key itself (never both).
@@ -1389,12 +1431,6 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
     record.bridge?.dispose();
     record.port?.close();
     _frames.get(key(extension))?.delete(record);
-    // Its last frame gone (stopped, turned off).
-    if (!_frames.get(key(extension))?.size) {
-      // The Location service gone (its last frame): nothing to read until it's back.
-      // (Not its settings page closing here while its boot frame runs in the background window.)
-      if (key(extension) === LOCATION_SERVICE && !_elsewhere.has(LOCATION_SERVICE)) _location.forget();
-    }
     iframe.remove();
     if (glassLayer) {
       glassLayer.remove();
@@ -1441,6 +1477,7 @@ function _createFrame(extension, surface, container, options = {}) {
     get element() { return current?.element ?? null; },
     get record() { return current?.record ?? null; },
     get asleep() { return sleeping; },
+    whenAsked: surface.whenAsked === true,
     get disposed() { return disposed; },
     get ready() { return current?.ready ?? initialReady ?? Promise.resolve(false); },
     post(message) { return current?.post(message); },
@@ -1461,7 +1498,7 @@ function _createFrame(extension, surface, container, options = {}) {
       if (disposed) return Promise.resolve(false);
       if (current && !sleeping) return Promise.resolve(true);
       if (waking) return waking;
-      const handle = _mountFrame(extension, surface, container, options, controller);
+      const handle = mount();
       current = handle;
       sleeping = false;
       if (_sleepPolicy.get(sleepKey)) _sleepPolicy.wake(sleepKey);
@@ -1484,14 +1521,25 @@ function _createFrame(extension, surface, container, options = {}) {
     },
   };
 
+  // The frame made, now or as it wakes: its plugin stopped, it goes for good.
+  function mount() {
+    const handle = _mountFrame(extension, surface, container, options, controller);
+    handle.record.stop = () => {
+      controller.dispose();
+      if (surface.type === 'panel' || surface.type === 'settings') _stoppedNote(extension, container);
+    };
+    return handle;
+  }
+
   _frameControllers.set(sleepKey, controller);
-  const handle = _mountFrame(extension, surface, container, options, controller);
-  current = handle;
-  initialReady = handle.ready;
-  handle.record.stop = () => {
-    controller.dispose();
-    if (surface.type === 'panel' || surface.type === 'settings') _stoppedNote(extension, container);
-  };
+  // Waits to be asked: nothing is made until it wakes.
+  if (options.asleep) {
+    sleeping = true;
+    initialReady = Promise.resolve(true);
+    return controller;
+  }
+  current = mount();
+  initialReady = current.ready;
   _sleepPolicy.register({ key: sleepKey, extension: extensionKey, surface: surface.type, visible: controller.isVisible(), focused: controller.isFocused() });
   if (surface.sleeps === false) controller.setBusy('stays', true);
   if (_sounding) controller.setBusy('sound', true);
@@ -1588,26 +1636,33 @@ function _registerContribution(extension, surface) {
       });
       return;
     }
+    const start = asleep => {
+      if (!_hiddenHost) {
+        _hiddenHost = document.createElement('div');
+        _hiddenHost.id = 'atmos-extension-boot-frames';
+        _hiddenHost.hidden = true;
+        document.body.appendChild(_hiddenHost);
+      }
+      const frame = _createFrame(extension, { ...surface, type: 'boot' }, _hiddenHost, { hidden: true, asleep });
+      _bootFrames.set(key(extension), frame);
+      // Keys it declared ("keys": ["Space"]) pressed anywhere in Atmos
+      // outside a text field (frames pass on keys that aren't typing).
+      // In the background window they come from the desktop's (the relay).
+      // A sleeping frame wakes for its key.
+      if (!_inBackground) _takeBootKeys(extension, surface.keys, code => {
+        void frame.wake().then(awake => { if (awake) frame.post({ topic: 'key', payload: { code } }); });
+      });
+      return frame;
+    };
+    // "starts": "when-asked": there to be asked, and nothing of it made yet; on the taskbar, it runs as any other does.
+    if (surface.whenAsked && !_onTaskbar(extension)) { start(true); return; }
     registerBootHook(`${extension.kind}:${extension.id}`, {
       order: surface.order,
       async run() {
         if (_stopped.has(key(extension))) return;
-        if (!_hiddenHost) {
-          _hiddenHost = document.createElement('div');
-          _hiddenHost.id = 'atmos-extension-boot-frames';
-          _hiddenHost.hidden = true;
-          document.body.appendChild(_hiddenHost);
-        }
         // Lives for the whole session: background work and services' exposed methods.
-        const frame = _createFrame(extension, { ...surface, type: 'boot' }, _hiddenHost, { hidden: true });
-        _bootFrames.set(key(extension), frame);
-        // Keys it declared ("keys": ["Space"]) pressed anywhere in Atmos
-        // outside a text field (frames pass on keys that aren't typing).
-        // In the background window they come from the desktop's (the relay).
-        // A sleeping frame wakes for its key.
-        if (!_inBackground) _takeBootKeys(extension, surface.keys, code => {
-          void frame.wake().then(awake => { if (awake) frame.post({ topic: 'key', payload: { code } }); });
-        });
+        const frame = start(false);
+        if (surface.whenAsked) frame.setBusy('taskbar', true);
         const timeout = new Promise(resolve => setTimeout(() => resolve(false), BOOT_TIMEOUT_MS));
         if (!await Promise.race([frame.ready, timeout])) {
           console.warn(`[extension-frames] ${extension.kind} '${extension.id}' boot frame did not connect within ${BOOT_TIMEOUT_MS / 1000}s`);
@@ -1616,6 +1671,17 @@ function _registerContribution(extension, surface) {
     });
   }
 }
+
+const _onTaskbar = extension => !!extension.frame?.slot && (extension.frame.slot.only || extension.frame.slot.shown);
+// An app's place on the taskbar turned on or off: one that waits to be asked runs while it's there.
+window.atmosCore?.taskbar?.onSlotTurned?.((ref, on) => {
+  const extension = _framed.get(ref), frame = _bootFrames.get(ref);
+  if (!extension?.frame?.slot || _stopped.has(ref)) return;
+  extension.frame.slot.shown = on;
+  if (!frame?.whenAsked) return;
+  if (!on) { frame.setBusy('taskbar', false); return; }
+  void frame.wake().then(() => { if (extension.frame.slot.shown) frame.setBusy('taskbar', true); });
+});
 
 /**
  * The keys a boot frame declared ("keys": ["Space"]), pressed anywhere in Atmos outside a text field, given to
@@ -1819,6 +1885,7 @@ function _registerFramed({ plugins = [], services = [] }) {
       register(extension, surface);
     }
   }
+  if (_framed.has(LOCATION_SERVICE) && !_awayFromDesktop) void _location.changed();
   return framed.length;
 }
 
@@ -1841,6 +1908,7 @@ export function stopPlugins(refs = [], { reason = 'approval' } = {}) {
     if (reason === 'removed') _removedStops.add(ref);
     if (reason === 'forgot') _forgottenStops.add(ref);
     _midiListeners.delete(ref);
+    _configChanged(ref, null);
     count += 1;
     for (const record of [...(_frames.get(ref) || [])]) record.stop?.();
     for (const controller of [..._frameControllers.values()]) {
@@ -2087,17 +2155,6 @@ if (_inBackground || _inPanelWindow) {
     return null;
   });
 }
-if (_inBackground) {
-  // The Location hub (step 4b), with the Location service's boot frame (4c).
-  onRelay('hub', async ({ target, payload }) => {
-    if (target !== 'hub:location') throw new Error(`${target} isn't here`);
-    const args = payload.args;
-    if (payload.op === 'get') { _locationAskedRunning = args.running === true; return _location.get(); }
-    if (payload.op === 'publish') { _locationAskedRunning = true; return _location.publish(args.value); }
-    if (payload.op === 'forget') { _locationAskedRunning = false; _location.forget(); return null; }
-    throw new Error(`no ${payload.op} here`);
-  });
-}
 if (_inShellDesktop) {
   // Every plugin's state, kept here, for its frames in the background window.
   onRelay('state', async ({ caller, payload }) => {
@@ -2116,6 +2173,7 @@ if (_inShellDesktop) {
     }
     throw new Error(`no ${payload.op} here`);
   });
+  onRelay('config', async ({ caller, target }) => { await _registeredNow; await _stateReady; return _configOf(target, caller); });
   // A boot frame there showing its panel (atmos.panel.show()); not while it runs a command "here".
   onRelay('panel', async ({ caller }) => {
     await _registeredNow;
@@ -2136,6 +2194,8 @@ if (_inShellDesktop) {
       await _deps.wallpaper.set(new File([bytes], name, { type }), caller);
       return null;
     }
+    // Where you are, for the other windows' frames that may know (the main process checked).
+    if (target === 'hub:location' && payload.op === 'get') return _location.get();
     throw new Error(`${target} isn't here`);
   });
   // The wallpaper changed: the other windows read it again (hub:wallpaper get).

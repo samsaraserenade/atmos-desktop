@@ -13,13 +13,13 @@ function setup({ timeoutMs = 1000 } = {}) {
   const stranger = contents(3);
   const roles = createWindowRoles({ fromAtmosPage: event => event.sender !== stranger });
   roles.assign(desktop, { role: ROLE.desktop });
-  roles.assign(background, { role: ROLE.background, extensions: ['service:location'] });
-  const homes = { 'service:location': background, 'hub:location': background, 'plugin:finance': desktop, 'window:background': background, 'window:desktop': desktop };
+  roles.assign(background, { role: ROLE.background, extensions: ['service:location', 'plugin:weather'] });
+  const homes = { 'service:location': background, 'hub:location': desktop, 'plugin:finance': desktop, 'window:background': background, 'window:desktop': desktop };
   const timers = [];
   const relay = createFrameRelay({
     roles, timeoutMs,
     // 4c: every plugin's state, and its panel, in the desktop window.
-    homeOf: (target, kind) => ((kind === 'state' || kind === 'panel') && /^(plugin|service):/.test(target) ? desktop : homes[target] || null),
+    homeOf: (target, kind) => ((kind === 'state' || kind === 'panel' || kind === 'config') && /^(plugin|service):/.test(target) ? desktop : homes[target] || null),
     send: (to, message) => to.sent.push(message),
     setTimer: (fn, ms) => { const timer = { fn, ms }; timers.push(timer); return timer; },
     clearTimer: timer => { if (timer) timer.cleared = true; },
@@ -76,7 +76,7 @@ test('only the kinds it knows, in their shapes, to targets that exist elsewhere'
 
 test('a reply is taken only from the window asked, once', async () => {
   const { relay, desktop, background, stranger } = setup();
-  const answer = relay.request(from(desktop), { kind: 'ping', caller: 'plugin:finance', target: 'hub:location', payload: null });
+  const answer = relay.request(from(desktop), { kind: 'ping', caller: 'plugin:finance', target: 'service:location', payload: null });
   const { id } = background.sent[0];
   assert.equal(relay.reply(from(desktop), { id, ok: true, result: 'forged' }), false, 'not the window asked');
   assert.equal(relay.reply(from(stranger), { id, ok: true, result: 'forged' }), false);
@@ -130,24 +130,42 @@ test('the background page\'s import map is index.html\'s, character for characte
 
 test('a hub\'s operations, only those it has, in their shapes, from those who may', async () => {
   const { relay, desktop, background } = setup();
-  const ask = (caller, payload) => relay.request(from(desktop), { kind: 'hub', caller, target: 'hub:location', payload });
-  void ask('plugin:weather', { op: 'get', args: { running: true } });
-  void ask('service:location', { op: 'publish', args: { value: { lat: 51.5, lon: -0.1, label: 'London' } } });
-  void ask('service:location', { op: 'publish', args: { value: null } });
-  void ask('service:location', { op: 'forget', args: null });
-  assert.deepEqual(background.sent.map(message => `${message.caller} ${message.payload.op}`),
-    ['plugin:weather get', 'service:location publish', 'service:location publish', 'service:location forget']);
+  const ask = (caller, payload) => relay.request(from(background), { kind: 'hub', caller, target: 'hub:location', payload });
+  void ask('plugin:weather', { op: 'get', args: null });
+  void ask('service:location', { op: 'get', args: null });
+  assert.deepEqual(desktop.sent.map(message => `${message.caller} ${message.payload.op}`), ['plugin:weather get', 'service:location get']);
   for (const [caller, payload, why] of [
-    ['plugin:weather', { op: 'publish', args: { value: null } }, 'only the Location service publishes'],
-    ['plugin:weather', { op: 'forget', args: null }, 'nor forgets'],
+    ['service:location', { op: 'publish', args: { value: null } }, 'nothing is published: it\'s read from what Location keeps'],
     ['plugin:weather', { op: 'eval', args: null }, 'no such op'],
     ['plugin:weather', { op: '__proto__', args: null }, 'nor that'],
-    ['plugin:weather', { op: 'get', args: { running: 'yes' } }, 'running a boolean'],
-    ['plugin:weather', { op: 'get', args: { running: true, extra: 1 } }, 'nothing more'],
-    ['plugin:weather', { op: 'get', args: { running: true }, more: 1 }, 'nothing beside op and args'],
-    ['service:location', { op: 'publish', args: { value: [1, 2] } }, 'a location is an object or null'],
+    ['plugin:weather', { op: 'get', args: { running: true } }, 'nothing with it'],
+    ['plugin:weather', { op: 'get', args: null, more: 1 }, 'nothing beside op and args'],
   ]) await assert.rejects(ask(caller, payload), /payload refused/, why);
-  await assert.rejects(relay.request(from(desktop), { kind: 'hub', caller: 'plugin:weather', target: 'plugin:finance', payload: { op: 'get', args: { running: true } } }), /payload refused/, 'only hubs');
+  await assert.rejects(relay.request(from(desktop), { kind: 'hub', caller: 'plugin:weather', target: 'plugin:finance', payload: { op: 'get', args: null } }), /payload refused/, 'only hubs');
+});
+
+test('atmos.config: asked of the desktop window, by a plugin that declares the other, and a change told only to windows that speak for its reader', async () => {
+  const { relay, desktop, background } = setup();
+  const ask = (caller, target, payload = null) => relay.request(from(background), { kind: 'config', caller, target, payload });
+  void ask('plugin:weather', 'service:location');
+  assert.deepEqual(desktop.sent.map(({ id: _id, ...message }) => message), [{ kind: 'config', caller: 'plugin:weather', target: 'service:location', payload: null }]);
+  await assert.rejects(ask('plugin:weather', 'plugin:finance'), /plugin:weather doesn't invoke plugin:finance/);
+  await assert.rejects(ask('plugin:weather', 'service:location', { name: 'location' }), /payload refused/);
+  await assert.rejects(ask('service:location', 'service:location'), /payload refused/, 'its own is atmos.state');
+  await assert.rejects(ask('plugin:finance', 'service:location'), /may not speak for plugin:finance/);
+  const contents = id => ({ id, sent: [], once() {}, isDestroyed: () => false });
+  const main = contents(1), weather = contents(2), music = contents(3);
+  const roles = createWindowRoles({ fromAtmosPage: () => true });
+  roles.assign(main, { role: ROLE.desktop });
+  roles.assign(weather, { role: ROLE.panel, panel: 'weather', extensions: ['plugin:weather'] });
+  roles.assign(music, { role: ROLE.panel, panel: 'music', extensions: ['plugin:music'] });
+  const pushes = createFrameRelay({ roles, homeOf: () => null, pushTargets: () => [main, weather, music], send: (to, message) => to.sent.push(message) });
+  const change = { ref: 'plugin:teams', to: 'plugin:weather', value: { teams: ['a'] } };
+  assert.equal(pushes.push({ sender: main }, { topic: 'config', payload: change }), 1);
+  assert.equal(weather.sent.length, 1);
+  assert.equal(music.sent.length, 0);
+  assert.equal(pushes.push({ sender: weather }, { topic: 'config', payload: change }), 0, 'only the window that keeps it says so');
+  assert.equal(pushes.push({ sender: main }, { topic: 'config', payload: { ...change, value: 'text' } }), 0);
 });
 
 test('a push: from the hubs\' window only, its topics in their shapes, to every other window', () => {
@@ -158,13 +176,13 @@ test('a push: from the hubs\' window only, its topics in their shapes, to every 
   roles.assign(background, { role: ROLE.background, extensions: [] });
   roles.assign(panel, { role: ROLE.desktop });
   const relay = createFrameRelay({ roles, homeOf: () => null, pushTargets: () => [desktop, background, panel], send: (to, message, how) => to.sent.push([how, message]) });
-  assert.equal(relay.push({ sender: background }, { topic: 'hub:location', payload: { lat: 1, lon: 2, label: null, mode: 'manual' } }), 2);
-  assert.deepEqual(desktop.sent, [['push', { topic: 'hub:location', payload: { lat: 1, lon: 2, label: null, mode: 'manual' } }]]);
-  assert.equal(background.sent.length, 0, 'not back to itself');
-  assert.equal(relay.push({ sender: desktop }, { topic: 'hub:location', payload: null }), 0, 'only the hubs\' window pushes');
-  assert.equal(relay.push({ sender: background }, { topic: 'everything', payload: null }), 0);
-  assert.equal(relay.push({ sender: background }, { topic: 'hub:location', payload: [1] }), 0);
-  assert.equal(relay.push({ sender: background }, { topic: 'host:ready', payload: null }), 2);
+  assert.equal(relay.push({ sender: desktop }, { topic: 'hub:location', payload: { lat: 1, lon: 2, label: null, mode: 'manual' } }), 1);
+  assert.deepEqual(panel.sent, [['push', { topic: 'hub:location', payload: { lat: 1, lon: 2, label: null, mode: 'manual' } }]]);
+  assert.equal(desktop.sent.length, 0, 'not back to itself');
+  assert.equal(background.sent.length, 0, 'nor to a window with no reader');
+  assert.equal(relay.push({ sender: background }, { topic: 'hub:location', payload: null }), 0, 'only the hubs\' window pushes');
+  assert.equal(relay.push({ sender: desktop }, { topic: 'everything', payload: null }), 0);
+  assert.equal(relay.push({ sender: desktop }, { topic: 'hub:location', payload: [1] }), 0);
 });
 
 test('4c: a service call goes to the window holding the boot frame that exposed it, as { method, args }', async () => {
@@ -237,7 +255,7 @@ test('4c: pushes: state from the desktop window to those that speak for it; even
   assert.equal(relay.push({ sender: shell }, { topic: 'event', payload: { name: 'a:b', payload: null } }), 0, 'the shell\'s windows say none');
   assert.equal(relay.push({ sender: desktop }, { topic: 'hub:wallpaper', payload: null }), 1, 'the wallpaper changed: read it again');
   assert.equal(relay.push({ sender: background }, { topic: 'hub:wallpaper', payload: null }), 0);
-  assert.equal(relay.push({ sender: desktop }, { topic: 'hub:location', payload: null }), 0, 'the Location hub is the background window\'s');
+  assert.equal(relay.push({ sender: background }, { topic: 'hub:location', payload: null }), 0, 'the Location hub is the desktop window\'s');
 });
 
 test('step 5: a plugin\'s events reach only the windows that speak for it; a panel window says its own', () => {
@@ -276,7 +294,7 @@ test('step 6b: an app in its own window (Matrix Chat\'s) sets the wallpaper thro
   relay.reply(from(desktop), { id: desktop.sent.at(-1).id, ok: true, result: true });
   assert.equal(await restore, true);
   await assert.rejects(ask('plugin:matrix-chat', { op: 'set', args: { name: 'x', type: 'image/png', data: 'A'.repeat(MAX_LARGE) } }), /payload refused/, 'past 32 MB');
-  await assert.rejects(relay.request(from(matrix), { kind: 'hub', caller: 'plugin:matrix-chat', target: 'hub:location', payload: { op: 'get', args: { running: true, extra: 'A'.repeat(MAX_PAYLOAD) } } }), /payload refused/, 'other hubs keep 1 MB');
+  await assert.rejects(relay.request(from(matrix), { kind: 'hub', caller: 'plugin:matrix-chat', target: 'hub:location', payload: { op: 'get', args: { extra: 'A'.repeat(MAX_PAYLOAD) } } }), /payload refused/, 'other hubs keep 1 MB');
 });
 
 test('a service call\'s answer and an event may be large (Finance\'s snapshot, several MB; 8 October: refused past 1 MB, the charts empty); state stays at 1 MB', async () => {
@@ -336,7 +354,7 @@ function shipped() {
     isActive: entry => !stopped.has(`${entry.kind}:${entry.id}`),
     trustOf: entry => ({ permissions: { invokes: entry.invokes }, exports: entry.exports }),
   });
-  const homes = { 'hub:location': background };
+  const homes = { 'hub:location': desktop };
   const relay = createFrameRelay({
     roles,
     homeOf: (target, kind) => homes[target] || (kind === 'state' ? desktop : background),
@@ -373,19 +391,15 @@ test('V5: a call to another plugin is only one its window\'s bridge would make: 
 
 test('V5: the location is read only by a plugin that declares the Location service, and goes only where one is', async () => {
   const { relay, ask, desktop, background, browser, music, finance, weather, hearth } = shipped();
-  const get = (sender, caller) => ask(sender, 'hub', caller, 'hub:location', { op: 'get', args: { running: true } });
+  const get = (sender, caller) => ask(sender, 'hub', caller, 'hub:location', { op: 'get', args: null });
   void get(weather, 'plugin:weather');
-  void get(desktop, 'service:location');
-  assert.deepEqual(background.sent.map(message => message.caller), ['plugin:weather', 'service:location'], 'the Location service may ask too');
+  assert.deepEqual(desktop.sent.map(message => message.caller), ['plugin:weather']);
   await assert.rejects(get(browser, 'plugin:browser'), /plugin:browser doesn't invoke service:location/);
   await assert.rejects(get(hearth, 'plugin:hearth'), /doesn't invoke service:location/);
-  // Where you are, from the hub: the desktop window (every plugin), and Weather's.
-  assert.equal(relay.push(from(background), { topic: 'hub:location', payload: { lat: 51.5, lon: -0.1, label: 'London', mode: 'manual' } }), 2);
-  assert.equal(desktop.sent.at(-1).topic, 'hub:location');
+  // Where you are, from the hub (the desktop window): Weather's window, and no other app's.
+  assert.equal(relay.push(from(desktop), { topic: 'hub:location', payload: { lat: 51.5, lon: -0.1, label: 'London', mode: 'manual' } }), 2, 'and the background window, which may hold a reader');
   assert.equal(weather.sent.at(-1).topic, 'hub:location');
   for (const other of [browser, music, finance, hearth]) assert.equal(other.sent.length, 0);
-  // That it (re)started still goes to every window.
-  assert.equal(relay.push(from(background), { topic: 'host:ready', payload: null }), 6);
 });
 
 test('V5: what Atmos\'s page saved before is read only by an official plugin, for the namespaces it declares', async () => {

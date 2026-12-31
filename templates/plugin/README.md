@@ -45,7 +45,8 @@ doesn't declare.
 Each surface runs in its own sandboxed frame and talks to Atmos only through
 `import atmos from 'atmos-sdk'`. A frame lasts as long as its surface is
 shown, and `atmos.lifecycle` cleans up after it. Work that must outlive a
-panel (a socket, a poller) goes in a `boot.js`, which runs all session.
+panel (a socket, a poller) goes in a `boot.js`, which runs all session, or
+only once something asks it, with `"starts": "when-asked"`.
 
 ## Permissions
 

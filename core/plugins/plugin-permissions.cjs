@@ -35,7 +35,7 @@ const KEYS = ['network', 'browser', 'invokes', 'node', 'electron', 'ipc', 'provi
 // your files without full access.
 const FOLDER_LEVELS = ['read', 'write'];
 // Keys Atmos once read and no longer does (SDK 1.19 deleted resource
-// providers and receiving opened files; 1.23 the local AI model, which an
+// providers and receiving opened files; 1.23 the local AI model, which a
 // plugin now reaches from its own process; 1.24 effects drawn over
 // your windows; 1.28 changing Atmos and reading your files, atmos.control):
 // a package made before still
@@ -241,7 +241,8 @@ function permissionsAdded(current, approved) {
 //   "exports": {
 //     "ipc":       { "read-tags": "full" },   // main.cjs handlers (invoke)
 //     "events":    { "changed": "all" },          // its events: main.cjs context.send() and atmos.events
-//     "methods":   { "greet": "all" }             // methods its boot frame expose()s (call)
+//     "methods":   { "greet": "all" },            // methods its boot frame expose()s (call)
+//     "config":    { "teams": "all" }             // values of its atmos.state, read with nothing of it running (atmos.config)
 //   }
 //
 // SDK 1.1: a name may instead say what it gives, in plain words, for
@@ -259,9 +260,9 @@ function permissionsAdded(current, approved) {
 // A plugin with no "exports" block at all (made before Atmos 0.12)
 // shares everything with plugins that have full access, as before, and
 // nothing with sandboxed ones: one that hasn't been updated yet keeps working
-// with the others. Its reach lists are then ["*"].
+// with the others. Its reach lists are then ["*"], but its config's: what's in its state was never shared.
 
-const EXPORT_KINDS = ['ipc', 'events', 'methods'];
+const EXPORT_KINDS = ['ipc', 'events', 'methods', 'config'];
 const EXPORT_LEVELS = ['full', 'all'];
 const levelNamed = level => (level === 'official' ? 'full' : level);
 const EXPORT_NAME = /^[a-z0-9][a-z0-9:._-]*$/i;
@@ -320,7 +321,7 @@ function normalizeExports(exportsBlock) {
 }
 
 const joinWords = words => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
-const exportLabel = (kind, name) => (kind === 'methods' ? `${name}()` : kind === 'events' ? `${name} events` : `its ${name} handler`);
+const exportLabel = (kind, name) => (kind === 'methods' ? `${name}()` : kind === 'events' ? `${name} events` : kind === 'config' ? `its saved ${name}` : `its ${name} handler`);
 
 /**
  * Plain-language lines for a plugin's own card and approval prompt:
@@ -333,15 +334,15 @@ function describeExports(exportsBlock) {
   const details = exportDetails(exportsBlock);
   const lines = [];
   for (const level of ['all', 'full']) {
-    for (const kind of ['methods', 'events', 'ipc']) {
+    for (const kind of ['config', 'methods', 'events', 'ipc']) {
       const who = level === 'all' ? 'Any plugin' : 'Plugins with full access';
       const at = Object.entries(details[kind]).filter(([, entry]) => entry.level === level).sort(([a], [b]) => a.localeCompare(b));
       // Those it says nothing about, together: twenty-seven were the same sentence twenty-seven times.
       const bare = at.filter(([, entry]) => !entry.description).map(([name]) => (kind === 'methods' ? `${name}()` : name));
-      if (bare.length > 1) lines.push(`${who} can ${kind === 'methods' ? 'call' : kind === 'events' ? 'hear its events' : 'use its handlers'} ${bare.join(', ')}`);
+      if (bare.length > 1) lines.push(`${who} can ${kind === 'config' ? 'read its saved' : kind === 'methods' ? 'call' : kind === 'events' ? 'hear its events' : 'use its handlers'} ${bare.join(', ')}`);
       for (const [name, entry] of at) {
         if (bare.length > 1 && !entry.description) continue;
-        const what = kind === 'methods' ? `can call ${name}()` : kind === 'events' ? `can hear its ${name} events` : `can use its ${name} handler`;
+        const what = kind === 'config' ? `can read its saved ${name}` : kind === 'methods' ? `can call ${name}()` : kind === 'events' ? `can hear its ${name} events` : `can use its ${name} handler`;
         lines.push(`${who} ${what}${entry.description ? `: ${entry.description}` : ''}`);
       }
     }
@@ -384,7 +385,7 @@ function levelAllows(level, access) {
 
 /**
  * What `caller` ({ kind, id, access, invokes }) may use of `target`
- * ({ kind, id, exports }): { ipc, events, methods }, each a list
+ * ({ kind, id, exports }): { ipc, events, methods, config }, each a list
  * of names, or ["*"] for everything (a target with no "exports" block,
  * to a caller with full access). Its own extension: `null` (everything). Not
  * declared in "invokes": nothing.
@@ -399,7 +400,7 @@ function reachOf(caller, target) {
   const empty = Object.fromEntries(EXPORT_KINDS.map(kind => [kind, []]));
   if (!(caller.invokes || []).includes(`${target.kind}:${target.id}`)) return empty;
   if (target.exports === undefined || target.exports === null) {
-    return levelAllows('full', caller.access) ? Object.fromEntries(EXPORT_KINDS.map(kind => [kind, ['*']])) : empty;
+    return levelAllows('full', caller.access) ? Object.fromEntries(EXPORT_KINDS.map(kind => [kind, kind === 'config' ? [] : ['*']])) : empty;
   }
   let shared;
   try { shared = normalizeExports(target.exports); } catch { return empty; }

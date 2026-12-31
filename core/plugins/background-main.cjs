@@ -8,7 +8,7 @@
  *     page, roles, ROLE   the gate every channel is registered through
  *     shellMode(), trust(), panelWindows(), fontDefaults()   main.js's own, as they are now
  *     described           plugin-describe.cjs's: whether one may call another's method
- *   → { backgroundPlugins(), startBackgroundHost(), relay }
+ *   → { backgroundPlugins(), backgroundWanted(), startBackgroundHost(), slotTurned(ref, on), relay }
  */
 const path = require('path');
 const { refOf } = require('./plugin-dependencies.cjs');
@@ -23,7 +23,7 @@ function createBackgroundMain({
 
   // ── The background window and the relay (frame-relay.cjs) ─────────────────────
   // In the Atmos session with the shell's windows, a hidden window holds the
-  // boot frames of services and sandboxed plugins, and Location's hub.
+  // boot frames of services and sandboxed plugins.
   // What one window's frames ask of another goes through the relay: only its
   // kinds, a caller the sending window may speak for, to the window holding
   // the target, the reply from that window only.
@@ -51,6 +51,20 @@ function createBackgroundMain({
     }).map(entry => refOf(entry));
     return _backgroundRefs;
   }
+  /** Whether something there runs without being asked: a boot frame that doesn't wait for it, or whose place is on the taskbar. */
+  function _backgroundWanted() {
+    const held = _backgroundPlugins();
+    return held.length > 0 && _framedEntries().some(entry => {
+      if (!held.includes(refOf(entry))) return false;
+      const { frame } = _described.describeRuntime(entry);
+      return !frame?.contributions.find(item => item.surface === 'boot')?.whenAsked || !!frame.slot && (frame.slot.only || frame.slot.shown);
+    });
+  }
+  /** A place on the taskbar turned on or off: its plugin's boot frame starts, or may sleep. */
+  function _slotTurned(ref, on) {
+    if (on && _backgroundPlugins().includes(ref)) _startBackgroundHost();
+    for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.background])) _whenLoaded(contents, () => contents.send('taskbar:slot-turned', ref, on));
+  }
   /** The apps whose boot frames their own windows hold (step 6: Atmos Browser's), in the Atmos session with the shell's windows. */
   function _appExtensions() {
     if (!_panelWindows()) return [];
@@ -59,7 +73,7 @@ function createBackgroundMain({
   // The desktop window asks which boot frames are another window's (it starts the others).
   _page.handle('frames:elsewhere', [ROLE.desktop], () => [..._backgroundPlugins(), ..._appExtensions()]);
 
-  // Made as Atmos starts when a plugin's boot frame lives there, else only once something is asked of it.
+  // Made as Atmos starts when a plugin's boot frame starts there, else only once something is asked of it.
   function _startBackgroundHost() {
     if (!_shellMode() || _background || _backgroundQuitting) return;
     const win = new BrowserWindow({
@@ -84,7 +98,7 @@ function createBackgroundMain({
       _relay.windowGone(contents);
       if (_background === win) _background = null;
       // Gone (a crash): another in a moment, if it held any.
-      if (_backgroundPlugins().length) setTimeout(_startBackgroundHost, 1000);
+      if (_backgroundWanted()) setTimeout(_startBackgroundHost, 1000);
     });
   }
   app.on('will-quit', () => { _backgroundQuitting = true; });
@@ -131,17 +145,16 @@ function createBackgroundMain({
   const _backgroundNow = () => (_background && !_background.isDestroyed() ? _background.webContents : null);
   const _relay = createFrameRelay({
     roles: _roles,
-    // Where each target lives: the Location hub in the background window
-    // (4b), with the boot frames it holds (4c): their services, commands and
-    // keys. Every plugin's state and panel, and the other hubs, are the
-    // desktop window's. A ping may name either window.
+    // Where each target lives: the boot frames the background window holds
+    // (4c), their services, commands and keys, there. Every plugin's state
+    // and panel, and the hubs, are the desktop window's. A ping may name either window.
     // An app's own window (step 6: Atmos Browser's) holds its boot frame: its
     // services, commands and keys go there.
     homeOf: (target, kind) => {
       const desktop = _roles.contentsOf([ROLE.desktop])[0] || null;
-      if (target === 'window:background' || target === 'hub:location') return _backgroundContents();
+      if (target === 'window:background') return _backgroundContents();
       // A plugin's state is the desktop window's.
-      if (target === 'window:desktop' || kind === 'state' || kind === 'panel' || kind === 'hub') return desktop;
+      if (target === 'window:desktop' || kind === 'state' || kind === 'config' || kind === 'panel' || kind === 'hub') return desktop;
       if (_appExtensions().includes(target)) return _panelWindows()?.contentsFor(target) ?? null;
       return _backgroundPlugins().includes(target) ? _backgroundContents() : desktop;
     },
@@ -172,7 +185,7 @@ function createBackgroundMain({
   // Each topic says which roles may push it (frame-relay.cjs PUSH_TOPICS).
   _page.on('frames:push', [ROLE.desktop, ROLE.background, ROLE.panel], (event, message) => { _relay.push(event, message); });
 
-  return { backgroundPlugins: _backgroundPlugins, startBackgroundHost: _startBackgroundHost, relay: _relay };
+  return { backgroundPlugins: _backgroundPlugins, backgroundWanted: _backgroundWanted, startBackgroundHost: _startBackgroundHost, slotTurned: _slotTurned, relay: _relay };
 }
 
 module.exports = { createBackgroundMain };
