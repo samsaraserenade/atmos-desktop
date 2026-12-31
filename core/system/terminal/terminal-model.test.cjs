@@ -29,6 +29,15 @@ test('the theme follows Atmos\'s', async () => {
   }
 });
 
+test('a big paste goes in pieces, in order, never cut inside a character', async () => {
+  const { pieces } = await load();
+  assert.deepEqual(pieces('ls'), ['ls']);
+  const big = 'x' + '\u{1F986}'.repeat(100000);
+  const sent = pieces(big);
+  assert.equal(sent.join(''), big);
+  assert.ok(sent.every(piece => piece.length <= 60000 && !/[\uD800-\uDBFF]$/.test(piece)));
+});
+
 test('the terminal\'s keys, by place; the rest is the shell\'s', async () => {
   const { tabKeyAction } = await load();
   const key = (code, extra = {}) => ({ ctrlKey: true, shiftKey: true, altKey: false, metaKey: false, code, key: '', ...extra });

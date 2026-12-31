@@ -1311,9 +1311,9 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         try {
           if (!(await handle.stat()).isFile()) throw fail('ENOTFILE', 'Not a file');
           // Its entries counted first (the bar's end), read in the sandbox as the extraction is.
-          const listed = await made.run(handle.fd, ['bsdtar', '-tf', '/in/input'], { limits: TOOL_LIMITS, timeoutMs: 10 * 60 * 1000, maxOutput: 64 * 1024 * 1024, signal });
+          const listed = await made.run(handle.fd, ['sh', '-c', 'exec bsdtar -tf /in/input 2>&1'], { limits: TOOL_LIMITS, timeoutMs: 10 * 60 * 1000, maxOutput: 64 * 1024 * 1024, signal });
           if (listed.cancelled) throw fail('ECANCELED', 'Stopped');
-          if (!listed.ok) throw fail(listed.error === 'EUNSUPPORTED' || listed.error === 'ESPAWN' ? 'ENOSANDBOX' : 'EARCHIVE', 'Not an archive it reads');
+          if (!listed.ok) throw fail(listed.error === 'EUNSUPPORTED' || listed.error === 'ESPAWN' ? 'ENOSANDBOX' : TOOLS.archiveProblem(String(listed.stdout || '')), 'Not an archive it reads');
           const total = TOOLS.countLines(listed.stdout);
           // A hidden working folder, named for good once it's whole (no half-made folder in the list meanwhile).
           folder = await freshFolder(dir, TOOLS.fitName(`.${TOOLS.extractedName(name)}`, `.${require('crypto').randomBytes(4).toString('hex')}.part`));
@@ -1321,18 +1321,26 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
           let result;
           try {
             if (P.identity(await out.stat()) !== folder.id) throw fail('ECHANGED', 'Not the folder made');
-            let done = 0;
-            result = await made.run(handle.fd, ['sh', '-c', 'exec bsdtar -xvf /in/input -C /out/dir --no-same-owner --no-acls --no-xattrs --no-fflags 2>&1'], {
+            let done = 0, problem = 'EARCHIVE', tail = '';
+            // A password it can't have: with none, bsdtar asks for one for ever.
+            result = await made.run(handle.fd, ['sh', '-c', 'exec bsdtar -xvf /in/input -C /out/dir --passphrase - --no-same-owner --no-acls --no-xattrs --no-fflags 2>&1'], {
               limits: TOOL_LIMITS, timeoutMs: TOOL_MS, signal, binds: [{ fd: out.fd, dest: '/out/dir', write: true }],
-              onStdout: chunk => { done += TOOLS.countLines(chunk); onProgress({ fraction: total ? Math.min(1, done / total) : null }); },
+              onStdout: chunk => {
+                tail = (tail + chunk).slice(-4096 - chunk.length);
+                if (problem === 'EARCHIVE') problem = TOOLS.archiveProblem(tail);
+                done += TOOLS.countLines(chunk);
+                onProgress({ fraction: total ? Math.min(1, done / total) : null });
+              },
             });
+            result.problem = problem;
           } finally {
             await out.close().catch(() => {});
           }
-          if (!result.ok) throw fail(result.cancelled ? 'ECANCELED' : 'EARCHIVE', 'Not extracted');
+          if (!result.ok) throw fail(result.cancelled ? 'ECANCELED' : result.problem, 'Not extracted');
         } catch (error) {
-          // What was made of it, half there: to the Trash (never deleted).
-          if (folder) { const stat = await lstatOrNull(folder.path); if (stat && P.identity(stat) === folder.id) await trash.trash(folder.path, stat).catch(() => {}); }
+          // What was made of it, half there and hidden: gone (the archive still has it all), or to the Trash if it won't go.
+          const stat = folder && await lstatOrNull(folder.path);
+          if (stat && P.identity(stat) === folder.id) await fsp.rm(P.fsPath(folder.path), { recursive: true }).catch(() => trash.trash(folder.path, stat)).catch(() => {});
           throw error;
         } finally {
           await handle.close().catch(() => {});

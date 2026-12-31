@@ -30,6 +30,13 @@ test('names: a result beside its file, never its own name; archives by their who
   assert.ok(Buffer.byteLength(T.convertedName(`${'é'.repeat(200)}.mov`, T.presetFor('video', 'mp4'))) <= 255);
 });
 
+test('why an archive wouldn\'t open, by what bsdtar said', () => {
+  assert.equal(T.archiveProblem('x a.bin: Incorrect passphrase: Unknown error -1'), 'EPASSWORD');
+  assert.equal(T.archiveProblem('bsdtar: The archive header is encrypted, but currently not supported'), 'EPASSWORD');
+  assert.equal(T.archiveProblem('x a.bin: Write failed: No space left on device'), 'ENOSPC');
+  assert.equal(T.archiveProblem('bsdtar: Unrecognized archive format'), 'EARCHIVE');
+});
+
 test('ffmpeg is told what it reads and writes only /out/output, with its progress on stdout', () => {
   for (const kind of Object.keys(T.PRESETS)) {
     for (const preset of T.PRESETS[kind]) {
@@ -115,6 +122,14 @@ test('zip, then extract: one item takes the folder’s place; a bad archive leav
     fs.writeFileSync(path.join(docs, 'broken.zip'), 'not a zip at all');
     await assert.rejects(host.extract(owner, path.join(docs, 'broken.zip')), { code: 'EARCHIVE' });
     assert.ok(!fs.existsSync(path.join(docs, 'broken')));
+    // A password: said as that (never asked for, for ever), and nothing left, in the Trash neither.
+    for (const kind of ['traditional', 'aes256']) {
+      execFileSync('bsdtar', ['--format', 'zip', '--options', `zip:encryption=${kind}`, '--passphrase', 'x', '-cf', path.join(docs, 'locked.zip'), '-C', docs, 'photos']);
+      const before = fs.readdirSync(docs).sort();
+      await assert.rejects(host.extract(owner, path.join(docs, 'locked.zip')), { code: 'EPASSWORD' });
+      assert.deepEqual(fs.readdirSync(docs).sort(), before);
+    }
+    assert.ok(!fs.existsSync(path.join(docs, '..', '.local', 'share', 'Trash', 'files')));
   } finally { done(); }
 });
 

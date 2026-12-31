@@ -135,7 +135,16 @@ function zipName(names, folder = false) {
 /** bsdtar's verbose lines (one per entry): how many. */
 const countLines = text => (String(text).match(/\n/g) || []).length;
 
-module.exports = {
+/**
+ * Why bsdtar gave up on an archive, from what it said (English: the sandbox's
+ * language): it has a password, the disk is full, or it isn't one it reads.
+ */
+function archiveProblem(said) {
+  if (/incorrect passphrase|passphrase required|is encrypted|encryption (is )?not supported|encryption support unavailable|encrypted data is not/i.test(said)) return 'EPASSWORD';
+  return /No space left on device/.test(said) ? 'ENOSPC' : 'EARCHIVE';
+}
+
+module.exports = { archiveProblem,
   PRESETS, SIZES, presetFor, convertCommand, parseProgress,
   ARCHIVE_ENDS, archiveEnd, stemOf, extOf, fitName, convertedName, extractedName, zipName, countLines,
 };

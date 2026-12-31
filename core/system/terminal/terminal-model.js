@@ -46,6 +46,18 @@ export function terminalTheme({ light = false, ink, background } = {}) {
   return theme;
 }
 
+/** `text` in pieces of at most `max` characters, in order, never cut inside one (a big paste: the host takes 64K at a time). */
+export function pieces(text, max = 60000) {
+  const out = [];
+  for (let at = 0; at < text.length;) {
+    let end = Math.min(text.length, at + max);
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+    out.push(text.slice(at, end));
+    at = end;
+  }
+  return out;
+}
+
 /**
  * What a key does in the terminal, before the shell gets it, or null (the
  * shell's). The keys of Linux's terminals (GNOME Terminal's, Konsole's):

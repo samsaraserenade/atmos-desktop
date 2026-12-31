@@ -432,6 +432,7 @@ const ERRORS = {
   ECONVERT: 'ffmpeg couldn’t convert it',
   EARCHIVE: 'It isn’t an archive Atmos Files can read, or it’s damaged',
   EZIP: 'It couldn’t be zipped',
+  EPASSWORD: 'It has a password, which Atmos Files can’t open yet',
   ENOSANDBOX: 'Atmos Files’ sandbox can’t start here (bubblewrap), so nothing was read',
   ETIMEDOUT: 'It took too long, so it was stopped',
   ENOWINE: 'Wine isn’t installed',

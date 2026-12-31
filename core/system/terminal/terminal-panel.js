@@ -35,7 +35,7 @@ import { getAppTheme, onAppearanceChange } from '../../theme/appearance.js';
 import { escapeHtml } from '../../shared/escape-html.js';
 import { tabDrag } from '../../sdk/tab-drag.js';
 import { TERMINAL_ICON } from './terminal-icon.mjs';
-import { terminalTheme, tabKeyAction, tabLabel, zoomedSize, pasteText, linksIn, linkTarget, linkPress, asksForYou, droppedText, uriListPaths } from './terminal-model.js';
+import { terminalTheme, tabKeyAction, pieces, tabLabel, zoomedSize, pasteText, linksIn, linkTarget, linkPress, asksForYou, droppedText, uriListPaths } from './terminal-model.js';
 
 export const TERMINAL_PANEL_ID = 'terminal';
 
@@ -380,7 +380,7 @@ export async function newTab() {
   const tab = { id, term, fit, el, title: '', number: ++opened, asks: false };
   tabs.push(tab);
   term.registerLinkProvider(linkProvider(tab, pressLink));
-  term.onData(data => api.write(id, data));
+  term.onData(data => { for (const piece of pieces(data)) api.write(id, piece); });
   term.onResize(({ cols, rows }) => api.resize(id, cols, rows));
   term.onBell(() => asked(tab));
   for (const code of [9, 99, 777]) term.parser.registerOscHandler(code, data => { if (asksForYou(code, data)) asked(tab); return true; });
