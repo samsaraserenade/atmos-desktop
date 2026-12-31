@@ -365,7 +365,7 @@ export interface CommandResult {
   options?: Record<string, string | boolean>;
 }
 /**
- * A row the command bar lists for a command declaring "suggests": true. Plain
+ * A row the launcher lists for a command declaring "suggests": true. Plain
  * text; Atmos draws it. `value` comes back to run() when the row is chosen;
  * `complete` is what Tab puts after the command's name (rev/go General),
  * and without it Tab moves on to the next row.
@@ -389,7 +389,7 @@ export interface CommandOption {
   placeholder?: string;
 }
 /**
- * SDK 1.3: rev/ commands in Atmos's command bar (Alt+\). Declare each in
+ * SDK 1.3: rev/ commands in Atmos's launcher (Alt+\). Declare each in
  * plugin.json "contributes.commands": [{ name, args?, about?, takesArgs?, suggests?, aliases? }].
  */
 export interface CommandsApi {
@@ -399,18 +399,18 @@ export interface CommandsApi {
     run: (input: CommandInput) => CommandResult | void | Promise<CommandResult | void>,
     options?: { suggest?: (input: CommandInput) => CommandRow[] | { rows: CommandRow[]; options?: CommandOption[] } | Promise<CommandRow[] | { rows: CommandRow[]; options?: CommandOption[] }> },
   ): () => void;
-  /** Panels: the bar at the bottom of the panel, which the command bar opens over (ui.css .atmos-bar). One per frame: another replaces it. Returns stop(). */
+  /** Panels: the bar at the bottom of the panel, which the launcher opens over (ui.css .atmos-bar). One per frame: another replaces it. Returns stop(). */
   bar(element: Element): () => void;
   /**
    * A text field of yours that also takes commands (a message bar): rev/ typed
-   * into it opens the command bar with what's typed; keys typed before the bar
+   * into it opens the launcher with what's typed; keys typed before the bar
    * has the keyboard follow it, and Enter in that moment does nothing here.
    * Put rev/… in it yourself and dispatch an input event to hand that over.
    * `options` presets your command's option values. Returns stop().
    */
   field(input: HTMLInputElement | HTMLTextAreaElement, options?: { options?: Record<string, string | boolean> }): () => void;
   /**
-   * Open the command bar with text (rev/go general). Only while this frame has
+   * Open the launcher with text (rev/go general). Only while this frame has
    * focus and the user just did something. While a command name you typed is
    * in the bar, no other plugin's row is chosen for the user.
    */

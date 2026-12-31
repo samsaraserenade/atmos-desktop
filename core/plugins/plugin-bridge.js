@@ -843,7 +843,7 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     'commands.unhandle': name => { if (typeof name === 'string') deps.commands?.unhandle(name); },
     // Where the panel's bottom bar is, so the command bar opens over it.
     'commands.bar': rect => {
-      if (surface.type !== 'panel') throw new BridgeError('only a panel has a bar for the command bar', 'Error');
+      if (surface.type !== 'panel') throw new BridgeError('only a panel has a bar for the launcher', 'Error');
       deps.commands?.setBar(cleanBarRect(rect));
     },
     // rev/ typed into a field of the frame: Atmos's bar takes over, with the
@@ -851,7 +851,7 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     // typed there before the bar had the keyboard (atmos.commands.field).
     'commands.open': (text, options, follow) => {
       if (typeof text !== 'string') throw new BridgeError('commands.open(text)', 'TypeError');
-      if (!deps.commands?.open) throw new BridgeError('the command bar is unavailable here', 'Error');
+      if (!deps.commands?.open) throw new BridgeError('the launcher is unavailable here', 'Error');
       if (options != null) plainObject(options, 'options');
       return deps.commands.open(text.slice(0, 200), cleanOptionValues(options), follow === true);
     },

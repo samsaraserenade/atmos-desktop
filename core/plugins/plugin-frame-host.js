@@ -1162,14 +1162,14 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
           // here a moment ago (command-bar.js).
           const detail = { text, from: iframe, accepted: false };
           window.dispatchEvent(new CustomEvent('atmos:command-bar-follow', { detail }));
-          if (!detail.accepted) throw new Error('the command bar isn\u2019t taking text from this frame now');
+          if (!detail.accepted) throw new Error('the launcher isn\u2019t taking text from this frame now');
           return;
         }
         // Typing in this frame, not a frame working on its own: it has the
         // keyboard, and the user just did something (Chromium passes a
         // frame's user activation up to this page).
-        if (iframe.ownerDocument.activeElement !== iframe) throw new Error('only the frame you\u2019re typing in can open the command bar');
-        if (navigator.userActivation && !navigator.userActivation.isActive) throw new Error('the command bar opens as you type, not on its own');
+        if (iframe.ownerDocument.activeElement !== iframe) throw new Error('only the frame you\u2019re typing in can open the launcher');
+        if (navigator.userActivation && !navigator.userActivation.isActive) throw new Error('the launcher opens as you type, not on its own');
         window.dispatchEvent(new CustomEvent('atmos:command-bar-open', { detail: { text, options, from: iframe, extension: key(extension) } }));
       },
       refresh() { window.dispatchEvent(new CustomEvent('atmos:command-bar-refresh', { detail: { extension: key(extension) } })); },

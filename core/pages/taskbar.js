@@ -64,7 +64,7 @@ bar.setAttribute('role', 'toolbar');
 bar.setAttribute('aria-label', 'Taskbar');
 bar.innerHTML = `
   <div class="taskbar-start">
-  <div class="sidebar-footer-brand"><span class="sidebar-footer-name" role="button" tabindex="0" title="Command bar (Super)" aria-label="Atmos: command bar">ATMOS</span></div>
+  <div class="sidebar-footer-brand"><span class="sidebar-footer-name" role="button" tabindex="0" title="Launcher (Super)" aria-label="Atmos: launcher">ATMOS</span></div>
   <div class="taskbar-tray" data-side="left"><div class="taskbar-panels" data-tray="apps" role="tablist" aria-label="Open windows"></div></div>
   </div>
   <div class="taskbar-tray" data-side="centre"></div>
@@ -87,8 +87,8 @@ function showDot({ state = null, said = '' } = {}) {
   const brand = bar.querySelector('.sidebar-footer-brand');
   brand.classList.toggle('has-attention', state === 'attention');
   brand.classList.toggle('has-update', state === 'update');
-  wordmark.title = said || 'Command bar (Super)';
-  wordmark.setAttribute('aria-label', said ? `Atmos: ${said}` : 'Atmos: command bar');
+  wordmark.title = said || 'Launcher (Super)';
+  wordmark.setAttribute('aria-label', said ? `Atmos: ${said}` : 'Atmos: launcher');
 }
 wordmark.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); link?.send('command-bar'); } });
 // Show desktop:

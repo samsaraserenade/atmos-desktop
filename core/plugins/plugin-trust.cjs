@@ -306,11 +306,11 @@ function createPluginTrust({
     return commands.length ? [...lines.filter(line => line !== 'No special permissions'), ...commands] : lines;
   }
 
-  /** "Adds commands to Atmos's command bar: go, join" for what it declares, or nothing. */
+  /** "Adds commands to Atmos's launcher: go, join" for what it declares, or nothing. */
   function commandLines(entry) {
     const names = describeCommands(entry).map(command => command.name);
     if (!names.length) return [];
-    return [`Adds ${names.length === 1 ? 'a command' : 'commands'} to Atmos's command bar: ${names.join(', ')}`];
+    return [`Adds ${names.length === 1 ? 'a command' : 'commands'} to Atmos's launcher: ${names.join(', ')}`];
   }
 
   /**

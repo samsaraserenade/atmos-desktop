@@ -83,7 +83,7 @@ test('installed plugins need approval, and changes need it again', () => {
     put('installed/plugins/delta/panel.js', 'export default 1;');
     const started = start();
     assert.deepEqual(started.trust.get(started.catalog.find('plugins', 'delta')).permissionSummary,
-      ['Adds commands to Atmos\'s command bar: roll, flip'], 'what it adds, not "No special permissions" above it');
+      ['Adds commands to Atmos\'s launcher: roll, flip'], 'what it adds, not "No special permissions" above it');
   }
 
   assert.throws(() => trust.approve('plugins', catalog.find('plugins', 'gamma'), 'stale'), /changed while you were reviewing/);

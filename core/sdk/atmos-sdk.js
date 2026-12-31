@@ -1081,7 +1081,7 @@ const commandsApi = Object.freeze({
         endHandOver();
         // The bar didn't open (the frame lost focus, say): the text stays; Enter can try again.
         if (!element.value) element.value = text;
-        console.warn('[atmos-sdk] the command bar did not open:', error.message);
+        console.warn('[atmos-sdk] the launcher did not open:', error.message);
       });
     };
     // Enter typed before the bar had the keyboard isn't the field's (a message sent).

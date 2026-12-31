@@ -406,7 +406,7 @@ Commands can also be typed inside your own app:
 
 | Call | What it does |
 |---|---|
-| `atmos.commands.bar(element)` | The command bar opens over your panel's bottom bar |
+| `atmos.commands.bar(element)` | The launcher opens over your panel's bottom bar |
 | `atmos.commands.field(input)` | A text field of yours also takes commands, with `rev/` in front |
 | `atmos.commands.open(text)` | Opens the bar with text in it |
 | `atmos.commands.refresh()` | Your suggestions changed: the bar asks again |

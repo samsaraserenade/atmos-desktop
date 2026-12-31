@@ -446,7 +446,7 @@ test('commands.field: rev/ typed in a field goes to the bar, keys right after fo
   core.postMessage({ reply: (await next(message => message.method === 'commands.open')).id, result: undefined });
   type('q');
   const follow = await next(message => message.method === 'commands.open' && message.args[2] === true);
-  core.postMessage({ reply: follow.id, error: { name: 'Error', message: 'the command bar isn’t taking text from this frame now' } });
+  core.postMessage({ reply: follow.id, error: { name: 'Error', message: 'the launcher isn’t taking text from this frame now' } });
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(field.value, 'q');
 
@@ -469,7 +469,7 @@ test('commands.field: rev/ typed in a field goes to the bar, keys right after fo
   // Refused (the frame wasn't focused, say): the text comes back.
   type('rev/roll');
   const refused = await next(message => message.method === 'commands.open' && message.args[2] === false);
-  core.postMessage({ reply: refused.id, error: { name: 'Error', message: 'only the frame you’re typing in can open the command bar' } });
+  core.postMessage({ reply: refused.id, error: { name: 'Error', message: 'only the frame you’re typing in can open the launcher' } });
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(field.value, 'rev/roll');
   stop();
