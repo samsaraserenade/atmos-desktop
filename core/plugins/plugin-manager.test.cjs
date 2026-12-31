@@ -115,6 +115,14 @@ function world(t) {
   return { dir, source, userData, publish, bundle, start, root, resign, resignWith, stranger: crypto.generateKeyPairSync('ed25519') };
 }
 
+test('a disk too full to record the updates applied: Atmos still starts', { skip: process.getuid() === 0 && 'root writes anywhere' }, t => {
+  const w = world(t);
+  const { manager } = w.start({ stops: ['nothing'] });
+  fs.mkdirSync(w.userData, { recursive: true });
+  fs.chmodSync(w.userData, 0o555); // nothing more can be written there
+  try { assert.doesNotThrow(() => manager.confirmApplied(() => null)); } finally { fs.chmodSync(w.userData, 0o755); }
+});
+
 test('install stages a verified package and applies it at the next start, dependencies first', async t => {
   const w = world(t);
   w.publish('service', 'charting', '1.2.0');

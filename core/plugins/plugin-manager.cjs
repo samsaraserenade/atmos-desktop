@@ -1451,7 +1451,8 @@ function createPluginManager({
         });
       }
     }
-    writeJson(files.applied, { format: 1, applied: keep });
+    // On a full disk too, Atmos starts.
+    try { writeJson(files.applied, { format: 1, applied: keep }); } catch (error) { warn(`[extensions] couldn't record the updates applied: ${error.message}`); }
     // Staged folders nothing refers to any more (cancelled, or left by a crash).
     const referenced = new Set(pendingChanges().map(change => change.staged && path.resolve(userData, change.staged)).filter(Boolean));
     for (const name of fs.existsSync(dirs.staging) ? fs.readdirSync(dirs.staging) : []) {
