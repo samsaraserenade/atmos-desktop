@@ -22,7 +22,7 @@ button { font:inherit; }
   /* The whole window, not 54 from the bottom: at 125 % its 54 points are 67.5 pixels in a 68-pixel window,
      and a bar 54 tall left the top row bare (12 Oct). */
   position:fixed; left:0; right:0; top:0; bottom:0; box-sizing:border-box;
-  padding:0 8px 0 15px;
+  --tb-pad:15px; padding:0 8px 0 var(--tb-pad);
   display:grid; grid-template-columns:minmax(0, 1fr) auto; column-gap:14px; align-items:center;
   /* Its top edge: one device pixel of the glass itself, untinted (a border, so a whole pixel at any scale),
      then a faint line of the ink. Not under what the launcher stands on the bar (up to --join-to: its rail, or its
@@ -45,17 +45,25 @@ html[data-intro] #sidebar-footer.is-taskbar { top:auto; height:var(--taskbar-hei
 html[data-bar-join] #sidebar-footer.is-taskbar { --join-to:var(--bar-join-width, 0px); }
 /* Its field is in this row: what's under it makes way (blurred through the glass, it would only smudge). */
 html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) { visibility:hidden; }
-.sidebar-footer-brand { position:relative; justify-self:start; display:flex; align-items:center; }
+/* The Atmos button: a square in the corner, the bar's height and as wide as the launcher's rail (54, its line the last of them),
+   which stands on it, its icons over the mark; lit a little, as the rail lights a row (31 Dec). All of it is the button. */
+.sidebar-footer-brand {
+  position:relative; align-self:stretch; flex:none; box-sizing:border-box; width:54px; margin-left:calc(-1 * var(--tb-pad)); display:grid; place-items:center;
+  border-right:1px solid rgba(var(--ink-rgb),.09); background:rgba(var(--ink-rgb),.05); transition:background-color .12s ease;
+}
+.sidebar-footer-brand:hover { background:rgba(var(--ink-rgb),.08); }
+.sidebar-footer-brand:has(:focus-visible) { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:-1px; }
 /* Atmos's mark (assets/atmos-mark.png, trimmed from atmos-logo.png), in the ink as the icons are: the
    name stays its text, for a screen reader, drawn as nothing. */
 .sidebar-footer-name {
-  display:block; width:21px; height:20px; font-size:0; cursor:pointer;
+  display:block; width:27px; height:26px; font-size:0; cursor:pointer;
   background:rgba(var(--ink-rgb),.82);
   -webkit-mask:url(../assets/atmos-mark.png) center / contain no-repeat; mask:url(../assets/atmos-mark.png) center / contain no-repeat;
 }
-.sidebar-footer-name:hover { background:rgb(var(--ink-rgb)); }
-.sidebar-footer-name:focus-visible { outline:1px solid rgba(var(--ink-rgb),.45); outline-offset:3px; border-radius:3px; }
-.taskbar-start { min-width:0; display:flex; align-items:center; gap:14px; }
+.sidebar-footer-name::before { content:''; position:absolute; inset:0; } /* the square's, for the pointer */
+.sidebar-footer-brand:hover .sidebar-footer-name { background:rgb(var(--ink-rgb)); }
+.sidebar-footer-name:focus-visible { outline:none; }
+.taskbar-start { min-width:0; align-self:stretch; display:flex; align-items:center; gap:var(--tb-gap); }
 .taskbar-start > .taskbar-tray { min-width:0; }
 .taskbar-panels { min-width:0; display:flex; align-items:center; gap:var(--tb-gap); overflow:hidden; }
 .taskbar-panels:empty { display:none; }
@@ -63,8 +71,7 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 /* The apps' and the slots' places (slot-drag.js): by the Atmos button, and the middle of the bar. In the middle to the pixel while there's
    room; once what's at the left needs more than its half, that column grows and the middle moves right: the apps come first. */
 .taskbar-tray[data-side]:not(:has(> :not([hidden], :empty))) { display:none; }
-#sidebar-footer.is-taskbar:has(> [data-side="centre"] > :not([hidden], :empty)) { grid-template-columns:minmax(max-content, 1fr) auto minmax(max-content, 1fr); padding-left:8px; }
-#sidebar-footer.is-taskbar:has(> [data-side="centre"] > :not([hidden], :empty)) .sidebar-footer-brand { margin-left:7px; }
+#sidebar-footer.is-taskbar:has(> [data-side="centre"] > :not([hidden], :empty)) { grid-template-columns:minmax(max-content, 1fr) auto minmax(max-content, 1fr); --tb-pad:8px; }
 :is(#sidebar-footer:has(> [data-side="centre"] > :not([hidden], :empty)), .taskbar-tray[data-side="right"]) .taskbar-panels { max-width:55vw; }
 /* Another screen's: neither the button nor the strip. */
 #sidebar-footer.is-taskbar :is(.sidebar-footer-brand, .taskbar-show-desktop)[hidden] { display:none; }
@@ -135,7 +142,7 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 .taskbar-window-item.is-minimised { opacity:.6; }
 .taskbar-window-item .taskbar-entry-icon :is(img, svg) { width:20px; height:20px; object-fit:contain; stroke-width:1.75; }
 .taskbar-window-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:-3px; right:-4px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
+#sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:10px; right:8px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-update::after { background:rgb(129,140,248); }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-attention::after { background:#f87171; }
 /* A slot (taskbar-slots.cjs): the clock, or a plugin's. A line and a smaller one under it, after its icon if it has one. */
