@@ -169,7 +169,23 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
   const journal = createJournal();
   // The policy through a stable object, so the transfers see each refresh.
   const live = { mayRead: r => policy.mayRead(r), mayGive: r => policy.mayGive(r), mayWrite: r => policy.mayWrite(r), mayChange: r => policy.mayChange(r) };
-  const transfers = createTransfers({ fsp, spawn, policy: live, paths: P, trash, procIo, fsTypeOf: real => mountFor(real)?.fsType ?? null });
+  // A copy is in memory before it's on a drive: one that can be pulled out is waited for (sync -f, that drive alone).
+  async function flush(into, begun = () => {}) {
+    const mount = mountOf(into);
+    const where = mount && P.textOf(mount);
+    if (!where || !removableMounts().has(where)) return;
+    begun();
+    const device = async () => (await fsp.stat(P.fsPath(into))).dev;
+    const lost = () => fail('EUNWRITTEN', 'Not all of it was written');
+    const before = await device().catch(() => { throw lost(); });
+    const ok = await new Promise(resolve => {
+      const child = spawn(systemBin('sync'), ['-f', '--', where], { stdio: 'ignore', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } });
+      child.once('error', () => resolve(false));
+      child.once('exit', code => resolve(code === 0));
+    });
+    if (!ok || await device().catch(() => null) !== before) throw lost();
+  }
+  const transfers = createTransfers({ fsp, spawn, policy: live, paths: P, trash, procIo, flush, fsTypeOf: real => mountFor(real)?.fsType ?? null });
   const drops = createDrops({ fsp, policy: live, paths: P });
   // Search (files-search.cjs): the walk in a process of its own; Atmos's own folders and /proc /sys /dev never in it.
   const searches = createSearches({
@@ -1252,7 +1268,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         const dir = await P.resolveInto(fsp, live, P.toIpc(parent));
         let total = 0;
         for (const item of items) total += item.stat.isDirectory() ? await countFiles(item.real, ZIP_COUNT - total) : 1;
-        const name = TOOLS.zipName(names, items.length === 1 && items[0].stat.isDirectory());
+        const name = bytes(TOOLS.zipName(names, items.length === 1 && items[0].stat.isDirectory()));
         const { handle, part } = await partFile(dir, name);
         let status;
         try {
@@ -1334,6 +1350,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
           } catch { to = null; }
         }
         to ??= await intoPlace(folder.path, dir, TOOLS.extractedName(name), true);
+        await flush(dir);
         journal.record(owner, { items: [{ kind: 'copy', to, id: P.identity(await fsp.lstat(P.fsPath(to))) }] });
         return { to: P.toIpc(to) };
       });

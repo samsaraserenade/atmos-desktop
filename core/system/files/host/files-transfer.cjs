@@ -25,6 +25,10 @@
  * that couldn't be copied whole stays, as "name (incomplete)", and goes to
  * the Trash when cancelled.
  *
+ * Onto a drive you can pull out, it's done once the drive has written it (cp
+ * ends when it's in memory): `flush` waits for that, and only then do a move's
+ * originals go to the Trash.
+ *
  * In the way: skip, keep both ("name (2).txt"), or replace (what's there
  * goes to the Trash, once its copy is whole). Progress is the bytes cp has
  * written (/proc/<pid>/io wchar) against what the plan counted; cancel stops
@@ -73,9 +77,11 @@ function wcharOf(text) {
  * setTimer, clearTimer, now }): `paths` is files-paths.cjs (resolveRead,
  * resolveInto, resolveChange); `trash` files-trash.cjs's; `spawn` as
  * child_process.spawn; `procIo(pid)` /proc/<pid>/io's text; `fsTypeOf(real)`
- * the file system a real path is on (the mount table's), or null.
+ * the file system a real path is on (the mount table's), or null;
+ * `flush(into, begun)` waits until all of it is written, for a drive that can
+ * be pulled out (begun() called first), or throws EUNWRITTEN.
  */
-function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = () => null, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now }) {
+function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = () => null, flush = async () => {}, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now }) {
   const plans = new Map(); // id -> plan
   let nextId = 1;
   let running = null;      // { plan, child, cancelled }
@@ -243,6 +249,7 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
     const { record, answers, onProgress } = job;
     const results = [];
     const done = [];        // journal items
+    const across = [];      // moved to another drive: the originals still to go to the Trash
     const total = { bytes: 0 };
     const counted = new Map();
     for (const item of record.items) {
@@ -323,8 +330,13 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
           continue;
         }
         if (record.mode === 'move') {
-          const trashed = await trash.trash(item.from, fromStat);
-          done.push({ kind: 'move-across', from: item.from, to, id: madeId, trashed, replaced });
+          const entry = { kind: 'copy', to, id: madeId, replaced };
+          const result = { from: item.from, to, ok: true };
+          done.push(entry);
+          results.push(result);
+          across.push({ item, fromStat, entry, result });
+          report(item);
+          continue;
         } else {
           done.push({ kind: 'copy', to, id: madeId, replaced });
         }
@@ -338,6 +350,18 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
         credit(item);
       }
       report(item);
+    }
+    let unwritten = null;
+    if (done.length) {
+      try { await flush(record.into, () => onProgress({ done: total.bytes, total: total.bytes, item: '', finishing: true })); } catch (error) { unwritten = error.code || 'EUNWRITTEN'; }
+    }
+    if (unwritten) for (const result of results) if (result.ok) Object.assign(result, { ok: false, code: unwritten });
+    if (!unwritten) {
+      for (const { item, fromStat, entry, result } of across) {
+        try {
+          Object.assign(entry, { kind: 'move-across', from: item.from, trashed: await trash.trash(item.from, fromStat) });
+        } catch (error) { Object.assign(result, { to: item.to, ok: false, code: error.code || 'EFAIL' }); } // the copy stays, and can be undone
+      }
     }
     return { results, journal: journalEntry(done) };
   }

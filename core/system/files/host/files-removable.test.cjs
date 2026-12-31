@@ -26,11 +26,18 @@ test('what\'s worth mounting: a stick\'s data partition and a card formatted who
   assert.deepEqual(R.parseLsblk(JSON.stringify({ blockdevices: [{ path: '/dev/../etc/x', type: 'part', hotplug: true, fstype: 'vfat', size: 1e9 }] })), [], 'only device paths');
 });
 
+test('a stick in a port that doesn\'t say it\'s hot-pluggable is still one', () => {
+  const stick = { path: '/dev/sda1', type: 'part', size: 8e9, fstype: 'exfat', uuid: 'A', hotplug: false, mountpoints: [null] };
+  const of = extra => R.mountable(R.parseLsblk(JSON.stringify({ blockdevices: [{ ...stick, ...extra }] }))).length;
+  assert.deepEqual([of({}), of({ rm: true }), of({ tran: 'usb' }), of({ rm: false, tran: 'nvme' })], [0, 1, 1, 0]);
+});
+
 function harness({ udisks = true } = {}) {
-  const calls = [];
+  const calls = [], limits = {};
   const state = { mounted: false, sdb: false };
-  const execFile = (file, args, _options, done) => {
+  const execFile = (file, args, options, done) => {
     calls.push([file.split('/').pop(), ...args]);
+    limits[args[0]] = options.timeout;
     if (file.endsWith('lsblk')) {
       const tree = JSON.parse(lsblk({ mounted: state.mounted }));
       if (state.sdb) tree.blockdevices[2].mountpoints = ['/run/media/me/CARD'];
@@ -42,11 +49,11 @@ function harness({ udisks = true } = {}) {
   };
   let changes = 0;
   const removable = R.createRemovable({ execFile, fs: { existsSync: path => udisks || !path.endsWith('udisksctl'), watch: () => ({ on() {}, close() {} }) }, onChange: () => { changes++; }, log: () => {} });
-  return { removable, calls, state, changes: () => changes };
+  return { removable, calls, limits, state, changes: () => changes };
 }
 
 test('plugged in: mounted through udisksctl as you (no root, no questions); once, not again after you eject it', async () => {
-  const { removable, calls, changes } = harness();
+  const { removable, calls, limits, changes } = harness();
   await removable.scan();
   const mounts = calls.filter(call => call[0] === 'udisksctl');
   assert.deepEqual(mounts, [['udisksctl', 'mount', '--no-user-interaction', '-b', '/dev/sda1'], ['udisksctl', 'mount', '--no-user-interaction', '-b', '/dev/sdb']]);
@@ -59,6 +66,7 @@ test('plugged in: mounted through udisksctl as you (no root, no questions); once
     ['udisksctl', 'unmount', '--no-user-interaction', '-b', '/dev/sda1'],
     ['udisksctl', 'power-off', '--no-user-interaction', '-b', '/dev/sda'],
   ], 'its partitions unmounted, then the stick powered off');
+  assert.deepEqual([limits.unmount, limits['power-off']], [0, 0], 'however long it\'s still writing');
   calls.length = 0;
   await removable.scan();
   assert.equal(calls.filter(call => call[1] === 'mount').length, 0, 'ejected (still listed): not mounted again');

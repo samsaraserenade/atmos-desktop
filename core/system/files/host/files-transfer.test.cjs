@@ -18,14 +18,14 @@ const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(d
 const owner = { key: 1 };
 const hasXattr = (() => { try { execFileSync('setfattr', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
 
-function setup({ fsp = fs.promises, spawnFn = spawn, procIo = () => null } = {}) {
+function setup({ fsp = fs.promises, spawnFn = spawn, procIo = () => null, flush = undefined } = {}) {
   const root = fs.realpathSync(tempDir(path.join(os.tmpdir(), 'atmos-files-transfer-')));
   const home = path.join(root, 'home');
   fs.mkdirSync(path.join(home, 'src'), { recursive: true });
   fs.mkdirSync(path.join(home, 'dest'));
   const policy = P.createPolicy({ writable: [P.fromBuffer(Buffer.from(home))] });
   const trash = createTrash({ fsp: fs.promises, uid: process.getuid(), dataHome: path.join(home, '.local', 'share'), mountOf: () => null });
-  const transfers = createTransfers({ fsp, spawn: spawnFn, policy, paths: P, trash, procIo });
+  const transfers = createTransfers({ fsp, spawn: spawnFn, policy, paths: P, trash, procIo, flush });
   return { root, home, src: path.join(home, 'src'), dest: path.join(home, 'dest'), transfers, trash };
 }
 
@@ -185,6 +185,39 @@ test('move to another drive: copied, then the original to the Trash', async () =
   const [item] = journal.items;
   assert.equal(item.kind, 'move-across');
   assert.equal(fs.readFileSync(path.join(item.trashed.trash, 'files', item.trashed.name), 'utf8'), 'film');
+});
+
+test('to a drive that can be pulled out: done only once it\'s written; pulled before, it\'s said and a move keeps its original', async () => {
+  let destDir = null, pulled = false;
+  const fsp = { ...fs.promises, stat: async (where, ...rest) => {
+    const stat = await fs.promises.stat(where, ...rest);
+    return Buffer.from(where).toString() === destDir ? { ...stat, dev: stat.dev + 1, isDirectory: () => true } : stat;
+  } };
+  let original = null, waited = 0;
+  const flush = async (into, begun) => {
+    begun();
+    waited++;
+    assert.equal(into, destDir);
+    assert.ok(fs.existsSync(original), 'the original is still there while the drive writes');
+    if (pulled) throw Object.assign(new Error('gone'), { code: 'EUNWRITTEN' });
+  };
+  const { src, dest, transfers } = setup({ fsp, flush });
+  destDir = dest;
+  original = path.join(src, 'film.mkv');
+  fs.writeFileSync(original, 'film');
+  pulled = true;
+  const lost = await transfers.run(owner, (await transfers.plan(owner, [original], dest, 'move')).id);
+  assert.deepEqual([lost.results[0].ok, lost.results[0].code], [false, 'EUNWRITTEN']);
+  assert.equal(fs.readFileSync(original, 'utf8'), 'film', 'kept');
+  fs.rmSync(path.join(dest, 'film.mkv'));
+  pulled = false;
+  const said = [];
+  const good = await transfers.run(owner, (await transfers.plan(owner, [original], dest, 'move')).id, {}, progress => said.push(progress));
+  assert.equal(good.results[0].ok, true);
+  assert.equal(said.at(-1).finishing, true);
+  assert.ok(!fs.existsSync(original), 'to the Trash, once it\'s written');
+  assert.equal(good.journal.items[0].kind, 'move-across');
+  assert.equal(waited, 2);
 });
 
 test('cancel: cp stopped (by its own handle), and nothing half made is left', async () => {

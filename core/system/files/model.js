@@ -403,6 +403,7 @@ const ERRORS = {
   EINVAL: 'That name or place won’t do',
   ENAMETOOLONG: 'The name is too long',
   ENOSPC: 'The disk is full',
+  EUNWRITTEN: 'The drive went away, or failed, before all of it was written. Copy it again',
   EROFS: 'That drive is read-only',
   EBUSY: 'It’s in use',
   ECHANGED: 'It changed since',

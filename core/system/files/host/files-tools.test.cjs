@@ -101,6 +101,15 @@ test('zip, then extract: one item takes the folder’s place; a bad archive leav
     fs.mkdirSync(path.join(docs, '@types'));
     fs.writeFileSync(path.join(docs, '@types', 'a.d.ts'), 'd');
     fs.writeFileSync(path.join(docs, '-C'), 'c');
+    // Names in any script: the zip's own, and those in it.
+    for (const name of ['Größe é', '日本', 'Я']) {
+      fs.mkdirSync(path.join(docs, name));
+      fs.writeFileSync(path.join(docs, name, `${name}.txt`), name);
+      const zip = await host.compress(owner, [path.join(docs, name)]);
+      assert.equal(zip.to, path.join(docs, `${name}.zip`));
+      const back = await host.extract(owner, zip.to);
+      assert.equal(fs.readFileSync(path.join(back.to, `${name}.txt`), 'utf8'), name);
+    }
     const odd = await host.compress(owner, [path.join(docs, '@types'), path.join(docs, '-C')]);
     assert.deepEqual(spawnSync('bsdtar', ['-tf', odd.to]).stdout.toString().trim().split('\n').sort(), ['-C', '@types/', '@types/a.d.ts']);
     fs.writeFileSync(path.join(docs, 'broken.zip'), 'not a zip at all');

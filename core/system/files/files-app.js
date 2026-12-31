@@ -313,7 +313,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   async function ejectDrive(row) {
     const where = row.location.path;
     for (const tab of tabs) if (tab.location.kind === 'folder' && M.isInside(tab.location.path, where)) go(tab, { kind: 'folder', path: homePath() });
-    notice(`Ejecting \u201c${row.label}\u201d\u2026`);
+    notice(`Ejecting \u201c${row.label}\u201d\u2026 leave it in`, null, true);
     try {
       await api.eject(typeof where === 'string' ? where : M.displayOf(where));
       notice(`\u201c${row.label}\u201d can be removed now`);
@@ -1223,7 +1223,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   }
 
   // ── Notices, dialogs ──────────────────────────────────────────────────────
-  function notice(text, action = null) {
+  /** Said in the status line for a while, or (`stay`) until the next one. */
+  function notice(text, action = null, stay = false) {
     clearTimeout(noticeTimer);
     noticeEl.replaceChildren(document.createTextNode(text));
     if (action) {
@@ -1233,7 +1234,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       button.addEventListener('click', () => { noticeEl.replaceChildren(); action.run(); });
       noticeEl.append(button);
     }
-    noticeTimer = setTimeout(() => noticeEl.replaceChildren(), NOTICE_MS);
+    if (!stay) noticeTimer = setTimeout(() => noticeEl.replaceChildren(), NOTICE_MS);
   }
   function failures(results, what) {
     const failed = results.filter(result => !result.ok && result.code !== 'SKIPPED');
@@ -1858,10 +1859,12 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (!transfer || transfer.plan !== plan) return;
     transfer.done = Number(progress.done) || 0;
     transfer.total = Number(progress.total) || 0;
+    transfer.finishing = progress.finishing === true;
     drawTransfer();
   });
   function drawTransfer() {
     transferEl.hidden = !transfer && !tool;
+    transferEl.querySelector('.files-transfer-cancel').hidden = !!transfer?.finishing; // copied: the drive is only writing it
     if (!transfer && tool) {
       const step = tool.count > 1 ? ` ${tool.index + 1} of ${tool.count}` : '';
       transferEl.querySelector('.files-transfer-label').textContent = `${tool.label}${step}${tool.fraction !== null ? ` \u00b7 ${Math.round(tool.fraction * 100)}%` : '\u2026'}`;
@@ -1869,7 +1872,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       return;
     }
     if (!transfer) return;
-    transferEl.querySelector('.files-transfer-label').textContent = transfer.total ? `${transfer.label} · ${M.formatSize(transfer.done)} of ${M.formatSize(transfer.total)}` : transfer.label;
+    transferEl.querySelector('.files-transfer-label').textContent = transfer.finishing ? 'Finishing writing\u2026 leave the drive in' : transfer.total ? `${transfer.label} · ${M.formatSize(transfer.done)} of ${M.formatSize(transfer.total)}` : transfer.label;
     transferEl.querySelector('i').style.width = `${transfer.total ? Math.round((100 * transfer.done) / transfer.total) : 0}%`;
   }
   transferEl.querySelector('.files-transfer-cancel').addEventListener('click', () => { (transfer || !tool ? api.cancel() : api.cancelTool()).catch(() => {}); });

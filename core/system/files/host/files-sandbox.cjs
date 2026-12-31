@@ -116,6 +116,7 @@ function sandboxArgs(command, { limits = LIMITS, binds = [] } = {}) {
     `--as=${limits.addressSpace}`, `--cpu=${limits.cpuSeconds}`, '--core=0', `--nofile=${limits.files}`, '--',
     'ionice', '-c', '3', '--',
     'bwrap', '--unshare-all', '--die-with-parent', '--new-session', '--clearenv', '--setenv', 'PATH', '/usr/bin',
+    '--setenv', 'LC_CTYPE', 'C.UTF-8', // names in any script (bsdtar gives up on them without)
     '--ro-bind', '/usr', '/usr',
     '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/bin', '/sbin',
     '--ro-bind', '/etc/ld.so.cache', '/etc/ld.so.cache',
