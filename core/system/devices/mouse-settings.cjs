@@ -32,7 +32,7 @@ const FIELDS = Object.freeze({
 function hasTouchpad(json) {
   try {
     const devices = JSON.parse(json);
-    return (Array.isArray(devices?.mice) ? devices.mice : []).some(device => /touch ?pad|trackpad|clickpad/i.test(String(device?.name || '')));
+    return (Array.isArray(devices?.mice) ? devices.mice : []).some(device => /touch ?pad|trackpad|clickpad|glidepoint|synaptics[ -]tm\d|bcm5974/i.test(String(device?.name || '')));
   } catch { return false; }
 }
 

@@ -87,6 +87,33 @@ keyboard_layout() {
     layout=$(shell_value "$vconsole" XKBLAYOUT); variant=$(shell_value "$vconsole" XKBVARIANT)
     if [ -z "$layout" ]; then layout=$(xorg_value "$xorg" XkbLayout); variant=$(xorg_value "$xorg" XkbVariant); fi
     keymap=$(shell_value "$vconsole" KEYMAP)
+    # Ones the Arch installer offers that systemd's table hasn't got.
+    if [ -z "$layout" ]; then
+      case $keymap in
+        pl | pl1 | pl3 | pl4) layout=pl ;;
+        no-latin1) layout=no ;;
+        ca) layout=ca variant=multix ;;
+        cz-qwertz) layout=cz ;;
+        trf | tr_f-latin5) layout=tr variant=f ;;
+        tr_q-latin5) layout=tr ;;
+        de_CH-latin1) layout=ch ;;
+        fr-bepo | fr-bepo-latin9) layout=fr variant=bepo ;;
+        fr-afnor) layout=fr variant=afnor ;;
+        nl2) layout=nl ;;
+        neo) layout=de variant=neo ;;
+        br-abnt) layout=br ;;
+        et-nodeadkeys) layout=ee variant=nodeadkeys ;;
+        colemak) layout=us variant=colemak ;;
+        dvorak-l) layout=us variant=dvorak-l ;;
+        dvorak-r) layout=us variant=dvorak-r ;;
+        dvorak-programmer) layout=us variant=dvp ;;
+        dvorak-uk) layout=gb variant=dvorak ;;
+        dvorak-de) layout=de variant=dvorak ;;
+        dvorak-fr) layout=fr variant=dvorak ;;
+        dvorak-es) layout=es variant=dvorak ;;
+        dvorak-no) layout=no variant=dvorak ;;
+      esac
+    fi
     if [ -z "$layout" ] && [ -n "$keymap" ] && [ -r "$KBD_MODEL_MAP" ]; then
       # consolelayout  xlayout  xmodel  xvariant  xoptions ("-": none)
       row=$(awk -v k="$keymap" '!/^#/ && $1 == k { print $2, $4; exit }' "$KBD_MODEL_MAP")

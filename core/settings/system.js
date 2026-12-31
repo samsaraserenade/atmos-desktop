@@ -401,9 +401,11 @@ export async function renderSystemPage(host, context, onSection = () => {}) {
   if (!system) return;
   // Kept current while the page shows: each its own interval, paused while the page or Settings is hidden.
   const keep = (every, refresh) => {
+    let going = false; // one at a time: a slow answer isn't asked for again on top
     const timer = setInterval(() => {
-      if (!host.isConnected || host.closest('.sm-page')?.hidden || host.ownerDocument.visibilityState === 'hidden') return;
-      void refresh();
+      if (going || !host.isConnected || host.closest('.sm-page')?.hidden || host.ownerDocument.visibilityState === 'hidden') return;
+      going = true;
+      Promise.resolve(refresh()).catch(() => {}).finally(() => { going = false; });
     }, every);
     context.onCleanup(() => clearInterval(timer));
   };

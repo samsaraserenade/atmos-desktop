@@ -24,7 +24,8 @@ function createComputerMain({
   let _systemAboutMade = null;
   function _systemAbout() {
     _systemAboutMade ??= createSystemAbout({
-      run: _runProgram,
+      // Any of them may hang (findmnt, on a network drive that's gone): stopped after 10 s.
+      run: (file, args) => _runProgram('/usr/bin/timeout', ['10', file, ...args]),
       exists: file => fs.existsSync(file),
       readFile: file => { try { return fs.readFileSync(file, 'utf8').slice(0, 65536); } catch { return null; } },
       os: require('os'),

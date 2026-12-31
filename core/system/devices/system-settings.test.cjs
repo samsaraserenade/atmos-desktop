@@ -25,7 +25,7 @@ test('the Wi-Fi device, and nmcli\'s errors said plainly', () => {
 });
 
 /** A fake system: nmcli answers from `state`, every call recorded. */
-function fakeNm({ saved = [], authFailsFirst = false, connects = true } = {}) {
+function fakeNm({ saved = [], authFailsFirst = false, connects = true, asksAgain = false } = {}) {
   const calls = [];
   const profiles = new Set(saved);
   let joins = 0;
@@ -33,15 +33,16 @@ function fakeNm({ saved = [], authFailsFirst = false, connects = true } = {}) {
     const argv = file === '/usr/bin/timeout' ? args.slice(2) : args;
     calls.push({ argv, input: options.input ?? null });
     const joined = argv.join(' ');
-    if (joined === '-t -f DEVICE,TYPE,STATE device') return { code: 0, stdout: 'wlp7s0:wifi:connected\n' };
+    if (joined === '-t -f DEVICE,TYPE,STATE device') return { code: 0, stdout: `wlp7s0:wifi:${asksAgain && joins ? 'connecting (need authentication)' : 'connected'}\n` };
     if (joined === '-t radio wifi') return { code: 0, stdout: 'enabled\n' };
-    if (joined.startsWith('-t -f NAME,TYPE')) return { code: 0, stdout: [...profiles].map(name => `${name}:802-11-wireless:no`).join('\n') };
+    if (joined.startsWith('-t -f NAME,TYPE')) return { code: 0, stdout: [...profiles].map(name => `${name}:802-11-wireless${joined.includes('STATE') ? ':activating' : joined.includes('ACTIVE') ? ':yes' : ''}`).join('\n') };
     if (joined.startsWith('-t -f IN-USE,SSID')) return { code: 0, stdout: ':Cafe:WPA2:80\n:Open::50\n:Work:WPA2 802.1X:60\n' };
     if (argv.includes('device') && argv.includes('connect')) {
       joins++;
       const ssid = argv[argv.indexOf('connect') + 1];
       profiles.add(ssid);
       if (authFailsFirst && joins === 1) return { code: 4, stderr: 'Error: Failed to add/activate new connection: Not authorized to control networking.' };
+      if (asksAgain) return { code: 124, stdout: '', stderr: '' };
       return connects ? { code: 0, stdout: 'Device successfully activated' } : { code: 4, stderr: 'Error: Connection activation failed: Secrets were required, but not provided.' };
     }
     if (argv[0] === 'connection' && argv[1] === 'delete') { profiles.delete(argv[3]); return { code: 0 }; }
@@ -77,6 +78,19 @@ test('a wrong password: said, and the profile it made taken away again', async (
   assert.match(result.error, /password for Cafe/);
   assert.equal(result.needsPassword, true);
   assert.equal(profiles.has('Cafe'), false);
+});
+
+test('a wrong password NetworkManager keeps asking for: said as that, not as slow or as WPS, and not left saved', async () => {
+  const { settings, profiles } = fakeNm({ asksAgain: true });
+  assert.match((await settings.wifi.connect({ ssid: 'Cafe', password: 'wrongwrong' })).error, /password for Cafe/);
+  assert.equal(profiles.has('Cafe'), false, 'its profile, still trying, goes too');
+  assert.match(S.nmError({ code: 2, stderr: 'Password (802-11-wireless-security.psk): or press the WPS button on the router' }, 'Cafe'), /password for Cafe/);
+});
+
+test('every program Settings asks has a time limit', async () => {
+  const { settings } = (() => { const files = []; const made = S.createSystemSettings({ run: async file => { files.push(file); return { code: 124, stdout: '', stderr: '' }; }, exists: () => true, list: () => [], readFile: () => null }); return { settings: { made, files } }; })();
+  await settings.made.wifi.get(); await settings.made.power.get().catch(() => {});
+  assert.ok(settings.files.length > 2 && settings.files.every(file => file === '/usr/bin/timeout'), settings.files.join(' '));
 });
 
 test('a saved network: brought up as saved, no password asked; open ones need none', async () => {

@@ -72,6 +72,13 @@ test('the system\'s: vconsole.conf\'s XKB lines (systemd 258+), then the X11 fil
   assert.deepEqual(layout({ vconsole: 'XKBLAYOUT=gb\n', xorg: XORG }), ['gb', '', 'terminate:ctrl_alt_bksp'], 'vconsole.conf first; the options from the X11 file when it has none');
 });
 
+test('keyboards the Arch installer offers that systemd\'s table hasn\'t got', () => {
+  for (const [keymap, xkb, variant = ''] of [['pl', 'pl'], ['no-latin1', 'no'], ['ca', 'ca', 'multix'], ['cz-qwertz', 'cz'], ['trf', 'tr', 'f'], ['tr_q-latin5', 'tr'], ['de_CH-latin1', 'ch'], ['fr-bepo', 'fr', 'bepo'], ['nl2', 'nl'], ['colemak', 'us', 'colemak'], ['neo', 'de', 'neo']]) {
+    assert.deepEqual(layout({ vconsole: `KEYMAP=${keymap}\n` }), [xkb, variant, ''], keymap);
+  }
+  assert.deepEqual(layout({ vconsole: 'KEYMAP=pl\nXKBLAYOUT=gb\n' }), ['gb', '', ''], 'a layout that\'s named comes first');
+});
+
 test('what Settings chose comes first, with its own variant; the system\'s options kept', () => {
   const vconsole = 'XKBLAYOUT=gb\nXKBVARIANT=extd\nXKBOPTIONS=grp:alt_shift_toggle\n';
   assert.deepEqual(layout({ vconsole, display: 'scale 1.25\nkeyboard-layout de\n' }), ['de', '', 'grp:alt_shift_toggle']);

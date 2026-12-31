@@ -102,11 +102,13 @@ function readWifiDevice(text) {
   return row && usable(row[0], 64) ? { device: row[0], state: row[2] || '' } : null;
 }
 
+const wrongPassword = ssid => `The password for ${ssid} wasn’t right`;
 /** What nmcli said, in a line for Settings. */
 function nmError(result, ssid) {
   const text = `${result?.stderr || ''} ${result?.stdout || ''}`;
+  if (/\bWPS\b/.test(text)) return wrongPassword(ssid); // nmcli asking again
   if (result?.code === 124) return 'It took too long to connect';
-  if (/secrets were required|password.*(wrong|incorrect)|802-1x|No secrets|invalid.*psk|key-mgmt/i.test(text)) return `The password for ${ssid} wasn’t right`;
+  if (/secrets were required|password.*(wrong|incorrect)|802-1x|No secrets|invalid.*psk|key-mgmt/i.test(text)) return wrongPassword(ssid);
   if (/No network with SSID/i.test(text)) return `${ssid} isn’t in range any more`;
   if (/not authorized|insufficient privileges/i.test(text)) return 'The system wouldn’t allow it (it asks for a password Atmos can’t show yet)';
   return plain(text.replace(/^Error:\s*/i, ''), 160) || 'It didn’t connect';
@@ -220,9 +222,10 @@ function parseVolume(text) {
  * The system's parts. `run(file, args, { input })` → { code, stdout, stderr } (never throws), `exists(file)`,
  * `list(dir)` → names (or []), `readFile(file)` → text or null.
  */
-function createSystemSettings({ run, exists, list, readFile }) {
-  // A program that may hang (a radio that doesn't answer, a device out of range): stopped by timeout(1).
-  const timed = (seconds, file, args, options) => (exists(TIMEOUT) ? run(TIMEOUT, [String(seconds), file, ...args], options) : run(file, args, options));
+function createSystemSettings({ run: start, exists, list, readFile }) {
+  // Every program here may hang (a service or a radio that doesn't answer): stopped by timeout(1), so the page never waits on one for ever.
+  const timed = (seconds, file, args, options) => (exists(TIMEOUT) ? start(TIMEOUT, [String(seconds), file, ...args], options) : start(file, args, options));
+  const run = (file, args, options) => timed(10, file, args, options);
   const sysRead = dir => (name, file) => (usable(name, 64) ? readFile(path.join(dir, name, file)) : null);
 
   const wifi = {
@@ -273,11 +276,13 @@ function createSystemSettings({ run, exists, list, readFile }) {
       if (result.code !== 0 && /not authorized|insufficient privileges/i.test(`${result.stderr} ${result.stdout}`)) result = await join(true);
       if (result.code === 0) return this.get();
       // Not joined: the profile nmcli made for it goes (named as the network, as nmcli names them).
-      const after = await run(NMCLI, ['-t', '-f', 'NAME,TYPE,ACTIVE', 'connection', 'show']);
-      for (const [name, type, active] of lines(after.stdout).map(terseFields)) {
-        if (type === '802-11-wireless' && active !== 'yes' && (name === ssid || name.startsWith(`${ssid} `))) await run(NMCLI, ['connection', 'delete', 'id', name]);
+      // Still asking for a password when the time ran out: it was the wrong one. (Taken as soon as it's read: deleting the profile clears it.)
+      const waiting = network.secure && lines((await run(NMCLI, ['-t', '-f', 'DEVICE,TYPE,STATE', 'device'])).stdout).map(terseFields).some(([device, , now]) => device === state.device && /need authentication/i.test(now || ''));
+      const after = await run(NMCLI, ['-t', '-f', 'NAME,TYPE,STATE', 'connection', 'show']);
+      for (const [name, type, now] of lines(after.stdout).map(terseFields)) {
+        if (type === '802-11-wireless' && now !== 'activated' && (name === ssid || name.startsWith(`${ssid} `))) await run(NMCLI, ['connection', 'delete', 'id', name]);
       }
-      return { error: nmError(result, ssid), needsPassword: network.secure };
+      return { error: waiting ? wrongPassword(ssid) : nmError(result, ssid), needsPassword: network.secure };
     },
     async disconnect() {
       const state = await this.get();

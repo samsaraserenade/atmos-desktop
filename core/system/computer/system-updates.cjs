@@ -18,6 +18,7 @@
 const path = require('path');
 
 const PACMAN = '/usr/bin/pacman';
+const TIMEOUT = '/usr/bin/timeout', SYNC_SECONDS = 90;
 const FAKEROOT = '/usr/bin/fakeroot';
 const UNSHARE = '/usr/bin/unshare';
 const SYSTEM_DB = '/var/lib/pacman/local';
@@ -76,7 +77,11 @@ function createSystemUpdates({ run, exists, ensureDb, dbDir, now = Date.now }) {
   let sandboxFlag = ['--disable-sandbox'];
 
   // Root inside a namespace of its own (pacman refuses -Sy otherwise): fakeroot as checkupdates does, else unshare.
-  const asRoot = (args) => (exists(FAKEROOT) ? run(FAKEROOT, ['--', PACMAN, ...args]) : run(UNSHARE, ['-r', PACMAN, ...args]));
+  // Stopped after a while: with no internet pacman tries every mirror in turn, for many minutes.
+  const asRoot = args => {
+    const command = exists(FAKEROOT) ? [FAKEROOT, '--', PACMAN, ...args] : [UNSHARE, '-r', PACMAN, ...args];
+    return exists(TIMEOUT) ? run(TIMEOUT, ['--kill-after=5', String(SYNC_SECONDS), ...command]) : run(command[0], command.slice(1));
+  };
   const sync = async () => {
     let result = await asRoot(['-Sy', '--dbpath', dbDir, '--logfile', '/dev/null', ...sandboxFlag]);
     if (result.code !== 0 && sandboxFlag.length && /disable-sandbox|unrecognized option/i.test(result.stderr)) {
@@ -90,7 +95,7 @@ function createSystemUpdates({ run, exists, ensureDb, dbDir, now = Date.now }) {
     if (!exists(PACMAN)) return { available: false };
     try { ensureDb(dbDir, SYSTEM_DB); } catch (error) { return (last = { available: true, error: `Couldn’t make its package lists: ${plain(error.message)}`, checked: now() }); }
     const synced = await sync();
-    if (synced.code !== 0) return (last = { available: true, error: `Couldn’t reach Arch’s mirrors: ${readError(synced.stderr)}`, checked: now() });
+    if (synced.code !== 0) return (last = { available: true, error: `Couldn’t reach Arch’s mirrors: ${synced.code === 124 ? 'it took too long. Is the internet working?' : readError(synced.stderr)}`, checked: now() });
     const listed = await run(PACMAN, ['-Qu', '--dbpath', dbDir]);
     const packages = readUpdates(listed.stdout);
     // The dry run: what would download, or what pacman would refuse.
@@ -129,6 +134,7 @@ function ensureDbWith(fs) {
     fs.mkdirSync(path.join(dir, 'sync'), { recursive: true });
     const link = path.join(dir, 'local');
     let target = null;
+    fs.rmSync(path.join(dir, 'db.lck'), { force: true }); // left by a check that was stopped (one runs at a time)
     try { target = fs.readlinkSync(link); } catch { /* not there, or not a link */ }
     if (target === systemDb) return;
     fs.rmSync(link, { recursive: true, force: true });

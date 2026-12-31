@@ -24,6 +24,7 @@ test('reads pacman: what updates, what it downloads, what it refuses for Atmos',
 /** A pretend pacman: `answers` by the arguments' first word. */
 function fakeRun(answers, calls = []) {
   return async (file, args) => {
+    if (file === '/usr/bin/timeout') [file, ...args] = args.slice(2); // the sync's time limit
     calls.push([file, ...args]);
     const words = file.endsWith('fakeroot') || file.endsWith('unshare') ? args.filter(arg => arg !== '--' && arg !== '-r').slice(1) : args;
     const answer = answers[words[0]];
@@ -82,6 +83,13 @@ test('check: no mirrors, no pacman, an older pacman without --disable-sandbox, n
   assert.equal(older.mayUpdate(), false, 'nothing to update');
   assert.equal(calls[0][0], '/usr/bin/unshare', 'no fakeroot: a user namespace');
   assert.ok(!calls[1].includes('--disable-sandbox'));
+});
+
+test('check: no internet, pacman trying mirror after mirror: stopped, and said', async () => {
+  const seen = [];
+  const updates = U.createSystemUpdates({ ...made, exists: () => true, run: async (file, args) => { seen.push([file, ...args]); return { code: 124, stdout: '', stderr: '' }; } });
+  assert.match((await updates.check()).error, /took too long/);
+  assert.equal(seen[0][0], '/usr/bin/timeout');
 });
 
 test('two checks at once share one', async () => {

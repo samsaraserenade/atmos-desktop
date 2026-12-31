@@ -18,20 +18,23 @@
  * `sync` saves (the page unloading) and flush() (Atmos quitting) write at
  * once. A later write always wins: an asynchronous write that finishes after
  * a newer one was written is dropped (its check and rename are one step on
- * the main thread, as the sync write is).
+ * the main thread, as the sync write is). One that fails (a full disk) is said
+ * once, onTrouble(error), and tried again until it's written.
  */
 const path = require('path');
 
 const MAX_CHARS = 64 * 1024 * 1024; // localStorage allowed about 50M characters per origin
 const WRITE_DELAY_MS = 300;
+const RETRY_MS = 5000; // after a write that failed (a full disk)
 
-function createShellState({ file, fs = require('fs'), delayMs = WRITE_DELAY_MS, maxChars = MAX_CHARS, warn = console.warn, setTimer = setTimeout, clearTimer = clearTimeout }) {
+function createShellState({ file, fs = require('fs'), delayMs = WRITE_DELAY_MS, maxChars = MAX_CHARS, warn = console.warn, setTimer = setTimeout, clearTimer = clearTimeout, onTrouble = () => {} }) {
   let loaded = false;
   let raw = null;         // the blob's text, or null when nothing is saved
   let revision = 0;       // counts saves this session
   let written = 0;        // the revision last on disk
   let timer = null;
   let writing = null;     // the asynchronous write in flight
+  let troubled = false;   // the last write failed, and it's been said
 
   function read() {
     if (loaded) return;
@@ -102,17 +105,23 @@ function createShellState({ file, fs = require('fs'), delayMs = WRITE_DELAY_MS, 
     // putting this older copy over the newer one.
     fs.renameSync(temporary, file);
     written = at;
+    troubled = false;
   }
 
-  function schedule() {
+  function schedule(delay = delayMs) {
     if (timer !== null) clearTimer(timer);
     timer = setTimer(() => {
       timer = null;
       if (writing) { schedule(); return; } // one write at a time; the next picks up the latest
       writing = writeLater()
-        .catch(error => warn(`[shell-state] could not write ${path.basename(file)}: ${error.message}`))
-        .finally(() => { writing = null; if (written !== revision) schedule(); });
-    }, delayMs);
+        .catch(error => {
+          if (troubled) return; // tried again below, said once
+          troubled = true;
+          warn(`[shell-state] could not write ${path.basename(file)}: ${error.message}`);
+          onTrouble(error);
+        })
+        .finally(() => { writing = null; if (written !== revision) schedule(troubled ? RETRY_MS : delayMs); });
+    }, delay);
     timer?.unref?.();
   }
 

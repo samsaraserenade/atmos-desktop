@@ -34,6 +34,20 @@ test('nothing saved: null; a save is read back, and reaches the disk shortly aft
   assert.equal(createShellState({ file }).load().raw, blob());
 });
 
+test('a disk that can\'t be written: said once, tried again, and saved once it can be', { skip: process.getuid?.() === 0 && 'root writes anywhere' }, async () => {
+  const said = [];
+  const waits = [];
+  const { dir, file, state } = setup({ onTrouble: error => said.push(error.code), setTimer: (fn, ms) => { waits.push(ms); return setTimeout(fn, Math.min(ms, 5)); } });
+  fs.chmodSync(dir, 0o555);
+  state.save(blob());
+  await settle(80);
+  assert.deepEqual(said, ['EACCES']);
+  assert.ok(waits.includes(5000), 'tried again, unhurried');
+  fs.chmodSync(dir, 0o755);
+  await settle(80);
+  assert.equal(fs.readFileSync(file, 'utf8'), blob());
+});
+
 test('only a JSON object\'s text, within the limit, is taken', () => {
   const { state } = setup({ maxChars: 100 });
   for (const bad of [null, 42, {}, '', '[]', '"x"', 'not json', '{"a":1', `{"a":"${'x'.repeat(200)}"}`]) {

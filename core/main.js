@@ -726,7 +726,14 @@ function _shownName(entry) {
 // not in the page's localStorage, so more than one window of Atmos's page
 // can share one copy. Read synchronously: the page
 // needs it before its first paint (boot/theme.js) and as it starts.
-const _shellState = createShellState({ file: path.join(app.getPath('userData'), 'shell-state.json') });
+const _shellState = createShellState({
+  file: path.join(app.getPath('userData'), 'shell-state.json'),
+  // Said once: what's changed holds until Atmos closes, and would be back as it was next time.
+  onTrouble: error => _pluginAsks.notifications.showFromApp({
+    appId: 'atmos:state', pid: 0, from: 'Atmos', title: error.code === 'ENOSPC' || error.code === 'EDQUOT' ? 'The disk is full' : 'Settings can’t be saved',
+    body: 'Changes to your settings can’t be saved. Atmos keeps trying.',
+  }),
+});
 _page.on('shell-state:load', [ROLE.desktop], event => {
   event.returnValue = _shellState.load();
 }, { refused: { raw: null, revision: 0, refused: true } });

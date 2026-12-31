@@ -2276,6 +2276,10 @@ hl.bind("SUPER + A", atmosCanvas.fit)
 hl.bind("SUPER + 0", atmosCanvas.home)
 hl.bind("SUPER + minus", function() atmosCanvas.zoom(1) end)
 hl.bind("SUPER + equal", function() atmosCanvas.zoom(-1) end)
+-- German, Nordic and other keyboards have a + key and no = key; and the number pad's, on any.
+hl.bind("SUPER + plus", function() atmosCanvas.zoom(-1) end)
+hl.bind("SUPER + KP_Add", function() atmosCanvas.zoom(-1) end)
+hl.bind("SUPER + KP_Subtract", function() atmosCanvas.zoom(1) end)
 -- The desktop clicked stays under the apps.
 -- Hyprland brings a floating window clicked to the top, on every press and after
 -- saying who has the keyboard (InputManager.cpp processMouseDownNormal), and the desktop covers the screen: a click on
