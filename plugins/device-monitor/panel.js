@@ -23,6 +23,7 @@ body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-fami
 .metric p { margin: 7px 0 0; font-size: 11px; color: rgba(var(--ink-rgb), .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cores { position: absolute; top: 18px; right: 0; display: flex; align-items: flex-end; gap: 2px; width: 46%; max-width: 96px; height: 26px; }
 .cores i { flex: 1; min-width: 0; height: 100%; background: linear-gradient(rgba(var(--ink-rgb), .8), rgba(var(--ink-rgb), .8)) bottom / 100% max(2px, var(--busy, 0%)) no-repeat rgba(var(--ink-rgb), .08); border-radius: 1px; }
+.swapped { position: absolute; top: 28px; right: 0; font-size: 11px; color: rgba(var(--ink-rgb), .55); }
 .graph { display: block; width: 100%; height: 44px; margin-top: 12px; border-bottom: 1px solid rgba(var(--ink-rgb), .12); }
 .graph polyline { fill: none; stroke: rgba(var(--ink-rgb), .85); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .graph polyline.second { stroke: rgba(var(--ink-rgb), .3); }
@@ -30,6 +31,10 @@ body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-fami
 .procs { flex: 1; min-height: 160px; margin: 14px -14px -14px; display: flex; flex-direction: column; }
 .procs h2 { margin: 0; font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: rgba(var(--ink-rgb), .55); }
 .procs-head { display: flex; justify-content: space-between; align-items: center; padding: 0 28px; margin-bottom: 6px; }
+.temporary { display: flex; justify-content: space-between; margin: 0; padding: 7px 28px; border: 0; background: rgba(var(--ink-rgb), .04); color: inherit; font: inherit; font-weight: 650; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+.temporary[hidden] { display: none; }
+.temporary:hover { background: rgba(var(--ink-rgb), .08); }
+.temporary small { margin-left: 6px; font-size: 10px; font-weight: 500; color: rgba(var(--ink-rgb), .5); }
 .table-wrap { flex: 1 0 200px; overflow: auto; }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 5px 8px; text-align: left; white-space: nowrap; }
@@ -70,6 +75,7 @@ document.body.innerHTML = `
     <article class="metric" id="sec-mem">
       <h2>Memory</h2>
       <strong id="mem-big">–</strong>
+      <span class="swapped" id="mem-swap"></span>
       <p id="mem-sub">&nbsp;</p>
       <svg class="graph" id="mem-graph" viewBox="0 0 120 32" preserveAspectRatio="none"><polygon></polygon><polyline class="second"></polyline><polyline class="first"></polyline></svg>
     </article>
@@ -101,6 +107,7 @@ document.body.innerHTML = `
         <span id="meta-uptime"></span>
       </div>
     </div>
+    <button class="temporary" id="temporary" type="button" title="Files kept in memory until you restart: no app has them. Open the folder in Files" hidden><span>Temporary files <small>/tmp, in memory</small></span><span id="temporary-size"></span></button>
     <div class="table-wrap">
       <table>
         <thead>
@@ -303,8 +310,8 @@ function render(snapshot) {
   renderCores(cpu.cores);
   draw('cpu', cpu.percent, null, 100);
 
-  const swapped = memory.swap.used >= 1024 ** 2 ? `, ${formatBytes(memory.swap.used)} swapped` : '';
-  say('mem', `${Math.round(memory.percent)}%`, `${formatBytes(memory.used)} of ${formatBytes(memory.total)}${swapped}`, memory.percent >= HOT);
+  say('mem', `${Math.round(memory.percent)}%`, `${formatBytes(memory.used)} of ${formatBytes(memory.total)}`, memory.percent >= HOT);
+  put($('mem-swap'), memory.swap.used >= 1024 ** 2 ? `${formatBytes(memory.swap.used)} swapped` : '');
   draw('mem', memory.percent, null, 100);
 
   // Only NVIDIA's says (nvidia-smi).
@@ -323,6 +330,9 @@ function render(snapshot) {
   if (snapshot.loadavg?.length) $('meta-load').textContent = `load ${snapshot.loadavg.map(value => value.toFixed(2)).join(' ')}`;
   $('meta-uptime').textContent = formatUptime(snapshot.uptime);
 
+  $('temporary').hidden = !snapshot.temporary;
+  put($('temporary-size'), formatBytes(snapshot.temporary));
+
   renderProcesses(snapshot.processes, snapshot.processCount);
 }
 
@@ -337,6 +347,8 @@ document.querySelectorAll('th[data-sort]').forEach(header => {
 
 $('proc-body').addEventListener('pointerenter', () => { over = true; });
 $('proc-body').addEventListener('pointerleave', () => { over = false; });
+
+$('temporary').addEventListener('click', () => { void atmos.invoke(target, 'open-temporary').catch(() => {}); });
 
 atmos.lifecycle.onCleanup(atmos.surface.trackGlass());
 

@@ -299,11 +299,22 @@ function defaultExec(file, args, options) {
 }
 
 const MEMORY_MS = 5000;
+const TMPFS = 0x01021994;         // statfs's type for a folder kept in memory
+const TEMPORARY_SHOWN = 500 * 1024 ** 2; // less than this isn't worth saying
+
+/** The bytes /tmp holds, where it's kept in memory (as on Arch) and it's a lot; else 0. No app has them, so nothing else here would say. */
+function temporaryFiles(statfs) {
+  let stat = null;
+  try { stat = statfs('/tmp'); } catch { return 0; }
+  const used = (stat.blocks - stat.bfree) * stat.bsize;
+  return stat.type === TMPFS && used >= TEMPORARY_SHOWN ? used : 0;
+}
 
 function createCollector({
   readFile = defaultReadFile,
   readDir = defaultReadDir,
   readLink = defaultReadLink,
+  statfs = require('fs').statfsSync,
   kill = (pid, signal) => process.kill(pid, signal),
   exec = defaultExec,
   now = Date.now,
@@ -484,18 +495,22 @@ function createCollector({
         writeTotal: current.disk.total.writeBytes,
       },
       gpu,
+      temporary: temporaryFiles(statfs),
       processes,
       processCount: seen.all.size,
     };
   }
 
-  return { snapshot, end };
+  /** /tmp, in Files. */
+  const openTemporary = () => exec('/usr/bin/atmos', ['files', '/tmp']).then(() => ({ ok: true }));
+
+  return { snapshot, end, openTemporary };
 }
 
 if (parentPort) {
   const collector = createCollector();
   parentPort.on('message', ({ n, what, args }) => {
-    const does = { snapshot: collector.snapshot, end: collector.end }[what];
+    const does = { snapshot: collector.snapshot, end: collector.end, 'open-temporary': collector.openTemporary }[what];
     Promise.resolve().then(() => does(...args)).then(answer => parentPort.postMessage({ n, answer }), error => parentPort.postMessage({ n, error: error.message }));
   });
 }

@@ -174,7 +174,7 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   const calls = [];
   const collector = createCollector({
     readFile: path => files[path] ?? null,
-    readDir: () => ['1', '2', '10', 'self'],
+    readDir: () => ['1', '2', '10', 'self'], statfs: () => ({ type: 0, blocks: 0, bfree: 0, bsize: 0 }),
     exec: async (file, args) => {
       calls.push([file, ...args]);
       return '27, 488, 8188, 35.80\n';
@@ -221,7 +221,7 @@ test('collector combines parsers, rates and process PSS scans', async () => {
 });
 
 /** A pretend /proc: [pid, parent, session, name, memory in KiB, its file, its arguments, its unit]. */
-function world(list, { say = () => { throw new Error('no'); }, clock = () => 1000 } = {}) {
+function world(list, { say = () => { throw new Error('no'); }, clock = () => 1000, statfs = () => { throw new Error('none'); } } = {}) {
   const files = { '/proc/stat': STAT_A }, links = {}, killed = [];
   const set = ([pid, parent, session, comm, kb, file = `/usr/bin/${comm}`, args = [file], unit = 'app-atmos-1.scope']) => {
     files[`/proc/${pid}/stat`] = stat(pid, parent, session, pid * 10);
@@ -233,7 +233,7 @@ function world(list, { say = () => { throw new Error('no'); }, clock = () => 100
   };
   list.forEach(set);
   const collector = createCollector({
-    readFile: path => files[path] ?? null, readLink: path => links[path] || '', readDir: () => list.map(([pid]) => String(pid)), now: clock, delay: async () => {},
+    readFile: path => files[path] ?? null, readLink: path => links[path] || '', readDir: () => list.map(([pid]) => String(pid)), statfs, now: clock, delay: async () => {},
     exec: async file => { if (file === 'nvidia-smi') throw new Error('none'); return say(); }, kill: (pid, signal) => killed.push([pid, signal]),
   });
   return { collector, killed, rows: async () => (await collector.snapshot()).processes.map(row => [row.name, row.group, row.count]) };
@@ -346,4 +346,12 @@ test('a script goes by its own name, and a name cut at 15 letters is shown in fu
   assert.equal(nameOf('atmos', ['/x/atmos --type=zygote --no-sandbox']), 'Page starter');
   assert.equal(nameOf('firefox', ['/usr/lib/firefox/firefox']), 'firefox');
   assert.equal(nameOf('', []), '');
+});
+
+test('/tmp, where it is in memory and holds a lot: said apart from the processes; small, or on a disk: not', async () => {
+  const held = async (type, mib) => (await world([[9, 1, 9, 'gimp', 100]], { statfs: () => ({ type, bsize: 4096, blocks: 4194304, bfree: 4194304 - mib * 256 }) }).collector.snapshot()).temporary;
+  assert.equal(await held(0x01021994, 3994), 3994 * 1024 ** 2);
+  assert.equal(await held(0x01021994, 400), 0);
+  assert.equal(await held(0xef53, 3994), 0);
+  assert.equal((await world([]).collector.snapshot()).temporary, 0);
 });
