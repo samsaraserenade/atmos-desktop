@@ -193,7 +193,7 @@ function parseNvidiaSmi(text) {
   };
 }
 
-// `atmos processes`: "   1234    56 MiB  Terminal (window)" a line, after one that starts "Atmos: "; its plugins' after one
+// `atmos processes`: "   1234    56 MiB  Terminal" a line, after one that starts "Atmos: "; its plugins' after one
 // that starts "Plugins: ". Map(pid → { name, plugin }), the
 // plugin being its name without what this one of its processes is: "Weather (window)" is Weather's. Null for anything else.
 function parseAtmosProcesses(text) {

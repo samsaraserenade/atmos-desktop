@@ -34,7 +34,7 @@ test('atmos processes: each by what it is, the most memory first; pages by their
     '      2    220 MiB  Graphics',
     '      1    200 MiB  Atmos',
     '     16     30 MiB  Desktop',
-    '     12     21 MiB  Background (window)',
+    '     12     21 MiB  Background page',
     '      3     10 MiB  Network',
     '     18      8 MiB  Blank page',
     '     20      6 MiB  Spare page',

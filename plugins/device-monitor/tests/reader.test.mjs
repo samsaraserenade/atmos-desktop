@@ -240,9 +240,9 @@ function world(list, { say = () => { throw new Error('no'); }, clock = () => 100
 }
 
 test('Atmos\'s own processes go by the name Atmos gives them, asked every 5 s', async () => {
-  let clock = 1000, asked = 0, answer = 'Atmos: 90 MiB in 2 processes\n      7     60 MiB  Graphics\n      8     30 MiB  Terminal (window)\n';
+  let clock = 1000, asked = 0, answer = 'Atmos: 90 MiB in 2 processes\n      7     60 MiB  Graphics\n      8     30 MiB  Terminal\n';
   const { rows } = world([[7, 1, 7, 'atmos', 300], [8, 7, 7, 'atmos', 200], [9, 7, 9, 'gimp', 100]], { clock: () => clock, say: () => { asked += 1; if (!answer) throw new Error('no'); return answer; } });
-  const expected = [['Graphics', 'atmos', 1], ['Terminal (window)', 'atmos', 1], ['gimp', 'app', 1]];
+  const expected = [['Graphics', 'atmos', 1], ['Terminal', 'atmos', 1], ['gimp', 'app', 1]];
   assert.deepEqual(await rows(), expected);
   await rows();
   assert.equal(asked, 1);

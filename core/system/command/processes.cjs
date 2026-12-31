@@ -5,7 +5,7 @@
  *
  *   Atmos: 812 MiB in 14 processes
  *   391869   220 MiB  Graphics
- *   392104   123 MiB  Terminal (window)
+ *   392104   123 MiB  Terminal
  *   Extensions: 91 MiB in 1 process
  *   392057    91 MiB  Weather
  *
@@ -57,8 +57,9 @@ function pagesByProcess(pages, { isAppUrl, titleOf, nameOf, ownerOf }) {
 }
 
 /** A window of Atmos's by its title: the desktop's is "ATMOS", the shell's "Atmos Taskbar" and so on. */
-// The launcher's window keeps its old title: the compositor's rules go by it.
-const windowName = title => (title === 'ATMOS' ? 'Desktop' : title === 'Atmos Command Bar' ? 'Launcher (window)' : `${String(title || 'Atmos').replace(/^Atmos (?=.)/, '')} (window)`);
+// The launcher's keeps its old title (the compositor's rules go by it); the background page holds the plugins' own.
+const WINDOWS = { ATMOS: 'Desktop', 'Atmos Command Bar': 'Launcher', 'Atmos Background': 'Background page' };
+const windowName = title => (Object.hasOwn(WINDOWS, title ?? '') ? WINDOWS[title] : String(title || 'Atmos window').replace(/^Atmos (?=.)/, ''));
 /** A process of a plugin's own code, named as main.js forks it ("Atmos plugin music"): "Music (background)"; or null. */
 function backendName(name, nameOf) {
   const [, kind, id] = /^Atmos (plugin|service) ([a-z0-9-]+)$/.exec(name || '') || [];
