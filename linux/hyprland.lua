@@ -1758,6 +1758,26 @@ function atmosGrid.tick()
     end
 end
 
+-- Windows moved or resized, however (dragged, by their edges, with the desktop, by a key): Atmos told once they're
+-- still, to read where they are. Hyprland says nothing of it, and Atmos went by where they last were (31 Dec 2026: the
+-- snap layouts opened below where the button had been).
+atmosMoved = {}
+function atmosMoved.tick()
+    if atmosSnap.pressed then return end
+    local places = {}
+    for _, window in ipairs(windowsNow()) do
+        local rect = window.address and not roleOf(window) and rectOf(window)
+        if rect then table.insert(places, string.format("%s %.0f,%.0f %.0fx%.0f", window.address, rect.x, rect.y, rect.width, rect.height)) end
+    end
+    table.sort(places) -- the list goes by what was used last
+    local now = table.concat(places, " ")
+    local still = now == atmosMoved.seen
+    atmosMoved.seen = now
+    if not still or now == atmosMoved.told then return end
+    local first = atmosMoved.told == nil
+    atmosMoved.told = now
+    if not first then atmosTell("moved") end
+end
 function atmosShell.tick()
     if atmosShell.paused then return end
     -- The desktop kept under the apps by the compositor, once Atmos has said which window it is (atmosCanvas).
@@ -1774,6 +1794,7 @@ function atmosShell.tick()
         atmosShell.check()
         atmosMax.tick()
         atmosGrid.tick()
+        atmosMoved.tick()
         atmosScreens.follow()
     end)
     tickWindows = nil

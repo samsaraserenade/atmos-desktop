@@ -364,8 +364,8 @@ function createWindow() {
       // The screen locked and unlocked (atmos-lock): a video wallpaper waits meanwhile.
       else if (command === 'screen-locked' || command === 'screen-unlocked') _lock.set(command === 'screen-locked');
       // A window's corners went square or round in Hyprland (maximised, snapped, back: hypr.cjs squareSignal):
-      // the window list read again, so its page draws its edge for it (_windowLook.tellSquare).
-      else if (command === 'square') void _windows?.resync();
+      // the window list read again, so its page draws its edge for it (_windowLook.tellSquare). Or windows moved.
+      else if (command === 'square' || command === 'moved') void _windows?.resync();
       else if (command === 'screens') _layOut();
       // Super+V: clipboard history, opened or closed (with the shell's windows only: it's drawn in one).
       else if (command === 'clipboard') _toggleClipboard();

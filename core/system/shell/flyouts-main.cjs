@@ -58,16 +58,23 @@ function createFlyoutsMain({
   // Step 8: an Atmos window's snap layouts, just below its maximise button
   // while the pointer rests there (`button`: its place in the window; null as
   // the pointer leaves it). Shown for the window the button is in, as the
-  // window model has it; a zone chosen there snaps that window (hyprland.lua
+  // window model has it, read again first (it may have just been moved); a zone chosen there snaps that window (hyprland.lua
   // atmosSnap), never one the page names.
   const _buttonRect = box => (box && [box.x, box.y, box.width, box.height].every(n => Number.isFinite(n) && Math.abs(n) <= 100000) && box.width > 0 && box.height > 0 ? box : null);
-  function _snapLayouts(window, button) {
+  let _resting = 0; // which rest on a button is the last: one left meanwhile shows nothing
+  async function _snapLayouts(window, button) {
     if (!_shell() || !window?.address) return false;
     const box = _buttonRect(button);
-    if (!box || !Array.isArray(window.at)) return _shell().snapLayoutsPointer('button', false);
+    const resting = ++_resting;
+    if (!box) return _shell().snapLayoutsPointer('button', false);
+    await _windows()?.resync();
+    if (resting !== _resting || !_shell()) return false;
+    window = _windows()?.list().find(item => item.address === window.address);
+    if (!Array.isArray(window?.at)) return false;
     return _showSnapLayouts(window.address, { x: window.at[0] + box.x + box.width / 2, y: window.at[1] + box.y + box.height });
   }
   function _showSnapLayouts(address, anchor) {
+    _resting += 1;
     const showing = _shell().state().flyout;
     if (showing.shown && showing.kind === 'snap' && showing.snapFor === address) return _shell().snapLayoutsPointer('button', true);
     _clipboardHidden();

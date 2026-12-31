@@ -26,6 +26,7 @@
 #   atmos-control screens           the main screen has another size (hyprland.lua atmosScreens)
 #   atmos-control square            a window's corners went square or round (Hyprland's
 #                                     own maximising and snapping: hypr.cjs squareSignal)
+#   atmos-control moved             windows moved or resized, and still again (hyprland.lua atmosMoved)
 #        atmos-lock: the screen locked, and unlocked again (a video
 #        wallpaper is paused meanwhile)
 #   atmos-control open-folder <file:// URI or absolute path>...
@@ -80,8 +81,8 @@ if [ "${1:-}" = install ]; then
 fi
 
 case "${1:-}" in
-  play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square|screens|clipboard|order|files|device-monitor|leave|leave-shutdown) ;;
-  *) echo "usage: atmos-control play-pause|next|previous|reload|open-folder <uri>|install <file.atmos>|snip|snip-window|snip-screen|launcher|clipboard|order|files|device-monitor|leave|leave-shutdown|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square|screens" >&2; exit 2 ;;
+  play-pause|next|previous|reload|snip|snip-window|snip-screen|snip-ready|snip-window-ready|snip-screen-ready|launcher|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square|moved|screens|clipboard|order|files|device-monitor|leave|leave-shutdown) ;;
+  *) echo "usage: atmos-control play-pause|next|previous|reload|open-folder <uri>|install <file.atmos>|snip|snip-window|snip-screen|launcher|clipboard|order|files|device-monitor|leave|leave-shutdown|switcher-next|switcher-previous|switcher-commit|switcher-cancel|switcher-close|switcher-open|switcher-left|switcher-right|switcher-up|switcher-down|screen-locked|screen-unlocked|square|moved|screens" >&2; exit 2 ;;
 esac
 
 # The snipping tool's key, timed (Atmos's timeline of the snip that follows, in the same log).

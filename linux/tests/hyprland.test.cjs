@@ -2286,6 +2286,31 @@ assert(told[1] == 'leave')`;
     ['asked 1 0', 'bounce 1 0', 'open 1 1', 'closed 2 1', 'stuck 2 2', 'much-later 4 2']);
 });
 
+test('windows moved: Atmos told once, when they are still again; not while held, nor for its own', options, () => {
+  const steps = `
+local told = {}
+atmosTell = function(word) table.insert(told, word) end
+local function window(fields) fields.floating, fields.fullscreen, fields.workspace, fields.monitor = true, 0, { id = 1, name = '1' }, screen; return fields end
+local app = window({ address = '0xb1', class = 'foot', title = 'Shell', at = { x = 100, y = 100 }, size = { x = 800, y = 600 } })
+local other = window({ address = '0xb2', class = 'atmos', title = 'Files', at = { x = 1000, y = 100 }, size = { x = 800, y = 600 } })
+local all = { app, other }
+hl.get_windows = function() return all end
+local function ticks(n) for _ = 1, n do atmosMoved.tick() end end
+local function now(name) print(name .. ' ' .. #told) end
+ticks(3); now('start')
+atmosSnap.pressed = true; app.at = { x = 300, y = 100 }; ticks(3); now('held')
+atmosSnap.pressed = false; ticks(1); app.at = { x = 304, y = 100 }; ticks(1); now('gliding')
+ticks(3); now('still')
+all = { other, app }; ticks(3); now('used')
+other.size = { x = 900, y = 600 }; ticks(3); now('resized')
+assert(told[1] == 'moved')`;
+  const file = path.join(path.dirname(harness), 'moved.lua');
+  fs.writeFileSync(file, `${HARNESS.slice(0, HARNESS.indexOf('local summary = {}'))}\n${steps}`);
+  const result = spawnSync('lua', [file, CONFIG, ''], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split('\n').filter(line => /^[a-z]+ \d+$/.test(line)), ['start 0', 'held 0', 'gliding 0', 'still 1', 'used 1', 'resized 2']);
+});
+
 test('the power button opens the same screen, and never logs out however often it is pressed; not on the lock screen', options, () => {
   const steps = `
 local told, exits = {}, 0
