@@ -1254,12 +1254,13 @@ local function pointerArea()
     local found, monitor = pcall(function() return hl.get_monitor_at_cursor() end)
     return atmosMax.areaOn(found and monitor or nil)
 end
-local function showPreview(zone)
+-- (`rect`: a place of its own, where `zone` is only its name: a window traded with, atmosOrder.over.)
+local function showPreview(zone, rect)
     if zone == atmosSnap.preview then return end
     atmosSnap.preview = zone
     local preview = hl.atmos and hl.atmos.preview
     if preview == nil then return end
-    local rect = zone and atmosSnap.rect(zone, pointerArea())
+    rect = rect or zone and atmosSnap.rect(zone, pointerArea())
     if rect == nil then preview() return end
     preview(rect.x + SNAP_INSET, rect.y + SNAP_INSET, math.max(1, rect.width - 2 * SNAP_INSET), math.max(1, rect.height - 2 * SNAP_INSET), atmosCorners.px)
 end
@@ -1272,6 +1273,7 @@ function atmosSnap.press()
     atmosCanvas.pressed()
 end
 function atmosSnap.release() atmosSnap.pressed = false end
+local function inside(rect, x, y) return x >= rect.x and x < rect.x + rect.width and y >= rect.y and y < rect.y + rect.height end
 -- A window's drag, as the compositor says it: begun with the pointer at (x, y) and the window (without Atmos's bar)
 -- where it was then.
 function atmosSnap.began(address, x, y, left, top, width, height)
@@ -1281,17 +1283,23 @@ function atmosSnap.began(address, x, y, left, top, width, height)
     if not snappable(window) then return end
     local bar = atmosBars and atmosBars.height(window) or 0
     atmosSnap.drag = { address = address, cursor = { x = x, y = y }, from = { x = left, y = top - bar, width = width, height = height + bar } }
+    atmosOrder.taken(atmosSnap.drag)
 end
 local function zoneNow(x, y) return atmosMax.area and atmosSnap.zoneAt({ x = x, y = y }, screenRect()) or nil end
--- The pointer at the screen's edge while one is dragged, or just gone from it.
+-- The pointer at the screen's edge while one is dragged, or just gone from it; and where it is now and then, while
+-- one of those Sort Windows put in order is (atmosOrder.taken).
 function atmosSnap.moved(x, y)
-    if atmosSnap.drag then showPreview(zoneNow(x, y)) end
+    if not atmosSnap.drag then return end
+    local zone = zoneNow(x, y)
+    local other = not zone and atmosOrder.over(x, y) or nil
+    showPreview(zone or other and "trade " .. other.address, other and other.rect)
 end
 -- Let go, the pointer at (x, y).
 function atmosSnap.ended(x, y)
     local drag = atmosSnap.drag
     if drag == nil then return end
     local zone = zoneNow(x, y) -- where it was let go, whatever was said last
+    local other = not zone and atmosOrder.over(x, y) or nil
     showPreview(nil)
     atmosSnap.drag = nil
     local window = windowByAddress(drag.address)
@@ -1305,6 +1313,8 @@ function atmosSnap.ended(x, y)
         atmosSnap.log(string.format("%s snapped to %s: %s (%s)", named(window), zone, tostring(done), box(atmosSnap.rect(zone, area))))
         return
     end
+    if other and atmosOrder.trade(window, now, drag.from, other) then return end
+    if not inside(drag.from, x, y) then atmosOrder.sorted[drag.address] = nil end -- taken out of the order
     -- Dragged off a half, a quarter or maximised: its size from before, the
     -- pointer as far across it as it was across the window it took hold of
     -- (Hyprland moves a window at the size it began with, so this comes as
@@ -2412,7 +2422,7 @@ end
 -- ── Sort Windows ──
 -- The launcher's `order`: Atmos works out where each goes (core/system/shell/order-windows.cjs), as that's no work for
 -- the compositor's thread; here they're read, glided there, and put back as they were (`sort undo`).
-atmosOrder = { before = nil, glide = nil }
+atmosOrder = { before = nil, glide = nil, sorted = {} }
 local ORDER_MS, ORDER_STEP = 380, 8
 -- "atmos-order <the work area> <gap> <the grid's step> <whole pixels>; <address> <x> <y> <width> <height> <playing>; …", the
 -- last used first, each with its title bar; "atmos-order zoomed" while the canvas comes back in from being zoomed out.
@@ -2487,7 +2497,62 @@ function atmosOrder.go(places, again)
     end
     if not again then atmosOrder.before, atmosOrder.off = before, atmosGrid.off end
     atmosGrid.off = { x = 0, y = 0 }
+    atmosOrder.keep(places)
     atmosOrder.move(moves)
+end
+-- Two of them trade places: one dragged by its title and let go over another takes its place and size, and the other
+-- its. Only among those put in order, so a window can still be laid over any other; Alt held, over these too. One
+-- dragged out of the order is no longer of it; one stretched still is.
+function atmosOrder.keep(places)
+    atmosOrder.sorted = {}
+    for _, place in ipairs(places) do atmosOrder.sorted[place[1]] = true end
+end
+local LOOK_MS = 30
+-- A drag begun: what else is on the screen, and where. The compositor says nothing of the pointer away from the edges,
+-- so it's looked at while this lasts.
+function atmosOrder.taken(drag)
+    if not atmosOrder.sorted[drag.address] or atmosSnap.state(windowByAddress(drag.address)) then return end
+    drag.others = {}
+    local from = drag.from
+    for _, window in ipairs(atmosCanvas.windows()) do
+        local rect = window.address ~= drag.address and rectOf(window)
+        if rect then
+            local apart = rect.x >= from.x + from.width or from.x >= rect.x + rect.width or rect.y >= from.y + from.height or from.y >= rect.y + rect.height
+            table.insert(drag.others, { address = window.address, rect = rect, trades = apart and atmosOrder.sorted[window.address] and not atmosSnap.state(window) })
+        end
+    end
+    local found, make = pcall(function() return hl.timer end)
+    if not found or type(make) ~= "function" then return end
+    local function look()
+        if atmosSnap.drag ~= drag then return end
+        local pointer = hl.get_cursor_pos()
+        if pointer then atmosSnap.moved(pointer.x, pointer.y) end
+        local ok, timer = pcall(make, look, { timeout = LOOK_MS, type = "oneshot" })
+        if ok then drag.timer = timer end
+    end
+    look()
+end
+-- The one the window dragged would trade with, let go at (x, y), or nil: never with a window outside the order there.
+function atmosOrder.over(x, y)
+    local drag, found = atmosSnap.drag, nil
+    if not drag or not drag.others or atmosGrid.free then return nil end
+    for _, other in ipairs(drag.others) do
+        if x >= other.rect.x and x < other.rect.x + other.rect.width and y >= other.rect.y and y < other.rect.y + other.rect.height then
+            if not other.trades then return nil end
+            found = other
+        end
+    end
+    return found
+end
+-- `window`, now at `now` and dragged from `from`, and `other` (atmosOrder.over).
+function atmosOrder.trade(window, now, from, other)
+    local with = windowByAddress(other.address)
+    if not snappable(with) then return false end
+    -- Placed here, so not the grid's to settle once it sees the button up.
+    atmosGrid.rest[window.address], atmosGrid.rest[other.address] = nil, nil
+    atmosSnap.pressed = false
+    atmosOrder.move({ { address = window.address, from = now, to = other.rect }, { address = other.address, from = other.rect, to = from } })
+    return true
 end
 function atmosOrder.undo()
     local before, moves = atmosOrder.before, {}
@@ -2502,6 +2567,7 @@ function atmosOrder.undo()
         end
     end
     if #moves == 0 then return "atmos-order none" end
+    atmosOrder.sorted = {}
     atmosGrid.off = atmosOrder.off
     atmosOrder.move(moves)
     return "atmos-order back"

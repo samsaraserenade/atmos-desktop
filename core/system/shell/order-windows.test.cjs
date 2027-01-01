@@ -114,13 +114,14 @@ test('order, then undo: what Hyprland is told, and what\u2019s said', async () =
   const key = createOrder({ wait: async () => {}, hyprEval: async lua => {
     if (lua.includes('atmosOrder.windows')) return ['atmos-order 0 0 3072 1674 32 64 4', ...Object.entries(rects).map(([address, rect]) => `${address} ${rect.join(' ')} 0`)].join(';');
     if (lua.includes('undo')) { said.push('undo'); return 'atmos-order back'; }
+    if (lua.includes('atmosOrder.keep(')) { said.push('keep'); return 'ok'; }
     said.push('go');
     for (const [, address, ...rect] of lua.matchAll(/'(0x\w+)', (\d+), (\d+), (\d+), (\d+)/g)) rects[address] = rect.map(Number);
     return 'ok';
   } });
   await key.toggle();
   await key.toggle();
-  assert.deepEqual(said, ['go', 'undo']);
+  assert.deepEqual(said, ['go', 'keep', 'undo']);
   const old = createOrder({ wait: async () => {}, hyprEval: async () => 'ok' });
   assert.match((await old.order()).text, /next time you log in/, 'an older hyprland.lua still running');
   assert.equal((await old.undo()).ok, false);

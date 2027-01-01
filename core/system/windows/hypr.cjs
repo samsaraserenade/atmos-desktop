@@ -178,8 +178,11 @@ const showDesktop = () => 'if atmosSnap and atmosSnap.showDesktop then atmosSnap
  * the answer comes back (as luaReport), glided to `places`, and put back. Checked addresses and whole numbers only.
  */
 const orderRead = () => 'if atmosOrder then error(atmosOrder.windows(), 0) end';
-const orderGo = (places, { again = false } = {}) => `if atmosOrder then atmosOrder.go({ ${places.map(({ address: addr, x, y, width, height }) =>
-  `{ '${address(addr)}', ${integer(x, -65535, 65535, 'a position')}, ${integer(y, -65535, 65535, 'a position')}, ${integer(width, 1, 65535, 'a width')}, ${integer(height, 1, 65535, 'a height')} }`).join(', ')} }, ${again === true}) end`;
+const orderPlaces = places => `{ ${places.map(({ address: addr, x, y, width, height }) =>
+  `{ '${address(addr)}', ${integer(x, -65535, 65535, 'a position')}, ${integer(y, -65535, 65535, 'a position')}, ${integer(width, 1, 65535, 'a width')}, ${integer(height, 1, 65535, 'a height')} }`).join(', ')} }`;
+const orderGo = (places, { again = false } = {}) => `if atmosOrder then atmosOrder.go(${orderPlaces(places)}, ${again === true}) end`;
+/** They're in order as they are: two of them can trade places. */
+const orderKeep = places => `if atmosOrder and atmosOrder.keep then atmosOrder.keep(${orderPlaces(places)}) end`;
 const orderUndo = () => 'if atmosOrder then error(atmosOrder.undo(), 0) end';
 /**
  * What the launcher shows above the taskbar (its rail or list), in points, for the edge light along it and the taskbar
@@ -449,5 +452,5 @@ function windowGrid(points) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, GAMES_WORKSPACE, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { underAll, squareWindow, noBlurWindow, blurWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, pointerAgain, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, shadowShade, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
+  lua: { underAll, squareWindow, noBlurWindow, blurWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, pointerAgain, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderKeep, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, shadowShade, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
 };

@@ -2104,6 +2104,69 @@ step('desktop minimised', 2)
 // 5 Dec (a tester on 2.0.7): Super+Down minimised the window and left the keyboard with Atmos's desktop window, so
 // Super and the arrows did nothing until Alt+Tab twice; and a terminal that sized itself to whole cells after a snap
 // was no longer seen as snapped.
+test('Sort Windows: one dragged over another trades places with it, sizes too, shown as it goes; Alt, one outside the order, one taken out of it and the screen\'s edge don\'t', options, () => {
+  const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
+dofile(arg[1])
+local screen = { width = 3840, height = 2160, x = 0, y = 0, scale = 1.25 }
+local function window(address, x, y, width, height)
+  return { address = address, class = 'atmos', title = address, floating = true, fullscreen = 0, mapped = true, workspace = { id = 1, name = '1' }, monitor = screen, at = { x = x, y = y }, size = { x = width, y = height } }
+end
+local a, b, new = window('0xb1', 32, 32, 1000, 1600), window('0xb2', 1064, 32, 1976, 800), window('0xb3', 1064, 864, 600, 600)
+local all, cursor, timers, previews = { a, b }, { x = 0, y = 0 }, {}, {}
+hl.get_windows = function() return all end
+hl.get_active_monitor = function() return screen end
+hl.get_monitor_at_cursor = hl.get_active_monitor
+hl.get_active_workspace = function() return { id = 1, name = '1' } end
+hl.get_cursor_pos = function() return cursor end
+hl.atmos.height = function() return 0 end
+hl.atmos.preview = function(x, y, w, h) previews[#previews + 1] = x and string.format('%d,%d %dx%d', x, y, w, h) or 'away' end
+hl.timer = function(fn, o) if o.type == 'oneshot' then table.insert(timers, fn) end return {} end
+hl.dispatch = function(d)
+  local w = (d.arg or {}).window
+  if d.dispatcher == 'window.resize' then w.size = { x = d.arg.x, y = d.arg.y } elseif d.dispatcher == 'window.move' then w.at = { x = d.arg.x, y = d.arg.y } end
+end
+atmosMax.area = { x = 0, y = 0, width = 3072, height = 1674 }
+atmosGrid.size = 64
+local function turn() local now = timers; timers = {}; for _, fn in ipairs(now) do fn() end end
+local function drag(w, x, y)
+  atmosGrid.tick(); atmosSnap.press(); previews = {}
+  local startX, startY = w.at.x + 40, w.at.y + 10
+  cursor = { x = startX, y = startY }
+  atmosSnap.began(w.address, startX, startY, w.at.x, w.at.y, w.size.x, w.size.y); atmosGrid.tick()
+  cursor = { x = x, y = y }; w.at = { x = x - 40, y = y - 10 }; turn(); atmosGrid.tick()
+  atmosSnap.release(); atmosSnap.ended(x, y)
+  for _ = 1, 60 do turn(); atmosGrid.tick() end
+end
+local function say(name) print(string.format('%s:%g,%g %gx%g | %g,%g %gx%g | %s', name, a.at.x, a.at.y, a.size.x, a.size.y, b.at.x, b.at.y, b.size.x, b.size.y, table.concat(previews, ' '))) end
+local function sort()
+  atmosOrder.go({ { '0xb1', 32, 32, 1000, 1600 }, { '0xb2', 1064, 32, 1976, 800 } }, false)
+  for _ = 1, 60 do turn() end
+end
+drag(a, 2000, 400); print('never sorted:' .. a.size.x)
+sort(); drag(a, 2000, 400); say('traded')
+drag(a, 500, 1000); say('and back')
+all = { a, b, new }; drag(a, 1300, 1000); print('over one outside the order:' .. a.size.x .. ' ' .. new.at.x)
+all = { a, b }; drag(a, 2000, 400); print('taken out of it:' .. a.size.x)
+sort(); recorded.events['input.keyboard.key'](64, 1, 1); drag(a, 2000, 400); recorded.events['input.keyboard.key'](64, 2, 0); print('alt:' .. a.size.x .. ' ' .. #previews)
+sort(); drag(b, 1, 700); print('the edge:' .. b.at.x .. ' ' .. b.size.x .. ' ' .. a.at.x)
+sort(); a.size.x = 900; b.at.x, b.size.x = 964, 2076; drag(b, 300, 300); say('stretched')
+`;
+  const file = path.join(path.dirname(harness), 'trade.lua');
+  fs.writeFileSync(file, script);
+  const result = spawnSync('lua', [file, CONFIG], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  const out = result.stdout;
+  const line = name => out.split('\n').find(item => item.startsWith(`${name}:`))?.slice(name.length + 1);
+  assert.equal(line('never sorted'), '1000');
+  assert.equal(line('traded'), '1064,32 1976x800 | 32,32 1000x1600 | 1072,40 1960x784 away');
+  assert.match(line('and back'), /^32,32 1000x1600 \| 1064,32 1976x800 /);
+  assert.equal(line('over one outside the order'), '1000 1064');
+  assert.equal(line('taken out of it'), '1000');
+  assert.equal(line('alt'), '1000 0');
+  assert.equal(line('the edge'), '0 1536 32');
+  assert.match(line('stretched'), /^964,32 2076x1600 |^964,32 2076x800 /);
+});
+
 test('Super+Down to minimised: the keyboard to the app used last on that workspace (not Atmos\'s own, a minimised one or another workspace\'s); a window a little off its zone still snapped', options, () => {
   const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;

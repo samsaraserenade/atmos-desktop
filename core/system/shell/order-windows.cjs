@@ -184,7 +184,7 @@ function createOrder({ hyprEval, wait = ms => new Promise(done => setTimeout(don
     if (!desk) return NOT_YET;
     if (!desk.windows.length) return { ok: false, text: desk.text ?? 'No windows to order.' };
     let plan = planSettled(desk);
-    if (plan.settled) return { ok: true, settled: true, text: 'Your windows are in order already.' };
+    if (plan.settled) { await hyprEval(hyprLua.orderKeep(plan.places)); return { ok: true, settled: true, text: 'Your windows are in order already.' }; }
     await hyprEval(hyprLua.orderGo(plan.places));
     await wait(GLIDE_MS + 150);
     // An app that wouldn't go so small lies over its neighbour: ordered again round the size it took.
