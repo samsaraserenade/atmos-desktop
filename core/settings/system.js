@@ -369,6 +369,7 @@ async function powerSection(host, api, brightnessApi, keep) {
     sliding = false;
     if (result.available) light = result;
     say(result.ok === false ? result.error : '');
+    draw();
   });
   element.addEventListener('click', async event => {
     const target = event.target.closest('[data-profile]');
