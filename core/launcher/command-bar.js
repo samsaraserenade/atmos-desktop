@@ -923,13 +923,12 @@ async function orderWindows(target) {
 async function runTyped(text) {
   // What the bar reads as it opens, read now (the apps typed by name, the fonts, the scale, the sound).
   await Promise.all([readSettingsLists(), readAudio()]);
-  const result = suggest(String(text).replace(/^rev\//i, ''), facts());
+  const result = suggest(String(text).replace(/^rev\//i, ''), { ...facts(), outside: true });
   const row = result.rows.find(item => item.enter);
   if (!row) return { ok: false, text: `Nothing matches “${text}”` };
   const step = row.enter;
   if (step.run && !step.run.source) {
     if (step.run.command === 'copy') return { ok: true, text: row.title }; // a sum: said, not copied
-    if (row.danger) return { ok: false, text: `${row.title}: that one is only done from the launcher` };
     // The wallpaper says whether it changed (core/system/wallpaper/boot.js: what went wrong, or nothing): waited for,
     // so "done" means done.
     if (step.run.command === 'wallpaper') {

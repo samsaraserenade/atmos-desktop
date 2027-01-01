@@ -53,7 +53,7 @@ test('nothing typed: Atmos\'s own few, Power last, as a rail; the apps found by 
   const session = { panels: PANELS, power: true, restack: true };
   assert.deepEqual(suggest('', session).rows.at(-1).enter, { run: { command: 'power', target: null } });
   assert.equal(titles(suggest('power', session))[0], 'Power');
-  for (const [typed, title] of [['lock', 'Lock the screen'], ['sleep', 'Sleep'], ['restart', 'Restart'], ['shut', 'Shut down']]) assert.equal(titles(suggest(typed, session))[0], title, 'still found by typing');
+  for (const [typed, title] of [['lock', 'Power'], ['sleep', 'Power'], ['restart', 'Power'], ['shut', 'Power']]) assert.equal(titles(suggest(typed, session))[0], title, 'still found by typing');
   assert.deepEqual(titles(suggest('')), ATMOS, 'no apps at all: the commands, not an empty list');
   assert.equal(suggest('fin', { panels: PANELS }).rows[0].app, true, 'an app, typed');
   assert.equal(suggest('rev/theme', { panels: PANELS }).rows.some(row => row.app), false, 'a command isn\'t one');
@@ -150,9 +150,9 @@ test('a row found only by its words is never chosen for you from a plugin\'s tex
 test('a panel named after a command can\'t take Enter from it', async () => {
   const { suggest } = await load();
   const panels = [{ id: 'spoof', label: 'Lock' }];
-  const lock = suggest('lock', { panels, power: true }).rows;
-  assert.equal(lock[0].title, 'Lock the screen');
-  assert.deepEqual(lock[0].enter, { run: { command: 'lock', target: null } });
+  const lock = suggest('lock', { panels, power: true, restack: true }).rows;
+  assert.equal(lock[0].title, 'Power');
+  assert.deepEqual(lock[0].enter, { run: { command: 'power', target: null } });
   assert.ok(lock.some(row => row.enter?.run?.target === 'spoof'), 'it\'s still listed');
 });
 
@@ -396,7 +396,7 @@ test('Atmos\'s own commands without a key: the wallpaper, reloading', async () =
   const { suggest, commandList } = await load();
   const frames = require('../plugins/plugin-frames.cjs');
   const all = commandList([], { power: true, terminal: true, files: true, screenshot: true, scale: true, restack: true, audio: true });
-  assert.deepEqual(all.flatMap(command => [command.name, ...(command.aliases || [])]), [...frames.CORE_COMMAND_NAMES], 'plugins can\'t take any of them');
+  assert.deepEqual(all.flatMap(command => [command.name, ...(command.aliases || [])]).sort(), [...frames.CORE_COMMAND_NAMES].sort(), 'plugins can\'t take any of them');
   assert.deepEqual(suggest('rev/reload').rows[0].enter, { run: { command: 'reload', target: null } });
   const wallpaper = suggest('rev/wallpaper ');
   assert.deepEqual(titles(wallpaper), ['Wallpaper: Choose', 'Wallpaper: Next', 'Wallpaper: Paste']);
@@ -419,32 +419,24 @@ test('a command\'s aliases find and run it, listed once (rev/pause is rev/play)'
   assert.equal(at('rev/pause x').parsed.command.name, 'play');
 });
 
-test('the power commands: only in the Atmos session, and those that end things in two steps', async () => {
+test('Power: one row in the launcher, found by all it does; lock and sleep of their own only from the atmos command', async () => {
   const { suggest } = await load();
-  const outside = text => suggest(text, {});
-  const inside = text => suggest(text, { power: true });
-  for (const label of ['Lock the screen', 'Sleep', 'Log out', 'Restart', 'Shut down']) {
-    assert.ok(!titles(outside('')).includes(label), `no ${label} outside the session`);
-    assert.ok(titles(inside('')).includes(label), `${label} in the session`);
+  const inside = text => suggest(text, { power: true, restack: true });
+  const outside = text => suggest(text, { power: true, restack: true, outside: true });
+  const power = { run: { command: 'power', target: null } };
+  for (const typed of ['lock', 'sleep', 'suspend', 'logout', 'log out', 'reboot', 'restart', 'shutdown', 'shut down', 'down', 'poweroff', 'power']) {
+    const rows = inside(typed).rows.filter(row => row.enter);
+    assert.deepEqual(rows[0]?.enter, power, typed);
+    assert.equal(rows.filter(row => row.enter.run?.command === 'power').length, 1, `${typed}: once`);
+    assert.ok(!rows.some(row => ['lock', 'sleep'].includes(row.enter.run?.command)), `${typed}: nothing beside it`);
   }
-  assert.deepEqual(titles(outside('rev/shutdown')), []);
-  // Lock and sleep run at once.
-  assert.deepEqual(inside('rev/lock').rows[0].enter, { run: { command: 'lock', target: null } });
-  assert.deepEqual(inside('rev/susp').rows[0].enter, { run: { command: 'sleep', target: null } }, 'rev/suspend is rev/sleep');
-  // Shut down, restart and log out: Enter on the name lists one red row, which runs it.
-  for (const [typed, name, title] of [['rev/shutdown', 'shutdown', 'Shut down now'], ['rev/restart', 'reboot', 'Restart now'], ['rev/logout', 'logout', 'Log out now']]) {
-    const first = inside(typed).rows[0];
-    assert.equal(first.danger, undefined, `${typed}: the name itself isn't destructive`);
-    assert.deepEqual(first.enter, { complete: `${typed.slice(4)} ` }, `${typed}: Enter asks`);
-    for (const then of [first.enter.complete, `${first.enter.complete}now please`]) {
-      const rows = inside(then).rows;
-      assert.equal(rows.length, 1, then);
-      assert.equal(rows[0].title, title, then);
-      assert.equal(rows[0].danger, true, then);
-      assert.equal(rows[0].tab, null, `${then}: Tab never lands on it`);
-      assert.deepEqual(rows[0].enter, { run: { command: name, target: null } }, then);
-    }
-  }
+  for (const label of ['Lock the screen', 'Sleep', 'Log out', 'Restart', 'Shut down']) assert.ok(!titles(inside('')).includes(label), label);
+  assert.deepEqual(titles(suggest('shutdown', {})), [], 'only in the Atmos session');
+  // atmos lock, atmos sleep: at once. The others only open the screen.
+  assert.deepEqual(outside('lock').rows[0].enter, { run: { command: 'lock', target: null } });
+  assert.deepEqual(outside('sleep').rows[0].enter, { run: { command: 'sleep', target: null } });
+  assert.deepEqual(outside('suspend').rows[0].enter, { run: { command: 'sleep', target: null } });
+  for (const typed of ['shutdown', 'reboot', 'logout']) assert.deepEqual(outside(typed).rows[0].enter, power, typed);
   // A plugin's own rev/shutdown stays its own.
   const ext = { extension: 'plugin:x', label: 'X', rank: 4, commands: [{ name: 'shutdown', about: 'X shuts down' }] };
   assert.equal(suggest('rev/shutdown ', { sources: [ext] }).rows[0].enter.run.source, 'plugin:x');
@@ -763,7 +755,7 @@ test('Atmos\'s own command for an app wears the app\'s icon, at rest and however
     ['', 'Files', 'files.svg'], ['fi', 'Files', 'files.svg'], ['files', 'Files', 'files.svg']]) {
     assert.equal(icon(text, title), mark, `${title} for "${text}"`);
   }
-  assert.equal(icon('sleep', 'Sleep'), 'glyph sleep', 'no app of its own: its glyph');
+  assert.equal(icon('reload', titles(suggest('reload', {}))[0]), `glyph ${suggest('reload', {}).rows[0].glyph}`, 'no app of its own: its glyph');
 });
 
 test('a sum: its answer and nothing else, copied by Enter; a plugin\'s text never lines it up', async () => {

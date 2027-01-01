@@ -12,7 +12,7 @@
 #          atmos record              atmos lock             atmos sleep
 #          atmos wallpaper next      atmos wallpaper choose
 #        A command that needs a choice ("atmos theme") lists what it takes.
-#        Log out, restart and shut down are only done from the launcher.
+#        "atmos power" opens the screen that restarts, shuts down or logs out: you choose there.
 #   atmos wallpaper <image or video file>
 #        that file as the wallpaper, as Files' Set as Wallpaper does
 #   atmos status

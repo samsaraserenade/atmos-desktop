@@ -40,21 +40,17 @@ export const CORE_COMMANDS = Object.freeze([
 ].map(Object.freeze));
 
 /**
- * The power commands, Atmos's own too, listed only in the Atmos session on
- * Linux (`suggest`'s `power`; power.cjs does them). Those that end what
- * you're doing (`confirm`) take two steps: Enter on the name lists one red
- * row ("Shut down now"), and that row runs it.
+ * Power: the Ctrl+Alt+Delete screen (pages/leave.js; where the shell's windows are, to draw it), which has lock,
+ * sleep, restart, shut down and log out on it. The launcher lists it alone, found by any of their names
+ * (31 Dec 2026: each had a row of its own, beside it).
  */
+const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'leave', about: 'Lock, sleep, restart, shut down or log out (Ctrl+Alt+Delete)', aliases: ['lock', 'sleep', 'suspend', 'logout', 'log-out', 'reboot', 'restart', 'shutdown', 'poweroff', 'power-off'] });
+
+/** `atmos lock` and `atmos sleep`, for scripts and keybinds: done at once (power.cjs), and never listed in the launcher (`suggest`'s `outside`). */
 export const POWER_COMMANDS = Object.freeze([
   { name: 'lock', label: 'Lock the screen', glyph: 'lock', about: 'Lock the screen (Super+L)' },
   { name: 'sleep', label: 'Sleep', glyph: 'sleep', about: 'Lock the screen and put the computer to sleep', aliases: ['suspend'] },
-  { name: 'logout', label: 'Log out', glyph: 'logout', about: 'Close Atmos and go back to the login screen', aliases: ['log-out'], confirm: 'Log out now' },
-  { name: 'reboot', label: 'Restart', glyph: 'restart', about: 'Restart the computer', aliases: ['restart'], confirm: 'Restart now' },
-  { name: 'shutdown', label: 'Shut down', glyph: 'power', about: 'Shut down the computer', aliases: ['poweroff', 'power-off'], confirm: 'Shut down now' },
 ].map(Object.freeze));
-
-/** The Ctrl+Alt+Delete screen, with all of those on it (pages/leave.js): where the shell's windows are, to draw it. */
-const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'leave', about: 'Lock, sleep, restart, shut down or log out (Ctrl+Alt+Delete)' });
 
 /** What the bar shows with nothing typed: commands, and an app Atmos comes with by its panel; those of them that are here (power only in the Atmos session). */
 const AT_REST = Object.freeze(['terminal', 'files', 'device-monitor', 'settings', 'power']);
@@ -171,8 +167,6 @@ function appRow(app) {
 export function choosableForUser(row, { typedBy = null, opener = null } = {}) {
   if (typedBy && parseCommand(typedBy.text).name && fromAnotherPlugin(row, typedBy.extension)) return false;
   if (row?.danger && [opener, typedBy].some(by => by && fromAnotherPlugin(row, by.extension))) return false;
-  // Atmos's own destructive rows (Shut down now) likewise: any plugin's text or bar.
-  if (row?.danger && !row.enter?.run?.source && (opener || typedBy)) return false;
   if ((row?.settings || row?.launch || row?.loose) && (opener || typedBy)) return false;
   return true;
 }
@@ -288,16 +282,16 @@ function targetMatches(query, targets) {
  * plugin's "plugin:<id>", or null for Atmos's own), `sourceLabel`,
  * `rank`. `sources` is what plugin-frame-host.js extensionCommandSources()
  * gives: [{ plugin, label, rank, commands }]; `power`, `terminal` and
- * `screenshot`, whether the power commands (POWER_COMMANDS), rev/terminal
- * and rev/screenshot are listed.
+ * `screenshot`, whether Power, rev/terminal and rev/screenshot are listed;
+ * `outside`, for the `atmos` command: lock and sleep too (POWER_COMMANDS).
  */
-export function commandList(sources = [], { power = false, terminal = false, files = false, screenshot = false, scale = false, restack = false, audio = false } = {}) {
+export function commandList(sources = [], { power = false, terminal = false, files = false, screenshot = false, scale = false, restack = false, audio = false, outside = false } = {}) {
   const of = source => (source.commands || []).map(command => ({ ...command, source: source.extension, sourceLabel: source.label, rank: source.rank }));
   // By what's showing; plugins equally far away by name.
   const sorted = [...sources].sort((a, b) => a.rank - b.rank || String(a.label).localeCompare(String(b.label)));
   return [
     ...sorted.filter(source => source.rank < CORE_RANK).flatMap(of),
-    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(restack ? [ORDER_COMMAND, RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power && restack ? [POWER_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, rank: CORE_RANK })),
+    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(power && outside ? POWER_COMMANDS : []), ...(restack ? [ORDER_COMMAND, ...(power ? [POWER_COMMAND] : []), RESTACK_COMMAND, INTRO_COMMAND] : [])].map(command => ({ ...command, source: null, sourceLabel: null, rank: CORE_RANK })),
     ...sorted.filter(source => source.rank > CORE_RANK).flatMap(of),
   ];
 }
@@ -414,8 +408,7 @@ function commandRow(item, typed = '') {
   const name = shownName(item, typed);
   // Something to type, or choices to pick from (rev/leave's "Leave X"):
   // Enter gives it a space. The rest run.
-  // A power command that asks first: Enter gives it a space, which lists its red row.
-  const more = item.takesArgs || !!item.confirm || (item.source && item.suggests);
+  const more = item.takesArgs || (item.source && item.suggests);
   return {
     title: titleOf(item),
     glyph: item.glyph || 'command',
@@ -557,15 +550,16 @@ function volumeRows(args, audio) {
  *                 { source, name, args, rows, options } (cleanSuggestions())
  *   prefer        { name, source }: which command the text means when two
  *                 plugins declare its name (the row that completed it)
- *   power         whether the power commands are listed (the Atmos session on Linux)
+ *   power         whether Power is listed (the Atmos session on Linux)
+ *   outside       from the `atmos` command: lock and sleep too
  *   terminal      whether rev/terminal is listed (Linux)
  *   files         whether rev/files is listed (Linux, Atmos Files switched on)
  *   screenshot    whether rev/screenshot is listed (the Atmos session on Linux)
  *   audio         { outputs, volume }: the sound as sound.cjs says, each
  *                 null until it's read; rev/output and rev/volume are listed with it
  */
-export function suggest(text, { panels = [], activePanel = null, pages = SETTINGS_PAGES, sources = [], fetched = null, prefer = null, power = false, terminal = false, files = false, screenshot = false, restack = false, themes = null, colours = null, fonts = null, scale = null, apps = null, found = null, audio = null } = {}) {
-  const commands = commandList(sources, { power, terminal, files, screenshot, scale: !!scale, restack, audio: !!audio });
+export function suggest(text, { panels = [], activePanel = null, pages = SETTINGS_PAGES, sources = [], fetched = null, prefer = null, power = false, outside = false, terminal = false, files = false, screenshot = false, restack = false, themes = null, colours = null, fonts = null, scale = null, apps = null, found = null, audio = null } = {}) {
+  const commands = commandList(sources, { power, terminal, files, screenshot, scale: !!scale, restack, audio: !!audio, outside });
   const parsed = parseCommand(text, preferring(commands, prefer));
   const result = rows => ({ parsed, rows, ask: null, options: [] });
   // Choosing among apps and commands by name: a rail of icons, if they all have one. What a command offers, and
@@ -686,10 +680,6 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     return { parsed, rows: rows.length ? rows : [{ note: 'Nothing to choose.' }], ask, options: answer.options };
   }
 
-  if (command.confirm) {
-    // Whatever follows the name, the one row: it runs only when chosen.
-    return result([{ title: command.confirm, sub: command.about, glyph: command.glyph, action: command.confirm.replace(/ now$/, ''), danger: true, enter: runs(command.name), tab: null }]);
-  }
   if (command.name === 'screenshot') {
     const found = matchTargets(args, SCREENSHOT_MODES).map(mode => ({
       title: `Screenshot: ${mode.label}`, sub: mode.about, action: 'Take',
