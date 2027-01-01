@@ -29,7 +29,7 @@ main { height: 100%; display: flex; flex-direction: column; font-variant-numeric
 .columns span { font-size: 11px; color: rgba(var(--ink-rgb), .5); }
 .columns strong { font-size: 16px; font-weight: 650; }
 .columns strong.hot { color: var(--color-negative); }
-.find { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 14px 10px 28px; }
+.find { display: flex; align-items: center; min-width: 0; cursor: text; padding: 8px 14px 10px 28px; }
 .find input { width: 100%; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; font-weight: 650; color: inherit; }
 .find input::placeholder { color: inherit; opacity: 1; }
 .nothing { padding: 14px 28px; color: rgba(var(--ink-rgb), .5); }
@@ -71,7 +71,7 @@ document.body.innerHTML = `
 <main data-atmos-glass="panel">
   <section class="processes">
     <div class="columns" id="columns">
-      <label class="find"><input id="find" type="text" placeholder="All" spellcheck="false" autocomplete="off"><span>Search</span></label>${COLUMNS.map(([key, label]) => `
+      <label class="find"><input id="find" type="text" aria-label="Search" placeholder="All" spellcheck="false" autocomplete="off"></label>${COLUMNS.map(([key, label]) => `
       <button type="button" data-sort="${key}"><strong id="${key}-big">–</strong><span>${label}</span></button>`).join('')}
     </div>
     <div class="list" id="list">${PARTS.map(([key, label]) => `
