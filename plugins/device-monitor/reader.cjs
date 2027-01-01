@@ -5,8 +5,8 @@
  *
  *   createCollector() → { snapshot(), end(id, force) }
  *
- * A process is one of four kinds: `app`, `extension`, `atmos` or `background`. An app, a plugin
- * and Atmos are one row each however many processes they run, and only an app can be ended: the rest is the desktop, or what systemd would start again.
+ * A process is one of four kinds: `app`, `extension`, `atmos` or `background`. An app or a plugin
+ * is one row however many processes it runs, each part of Atmos its own, and only an app can be ended: the rest is the desktop, or what systemd would start again.
  */
 
 const fs = require('fs');
@@ -386,8 +386,8 @@ function createCollector({
     return { all, parents };
   }
 
-  /** The rows: an app's processes together (the same program, started from the same place), a plugin's too, all of Atmos's own,
-   *  and a background program's however often it runs. */
+  /** The rows: an app's processes together (the same program, started from the same place), a plugin's too, Atmos's by what
+   *  each is for, and a background program's however often it runs. */
   function rowsOf({ all, parents }) {
     // Where an app's tree starts: the last above it that's still an app (or not ours to read), under Atmos or systemd.
     const rootOf = pid => {
@@ -401,7 +401,7 @@ function createCollector({
     };
     const rows = new Map();
     for (const item of all.values()) {
-      const key = item.group === 'app' ? `${rootOf(item.pid)} ${item.program}` : item.group === 'extension' ? `plugin ${item.name}` : item.group === 'atmos' ? 'atmos' : `background ${item.program}`;
+      const key = item.group === 'app' ? `${rootOf(item.pid)} ${item.program}` : item.group === 'extension' ? `plugin ${item.name}` : item.group === 'atmos' ? `atmos ${item.name}` : `background ${item.program}`;
       if (!rows.has(key)) rows.set(key, []);
       rows.get(key).push(item);
     }
@@ -410,7 +410,7 @@ function createCollector({
       const own = new Set(items.map(item => item.pid));
       const tops = items.filter(item => !own.has(item.parent)).sort((a, b) => a.started - b.started || a.pid - b.pid);
       const top = tops[0] || items[0];
-      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.group === 'atmos' ? 'Atmos' : top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
+      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
     });
   }
 

@@ -13,9 +13,8 @@ document.head.append(Object.assign(document.createElement('style'), {
 html, body { height: 100%; }
 body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
 main { height: 100%; padding: 10px 0 0; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
-/* The same gap between each and the next, whatever they say, the last ending where the list does. */
-.metrics { flex: none; display: flex; justify-content: space-between; gap: 16px; padding: 8px 28px 6px; }
-.metric { flex: none; font-size: 11px; white-space: nowrap; }
+.metrics { flex: none; display: flex; gap: 16px; padding: 8px 28px 6px; }
+.metric { flex: 1 1 0; min-width: 90px; white-space: nowrap; }
 .no-gpu :is(#sec-gpu, [data-sort="gpu"], td:nth-child(3)) { display: none; }
 .metric h2 { margin: 0 0 5px; font-size: 11px; font-weight: 400; color: rgba(var(--ink-rgb), .5); }
 .metric strong { display: block; font-size: 18px; font-weight: 650; line-height: 1.2; }
@@ -49,11 +48,11 @@ tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 `,
 }));
 
-const METRICS = [['cpu', 'CPU', 7], ['gpu', 'GPU', 7], ['mem', 'Memory', 14], ['net', 'Network', 14], ['disk', 'Disk', 16]]; // each as wide, in letters, as the most it says
+const METRICS = [['cpu', 'CPU'], ['gpu', 'GPU'], ['mem', 'Memory'], ['net', 'Network'], ['disk', 'Disk']];
 document.body.innerHTML = `
 <main data-atmos-glass="panel">
-  <section class="metrics">${METRICS.map(([id, label, letters]) => `
-    <article class="metric" id="sec-${id}" style="width:${letters}ch">
+  <section class="metrics">${METRICS.map(([id, label]) => `
+    <article class="metric" id="sec-${id}">
       <h2>${label}</h2>
       <strong id="${id}-big">–</strong>
       <p id="${id}-sub"></p>
@@ -77,7 +76,6 @@ function formatBytes(bytes) {
   if (value >= 1024) return `${(value / 1024).toFixed(0)} KB`;
   return `${Math.round(value)} B`;
 }
-const formatOf = (used, total) => `${(used / 1024 ** 3).toFixed(1)} of ${formatBytes(total)}`;
 
 function formatRate(bytes) {
   return `${formatBytes(bytes)}/s`;
@@ -94,6 +92,7 @@ let procSort = { key: 'pss', dir: 'desc' };
 
 const rows = new Map();      // a row's id → { tr, pid, name, count, memory, end }
 const TEMPORARY = 'temporary';
+const WHOSE = { atmos: 'Atmos', extension: 'Plugin', [TEMPORARY]: '/tmp' }; // said beside a name; an app's is its own
 const asked = new Map();     // an app asked to end → { at, said }
 let over = false;            // the pointer on the list: nothing in it moves about
 let sortedAt = 0;            // when it was last put in order
@@ -194,7 +193,7 @@ function renderProcesses({ processes, temporary }) {
     share(row.cpu, proc.cpu); share(row.gpu, proc.gpu);
     put(row.amount, formatBytes(proc.pss));
     sayEnd(proc.id);
-    put(row.count, row.why || (proc.id === TEMPORARY ? '/tmp' : proc.count > 1 ? `\u00d7${proc.count}` : ''));
+    put(row.count, row.why || [proc.name === WHOSE[proc.group] ? '' : WHOSE[proc.group], proc.count > 1 ? `\u00d7${proc.count}` : ''].filter(Boolean).join(' '));
     return row.tr;
   });
   const standing = sorts ? [] : [...body.children], stood = new Set(standing);
@@ -212,7 +211,7 @@ function render(snapshot) {
   // Only NVIDIA's says (nvidia-smi).
   document.querySelector('main').classList.toggle('no-gpu', !gpu);
   if (gpu) say('gpu', `${Math.round(gpu.utilPercent)}%`, degrees(gpu.tempC));
-  say('mem', `${Math.round(memory.percent)}%`, formatOf(memory.used, memory.total), memory.percent >= HOT);
+  say('mem', `${Math.round(memory.percent)}%`, formatBytes(memory.used), memory.percent >= HOT);
   say('net', formatRate(net.rxRate), `${formatRate(net.txRate)} up`);
   say('disk', formatRate(disk.readRate), `${formatRate(disk.writeRate)} written`);
 
