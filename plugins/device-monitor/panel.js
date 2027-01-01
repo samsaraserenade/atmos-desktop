@@ -58,7 +58,7 @@ tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 }));
 
 // Each column's total is its heading, and a click on it puts the list in its order.
-const COLUMNS = [['name', 'Process'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Disk'], ['pss', 'Memory']];
+const COLUMNS = [['name', 'Name'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Disk'], ['pss', 'Memory']];
 document.body.innerHTML = `
 <main data-atmos-glass="panel">
   <nav class="pages" id="pages"><button type="button" data-page="processes" aria-current="page">Processes</button><button type="button" data-page="pc">This PC</button></nav>
