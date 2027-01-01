@@ -297,6 +297,23 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     });
     const moving = await bar.evaluate(() => window.__moved);
     check('opening it moves it: the rail rises, once, and nothing else waits its turn (no icon, name or field set moving)', rose.filter(item => item.what.includes('bar-window-list')).length === 1 && rose.every(item => item.what.includes('bar-window-list') && !item.delay), rose);
+    // Where it stands on the taskbar, halfway up and at rest: the same pixels (31 Dec: a dark line until it had risen).
+    const foot = async () => {
+      const tall = await bar.evaluate(() => innerHeight);
+      const picture = await bar.screenshot({ clip: { x: 0, y: tall - 58, width: 130, height: 8 }, omitBackground: true });
+      return app.evaluate(({ nativeImage }, data) => { const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64')); const { width, height } = image.getSize(), bits = image.toBitmap(); return Array.from({ length: height }, (_, y) => [30, width - 30].map(x => bits[(y * width + x) * 4 + 3])); }, picture.toString('base64'));
+    };
+    await bar.evaluate(() => { for (const move of document.getAnimations()) move.finish(); });
+    const atRest = await foot();
+    await bar.evaluate(async () => {
+      const list = document.querySelector('.bar-window-list'), { railMotion } = await import('./launcher/rail-motion.js');
+      railMotion({ root: document.querySelector('.bar-window'), list }).play(null, { opening: true });
+      for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+      for (const move of list.getAnimations()) { move.pause(); move.currentTime = 100; }
+    });
+    const rising = await foot();
+    await bar.evaluate(() => { for (const move of document.querySelector('.bar-window-list').getAnimations()) move.finish(); });
+    check('…its foot covered as it rises as it is at rest', atRest.some(([, name]) => name > 0) && JSON.stringify(rising) === JSON.stringify(atRest), { atRest, rising });
     await bar.evaluate(() => { window.__moved = []; });
     await bar.keyboard.press('ArrowUp');
     await sleep(120);

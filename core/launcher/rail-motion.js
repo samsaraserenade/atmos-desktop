@@ -31,8 +31,9 @@ const RISE = springEasing(0.74);
 // Opening: nearly all the way in the first third (some 80 ms), then settling, a few points over at most.
 const OPEN = springEasing(0.82);
 const OPEN_MS = 240;
-// The rail's own box and what's to its right (the chosen one's name), nothing above its rising edge.
-const UNDER_EDGE = 'inset(0 -600px 0 0)';
+// The rail's own box, what's to its right (the chosen one's name) and the pixel it covers of the taskbar under it (shell.css:
+// cut off at its foot, which is half a pixel at 125 %, that was a dark line until it had risen), nothing above its rising edge.
+const UNDER_EDGE = 'inset(0 -600px -2px 0)';
 const OUT = 'cubic-bezier(.2,.8,.2,1)';
 const POP = [{ opacity: 0, transform: 'translateY(14px) scale(.6)' }, { opacity: 1, transform: 'none' }];
 const REVEAL = [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }];
