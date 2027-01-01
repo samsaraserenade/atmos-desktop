@@ -7,12 +7,12 @@
  * name of one of Atmos's own.
  */
 import { escapeHtml } from '../shared/escape-html.js';
-import { hasTaskbarIcon, taskbarIcon } from '../shared/taskbar-icons.js';
+import { launcherIcon } from './launcher-icons.js';
 import { ICON_DATA, safeIcon } from '../shared/icons.js';
 
 function iconMarkup(row) {
   if (typeof row.icon === 'string' && ICON_DATA.test(row.icon)) return `<img class="command-bar-item-icon" src="${row.icon}" alt="" draggable="false">`;
-  const inner = safeIcon(row.mark) || (hasTaskbarIcon(row.glyph) ? taskbarIcon(row.glyph) : '');
+  const inner = safeIcon(row.mark) || launcherIcon(row.glyph);
   return inner ? `<span class="command-bar-item-icon" aria-hidden="true">${inner}</span>` : '';
 }
 

@@ -110,7 +110,7 @@ test('a panel Atmos has a command for is one row, the command\'s, with the panel
   assert.equal(terminal.glyph, undefined);
   assert.deepEqual(titles(suggest('term', { panels, terminal: true })), ['Terminal'], 'typed: once');
   assert.equal(all.find(row => row.title === 'Browser').mark, '<svg></svg>');
-  assert.equal(suggest('xylo', { panels: [{ id: 'xylo', label: 'Xylo' }] }).rows.find(row => row.title === 'Xylo').glyph, 'panel', 'no icon of its own');
+  assert.equal(suggest('xylo', { panels: [{ id: 'xylo', label: 'Xylo' }] }).rows.find(row => row.title === 'Xylo').glyph, 'window', 'no icon of its own');
 });
 
 test('words find a command: its label, what it says it does, and what it\'s also called', async () => {
@@ -784,4 +784,15 @@ test('one or two letters go by names; what a thing says about itself is found fr
   assert.ok(at('tv').includes('VLC media player'), 'a whole word');
   assert.ok(!at('vi').includes('VLC media player'));
   assert.ok(at('wa').includes('Wallpaper'));
+});
+
+test('every icon a row asks for is in the launcher\'s set', async () => {
+  const { launcherIcon } = await import('./launcher-icons.js');
+  const list = require('node:fs').readFileSync(require('node:path').join(__dirname, 'command-list.js'), 'utf8');
+  const outside = ['lock', 'sleep']; // POWER_COMMANDS: the atmos command's, never drawn
+  const asked = new Set([...list.matchAll(/glyph: [^,\n]*/g)].flatMap(([text]) => [...text.matchAll(/'([a-z][a-zA-Z0-9]*)'/g)].map(match => match[1])));
+  assert.ok(asked.size > 15);
+  for (const name of asked) if (!outside.includes(name)) assert.match(launcherIcon(name), /^<svg .*<\/svg>$/, name);
+  assert.equal(launcherIcon('nothing'), '');
+  assert.equal(launcherIcon('constructor'), '');
 });

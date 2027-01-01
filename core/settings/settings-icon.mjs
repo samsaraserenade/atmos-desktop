@@ -1,5 +1,5 @@
 /**
- * Settings' icon, in the text colour: the launcher's (shared/taskbar-icons.js), its window's title bar (settings-menu.js)
+ * Settings' icon, in the text colour: the launcher's (launcher/launcher-icons.js), its window's title bar (settings-menu.js)
  * and the taskbar's and Alt+Tab's (surface-main.cjs, as a data URL: hence the xmlns). One copy, imported by each.
  *
  * A mark, as Files' and the Terminal's are: a solid cog of six wide teeth, all on one circle, its corners softened by a

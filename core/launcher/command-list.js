@@ -27,13 +27,13 @@ export const PLACEHOLDER = 'Search apps and commands';
 export const CORE_COMMANDS = Object.freeze([
   { name: 'settings', label: 'Settings', glyph: 'settings', args: 'page', about: 'Open Settings, or one of its pages', optionalArgs: true },
   { name: 'plugins', label: 'Plugins', glyph: 'plugins', about: 'Install, update and remove plugins', aliases: ['extensions'] },
-  { name: 'switch', label: 'Switch to a panel', glyph: 'panel', args: 'panel', about: 'Show another panel', takesArgs: true },
+  { name: 'switch', label: 'Switch to a panel', glyph: 'window', args: 'panel', about: 'Show another panel', takesArgs: true },
   // These change a setting (Settings' own setters, saved as Settings saves
   // them): `settings` rows are never chosen for you from a plugin's text
   // or in a bar a plugin opened (choosableForUser).
   // Enter on a name lists its choices (takesArgs): nothing changes without one.
   { name: 'theme', label: 'Theme', glyph: 'theme', args: 'theme|dark|light', about: 'Switch the theme', takesArgs: true, settings: true },
-  { name: 'colour', label: 'Colour', glyph: 'theme', args: 'positive efeff2', about: 'Positive, negative or accent, then a colour like efeff2, or reset', takesArgs: true, settings: true, aliases: ['color', 'colours', 'colors'] },
+  { name: 'colour', label: 'Colour', glyph: 'colour', args: 'positive efeff2', about: 'Positive, negative or accent, then a colour like efeff2, or reset', takesArgs: true, settings: true, aliases: ['color', 'colours', 'colors'] },
   { name: 'font', label: 'Font', glyph: 'font', args: 'font', about: 'Switch the font (type part of its name)', takesArgs: true, settings: true },
   { name: 'wallpaper', label: 'Wallpaper', glyph: 'image', args: 'next|choose|paste|blur 20…', about: 'Choose a wallpaper, the next one in its folder, or paste one; or adjust it (blur, brightness…)', optionalArgs: true, settings: true },
   { name: 'reload', label: 'Reload Atmos', glyph: 'reload', about: 'Reload Atmos' },
@@ -78,7 +78,7 @@ const INTRO_COMMAND = Object.freeze({ name: 'intro', label: 'Preview the shutdow
 const RESTACK_COMMAND = Object.freeze({ name: 'restack', label: 'Put Atmos\u2019s windows right', glyph: 'windows', about: 'Put Atmos\u2019s windows right: on top as they should be, back on the screen, nothing stuck', aliases: ['reset-windows'] });
 
 /** sort (order until 31 Dec 2026, and still): your windows side by side, none over another, and `sort undo` back (main.js shell:order-windows), with the shell's windows. */
-const ORDER_COMMAND = Object.freeze({ name: 'sort', label: 'Sort Windows', glyph: 'windows', args: 'undo', about: 'Put your windows side by side, none over another (Super+S)', aliases: ['order'], optionalArgs: true });
+const ORDER_COMMAND = Object.freeze({ name: 'sort', label: 'Sort Windows', glyph: 'sort', args: 'undo', about: 'Put your windows side by side, none over another (Super+S)', aliases: ['order'], optionalArgs: true });
 const ORDER_CHOICES = Object.freeze([
   { id: 'windows', label: 'Sort Windows', about: ORDER_COMMAND.about },
   { id: 'undo', label: 'Undo Sort Windows', about: 'Put them back where they were' },
@@ -367,7 +367,7 @@ function panelRow(panel, activePanel) {
     app: true,
     title: panel.label || panel.id,
     sub: panel.id === activePanel ? 'Showing now' : '',
-    ...(panel.icon ? { mark: panel.icon } : { glyph: 'panel' }),
+    ...(panel.icon ? { mark: panel.icon } : { glyph: 'window' }),
     action: 'Open',
     enter: runs('switch', panel.id),
     tab: completes(`switch ${panel.label || panel.id}`),
@@ -456,8 +456,8 @@ function colourRows(args, colours) {
   const [word = '', value = '', ...more] = lower(args).split(/\s+/).filter(Boolean);
   const named = COLOUR_NAMES.filter(item => lower(item.label).startsWith(word));
   if (!named.length) return [{ note: `There’s no colour called “${word}”: positive, negative or accent.` }];
-  if (!value) return named.map(item => ({ title: item.label, sub: colours?.[item.id] || '', glyph: 'theme', action: 'Set', enter: completes(`colour ${lower(item.label)} `), tab: completes(`colour ${lower(item.label)} `), settings: true }));
-  const { id, label } = named[0], row = (title, target) => [{ title, sub: `${colours?.[id] || ''} now`.trim(), glyph: 'theme', action: 'Set', enter: runs('colour', `${id}:${target}`), settings: true }];
+  if (!value) return named.map(item => ({ title: item.label, sub: colours?.[item.id] || '', glyph: 'colour', action: 'Set', enter: completes(`colour ${lower(item.label)} `), tab: completes(`colour ${lower(item.label)} `), settings: true }));
+  const { id, label } = named[0], row = (title, target) => [{ title, sub: `${colours?.[id] || ''} now`.trim(), glyph: 'colour', action: 'Set', enter: runs('colour', `${id}:${target}`), settings: true }];
   if (value === 'reset' && !more.length) return row(`${label}: the theme’s own`, 'reset');
   const hex = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/.exec(value)?.[1];
   if (!hex || more.length) return [{ note: `${label} takes six letters and numbers, like efeff2, or reset.` }];
