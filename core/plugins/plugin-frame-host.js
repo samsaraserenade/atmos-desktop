@@ -1662,7 +1662,7 @@ function _registerContribution(extension, surface) {
         if (_stopped.has(key(extension))) return;
         // Lives for the whole session: background work and services' exposed methods.
         const frame = start(false);
-        if (surface.whenAsked) frame.setBusy('taskbar', true);
+        if (_onTaskbar(extension)) frame.setBusy('taskbar', true);
         const timeout = new Promise(resolve => setTimeout(() => resolve(false), BOOT_TIMEOUT_MS));
         if (!await Promise.race([frame.ready, timeout])) {
           console.warn(`[extension-frames] ${extension.kind} '${extension.id}' boot frame did not connect within ${BOOT_TIMEOUT_MS / 1000}s`);
@@ -1673,12 +1673,12 @@ function _registerContribution(extension, surface) {
 }
 
 const _onTaskbar = extension => !!extension.frame?.slot && (extension.frame.slot.only || extension.frame.slot.shown);
-// An app's place on the taskbar turned on or off: one that waits to be asked runs while it's there.
+// An app's place on the taskbar turned on or off: one that may sleep runs while it's there.
 window.atmosCore?.taskbar?.onSlotTurned?.((ref, on) => {
   const extension = _framed.get(ref), frame = _bootFrames.get(ref);
   if (!extension?.frame?.slot || _stopped.has(ref)) return;
   extension.frame.slot.shown = on;
-  if (!frame?.whenAsked) return;
+  if (!frame) return;
   if (!on) { frame.setBusy('taskbar', false); return; }
   void frame.wake().then(() => { if (extension.frame.slot.shown) frame.setBusy('taskbar', true); });
 });

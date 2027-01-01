@@ -137,6 +137,7 @@ test('which frames may be put to sleep: a boot frame only when it says so, a pan
   assert.deepEqual(sleeps({ sleeps: true }), { panel: true, settings: true, boot: true });
   assert.deepEqual(sleeps({ runsIn: 'window', sleeps: true }), { panel: false, settings: false, boot: false });
   assert.deepEqual(sleeps({ runsIn: 'background' }), { panel: false, settings: false, boot: false });
+  assert.equal(sleeps({ runsIn: 'background', sleeps: true }).boot, true, 'its own window is the only one that must not');
 });
 
 test('boot keys are first-party; panel keys and drawers are ignored', () => {
