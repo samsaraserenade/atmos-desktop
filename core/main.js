@@ -1044,6 +1044,7 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
       // Other apps' look follows (app-look.cjs): GTK and Qt's light or dark and accent, in gsettings.
       _appLook.apply(message.payload);
       _windowLook.tellShadow(message.payload.shadow, message.payload.shadowApps);
+      _windowLook.tellShade(message.payload.scheme);
     }
     // The wallpaper's colours changed: the ambient edge light's with them.
     if (message.topic === 'wallpaper-tone') _windowLook.tellBars(_shellCache.get('appearance'));

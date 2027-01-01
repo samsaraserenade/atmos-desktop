@@ -60,7 +60,11 @@ test('a config reload: shadow and corners again, and only what was ever said', (
   look.tellCorners(10); look.tellShadow(['taskbar'], []);
   said.length = 0;
   look.reloaded();
-  assert.deepEqual(said, [lua.shadow(['taskbar'], []), lua.corners(10)]);
+  assert.deepEqual(said.splice(0), [lua.shadow(['taskbar'], []), lua.corners(10)]);
+  look.tellShade('light'); look.tellShade('light'); look.reloaded();
+  assert.deepEqual(said.splice(0), [lua.shadowShade(true), lua.shadow(['taskbar'], []), lua.shadowShade(true), lua.corners(10)], 'light: softer, said once, and again after a reload');
+  look.tellShade('dark'); look.reloaded();
+  assert.deepEqual(said, [lua.shadowShade(false), lua.shadow(['taskbar'], []), lua.corners(10)], 'dark: the config\'s own');
 });
 
 test('title bars: the theme said once, again as it changes', () => {

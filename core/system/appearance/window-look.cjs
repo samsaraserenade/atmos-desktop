@@ -22,7 +22,7 @@ function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAuto
   // Whether the taskbar hides itself, as saved in display.conf: read once, then kept as Settings changes it
   // (autohideSaved). 18 Nov: workArea read the file each time it was asked, up to 20 times a second in an effect.
   let hides = null;
-  let blurTold = null, cornersTold = null, barsTold = '', shadowTold = null;
+  let blurTold = null, cornersTold = null, barsTold = '', shadowTold = null, shadeTold = null;
   let shadowWanted = null;              // { roles, apps }, as last asked for
   const squareTold = new Map();         // address -> what its page was last told
 
@@ -76,6 +76,13 @@ function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAuto
     shadowTold = lua;
     void hyprEval(lua).catch(() => { shadowTold = null; });
   }
+  /** How dark that shadow is: Light mode's softer. */
+  function tellShade(scheme, { again = false } = {}) {
+    const light = scheme === 'light';
+    if (!isShell() || (light === shadeTold && !again)) return;
+    shadeTold = light;
+    void hyprEval(hyprLua.shadowShade(light)).catch(() => { shadeTold = null; });
+  }
   /**
    * The title bars the compositor puts on apps' windows (hl.atmos.style): the theme's ink and surface, the
    * interface's opacity, the glass solid or the theme black, the font, and the edge light in its style.
@@ -127,13 +134,14 @@ function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAuto
   }
 
   return {
-    workArea, tellWorkArea, tellKeptSpace, tellBlur, tellCorners, tellShadow, tellBars, tellSquare,
+    workArea, tellWorkArea, tellKeptSpace, tellBlur, tellCorners, tellShadow, tellShade, tellBars, tellSquare,
     get blur() { return blurTold; },
     /** The taskbar's hiding changed in Settings, and saved. */
     autohideSaved(on) { hides = on; tellWorkArea(); },
     /** The compositor's config was read again: what it forgot. */
     reloaded() {
       tellShadow(shadowWanted?.roles, shadowWanted?.apps, { again: true });
+      if (shadeTold) tellShade('light', { again: true });
       if (cornersTold !== null) tellCorners(cornersTold, { again: true });
     },
   };

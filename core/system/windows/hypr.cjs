@@ -327,6 +327,8 @@ function shadow(roles, apps = []) {
   const byClass = classes.length ? `{ ${classes.map(name => `['${name}'] = true`).join(', ')} }` : '{}';
   return `if atmosShadow and atmosShadow.set then atmosShadow.set({ ${SHADOW_ROLES.map(role => `${role} = ${on.has(role)}`).join(', ')} }, ${byClass}${on.has('windows') ? ', true' : ''}) end`;
 }
+/** How dark that shadow is (the taskbar's and every window's: the compositor has one): hyprland.lua's own on dark, well under half on light. */
+const shadowShade = light => `hl.config({ decoration = { shadow = { color = "rgba(000000${light ? '1f' : '4d'})", color_inactive = "rgba(000000${light ? '0f' : '26'})" } } })`;
 /** No longer one of Atmos's own windows (gone from Atmos's window list), whether Hyprland still has it or not. */
 const forgetAtmos = addr => `if atmosWindows then atmosWindows['${address(addr)}'] = nil end`;
 
@@ -447,5 +449,5 @@ function windowGrid(points) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, GAMES_WORKSPACE, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { underAll, squareWindow, noBlurWindow, blurWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, pointerAgain, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
+  lua: { underAll, squareWindow, noBlurWindow, blurWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, pointerAgain, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, shadowShade, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
 };
