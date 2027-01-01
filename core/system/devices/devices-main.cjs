@@ -114,7 +114,6 @@ function createDevicesMain({ electron, page: _page, ROLE, runProgram: _runProgra
   _page.handle('system:wifi:set-on', [ROLE.desktop], (_event, on) => _systemAnswer(system => system.wifi.setOn(on === true)));
   _page.handle('system:wifi:scan', [ROLE.desktop], () => _systemAnswer(system => system.wifi.scan()));
   _page.handle('system:wifi:connect', [ROLE.desktop], (_event, ask) => _systemAnswer(system => system.wifi.connect({ ssid: typeof ask?.ssid === 'string' ? ask.ssid : '', password: typeof ask?.password === 'string' ? ask.password : '' })));
-  _page.handle('system:wifi:disconnect', [ROLE.desktop], () => _systemAnswer(system => system.wifi.disconnect()));
   _page.handle('system:wifi:forget', [ROLE.desktop], (_event, ask) => _systemAnswer(system => system.wifi.forget({ ssid: typeof ask?.ssid === 'string' ? ask.ssid : '' })));
   _page.handle('system:bluetooth:get', [ROLE.desktop], () => _systemAnswer(system => system.bluetooth.get()));
   _page.handle('system:bluetooth:set-on', [ROLE.desktop], (_event, on) => _systemAnswer(system => system.bluetooth.setOn(on === true)));

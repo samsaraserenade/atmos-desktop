@@ -75,8 +75,8 @@ async function wifiSection(host, api, keep) {
         const doing = busy?.ssid === network.ssid ? busy.what : null;
         const facts = [network.inUse ? 'Connected' : network.saved ? 'Saved' : '', network.enterprise ? 'Work or school sign-in' : ''].filter(Boolean).join(' · ');
         const actions = doing ? `<span class="ss-doing">${doing}</span>`
-          : network.inUse ? `${button('Forget', `data-act="forget" data-ssid="${ssid}"`, { disabled: !!busy })}${button('Disconnect', `data-act="disconnect"`, { disabled: !!busy })}`
-            : `${network.saved ? button('Forget', `data-act="forget" data-ssid="${ssid}"`, { disabled: !!busy }) : ''}${network.enterprise ? '' : button('Connect', `data-act="connect" data-ssid="${ssid}"`, { disabled: !!busy })}`;
+          // The one it's on has no Disconnect: off is the switch, another is its Connect.
+          : `${network.saved || network.inUse ? button('Forget', `data-act="forget" data-ssid="${ssid}"`, { disabled: !!busy }) : ''}${network.enterprise || network.inUse ? '' : button('Connect', `data-act="connect" data-ssid="${ssid}"`, { disabled: !!busy })}`;
         rows.push(`<div class="sa-row ss-network${network.inUse ? ' is-current' : ''}" data-ssid="${ssid}"><span class="sa-label"><span class="ss-name">${bars(network.signal)}${network.secure ? `<span class="ss-lock">${ICONS.lock}</span>` : ''}<span>${ssid}</span></span><small>${facts}</small></span>
           <span class="sa-control">${actions}</span></div>`);
         if (asking === network.ssid) {
@@ -115,7 +115,6 @@ async function wifiSection(host, api, keep) {
     const ssid = target.dataset.ssid;
     switch (target.dataset.act) {
       case 'scan': void run(null, 'scan', () => api.scan()); break;
-      case 'disconnect': void run(state.networks.find(network => network.inUse)?.ssid, 'Disconnecting…', () => api.disconnect()); break;
       case 'forget': void run(ssid, 'Forgetting…', () => api.forget(ssid)); break;
       case 'connect': {
         const network = state.networks.find(item => item.ssid === ssid);

@@ -98,7 +98,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     check('Appearance: System asked nothing; a search for one of its settings draws it and finds it', unasked === 0 && found.join() === 'Bluetooth' && await app.evaluate(() => globalThis.__stand.wifi) === 1, { unasked, found });
     await open('system');
     const wifiRows = await page.evaluate(() => { const rows = [...document.querySelectorAll('.ss-section')].find(section => section.querySelector('.sa-heading').textContent === 'Wi-Fi').querySelectorAll('.sa-row'); return { top: rows[0].textContent.trim(), refresh: !!rows[0].querySelector('.ss-icon[data-act="scan"]'), buttons: [...rows[1].querySelectorAll('.sa-btn')].map(button => button.textContent).join() }; });
-    check('Wi-Fi: the network named once, a refresh icon, Forget then Disconnect', wifiRows.top === 'Wi-Fi' && wifiRows.refresh && wifiRows.buttons === 'Forget,Disconnect', wifiRows);
+    check('Wi-Fi: the network named once, a refresh icon, and Forget alone', wifiRows.top === 'Wi-Fi' && wifiRows.refresh && wifiRows.buttons === 'Forget', wifiRows);
     let seen = await layout();
     check('System: no line under a section\'s last row', seen.sections >= 4 && !seen.lined.length, seen);
     check('System: Updates\' note under its row, not its title', seen.notes.length === 1 && Math.abs(seen.notes[0].left) < 1 && seen.notes[0].gap >= 0 && seen.notes[0].gap < 20, seen.notes);

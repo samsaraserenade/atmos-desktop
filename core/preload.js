@@ -346,7 +346,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       setOn: on => ipcRenderer.invoke('system:wifi:set-on', on === true),
       scan: () => ipcRenderer.invoke('system:wifi:scan'),
       connect: (ssid, password) => ipcRenderer.invoke('system:wifi:connect', { ssid: String(ssid ?? ''), password: String(password ?? '') }),
-      disconnect: () => ipcRenderer.invoke('system:wifi:disconnect'),
       forget: ssid => ipcRenderer.invoke('system:wifi:forget', { ssid: String(ssid ?? '') }),
     },
     bluetooth: {

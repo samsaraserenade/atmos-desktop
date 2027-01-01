@@ -6,7 +6,7 @@
  *
  *   wifi        NetworkManager (nmcli): the radio, the networks in range,
  *               connect (a password through nmcli's stdin, never its
- *               arguments), disconnect, forget
+ *               arguments), forget
  *   bluetooth   BlueZ (bluetoothctl): the adapter's power, paired devices,
  *               a scan, pair + trust + connect, disconnect, remove
  *   power       the kernel's own files (/sys/class/power_supply): each
@@ -272,12 +272,6 @@ function createSystemSettings({ run: start, exists, list, readFile }) {
         if (type === '802-11-wireless' && now !== 'activated' && (name === ssid || name.startsWith(`${ssid} `))) await run(NMCLI, ['connection', 'delete', 'id', name]);
       }
       return { error: waiting ? wrongPassword(ssid) : nmError(result, ssid), needsPassword: network.secure };
-    },
-    async disconnect() {
-      const state = await this.get();
-      if (!state.available) return state;
-      await run(NMCLI, ['device', 'disconnect', state.device]);
-      return this.get();
     },
     /** Forget a saved network (its profile): only one listed as saved now. */
     async forget({ ssid } = {}) {
