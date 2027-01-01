@@ -19,7 +19,6 @@ fs.mkdirSync(noBundled);
 const runtime = path.join(home, 'run');
 fs.mkdirSync(path.join(runtime, 'hypr', 'E2E'), { recursive: true, mode: 0o700 });
 const display = path.isAbsolute(process.env.WAYLAND_DISPLAY) ? process.env.WAYLAND_DISPLAY : path.join(process.env.XDG_RUNTIME_DIR, process.env.WAYLAND_DISPLAY);
-const conf = path.join(home, '.config', 'atmos', 'display.conf');
 // A cursor theme of yours (XCursor's layout: a cursors/ folder).
 fs.mkdirSync(path.join(home, '.local', 'share', 'icons', 'E2E-Cursors', 'cursors'), { recursive: true });
 fs.writeFileSync(path.join(home, '.local', 'share', 'icons', 'E2E-Cursors', 'cursors', 'left_ptr'), '');

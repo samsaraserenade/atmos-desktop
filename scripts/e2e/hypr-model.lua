@@ -28,7 +28,6 @@
 --   key <keys…>                           a bind's keys pressed ("SUPER + Left")
 --   window <addr>                         one window, as clients gives it
 --   preview                               the snap preview, as hyprland.lua last asked the compositor for it
---   stack                                 what's drawn on the active workspace, bottom to top
 --   area                                  the work area Atmos last said (atmosMax.area)
 -- A window given the keyboard says so ("window.active", with Hyprland's reason: 3 from hl.dsp.focus, 5 a click).
 -- What hyprland.lua runs through atmos-control is written to $ATMOS_CONTROL
@@ -345,10 +344,6 @@ for line in io.lines() do
     answer = a and json({ x = a.x, y = a.y, width = a.width, height = a.height }) or 'none'
   elseif verb == 'preview' then
     answer = snapPreview and json({ x = snapPreview[1], y = snapPreview[2], width = snapPreview[3], height = snapPreview[4] }) or 'none'
-  elseif verb == 'stack' then
-    local out = {}
-    for _, w in ipairs(drawn()) do table.insert(out, w.address) end
-    answer = table.concat(out, ',')
   end
   io.write(answer, '\n'); io.flush()
 end

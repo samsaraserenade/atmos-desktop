@@ -10,7 +10,7 @@
  * installer and app, which is planned separately.
  *
  * Which plugins a build bundles: the built-in ones
- * (core/built-in-extensions.json: Atmos Browser) always; every other
+ * (core/built-in-extensions.json) always; every other
  * released one is dropped (downloaded instead).
  */
 const fs = require('fs');
@@ -46,7 +46,7 @@ function readRelease() {
 
 /**
  * The plugins Atmos itself ships with (core/built-in-extensions.json):
- * Atmos Browser. An installer carries them as they are, verified by
+ * Clock, Device Monitor and Now Playing. An installer carries them as they are, verified by
  * integrity.json like Core's own files, rather than as packages to choose
  * and download; they can be switched off, not removed, and a newer signed
  * package still updates them. Returns { plugins: Set, services: Set }.
@@ -141,8 +141,7 @@ function dropOptionalPlugins(extensionsRoot, builtIn = readBuiltIn()) {
 module.exports = async function afterPack(context) {
   const resources = path.join(context.appOutDir, 'resources');
   const extensionsRoot = path.join(resources, 'extensions');
-  // No plugin is in this repository (3 November 2026), so electron-builder has none to copy here: a build
-  // with none is what's made. Atmos reads this folder, its integrity list included, whatever it holds.
+  // Atmos reads this folder, its integrity list included, whatever it holds.
   fs.mkdirSync(extensionsRoot, { recursive: true });
   const removed = pruneUnreleased(extensionsRoot);
   if (removed.length) console.log(`  • not released (release.json), left out: ${removed.join(', ')}`);

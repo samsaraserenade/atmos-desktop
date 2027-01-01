@@ -8,10 +8,10 @@
 // `scale = 180/120` with the mouse's `sensitivity = 120/180 - 1` (one
 // count a real pixel) and saves "scale 1.5" in display.conf; 175% sends
 // 200/120; Hyprland refusing one says so and saves nothing. And Settings →
-// Atmos lists the session's own keys (Desktop) first. And the taskbar's
+// Keyboard & Mouse lists the session's own keys (Desktop) first. And the taskbar's
 // auto-hide: Hyprland keeps no space for it, it slides away, the bottom
 // edge brings it back, and off again puts all back. And Settings →
-// Appearance → Cursor: your cursor themes and the system's listed; one chosen
+// Keyboard & Mouse → Mouse's cursor: your cursor themes and the system's listed; one chosen
 // with a size goes to Hyprland (`setcursor`, its own arguments) and to the
 // apps Atmos starts, and is kept in display.conf; a theme that isn't there is
 // refused. (gsettings runs against a memory backend, never your desktop's.)
@@ -189,7 +189,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     await page.fill('#sm-search-input', 'Cursor');
     await sleep(700);
     const found = await page.evaluate(() => [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-section:not(.sm-search-miss) > .sa-heading')].map(heading => heading.textContent.trim()));
-    check('Settings\' search for Cursor: the Mouse section (17 Dec; Desktop → Screen\'s until then)', found.includes('Mouse'), found);
+    check('Settings\' search for Cursor: the Mouse section', found.includes('Mouse'), found);
     const listed = await page.evaluate(() => ({ themes: [...document.querySelectorAll('.sm-cursor-theme option')].map(option => option.value), sizes: [...document.querySelectorAll('.sm-cursor-size option')].map(option => option.value), theme: document.querySelector('.sm-cursor-theme').value }));
     check('Settings → Keyboard & mouse → Mouse: your cursor themes and the system\'s, their sizes; XCursor\'s default in use with none saved', listed.themes.includes('E2E-Cursors') && listed.themes.includes('Adwaita') && !listed.themes.includes('hicolor') && listed.sizes.join() === '24,32,40,48' && listed.theme === 'default', listed);
     // Settings' drop-downs are pickers (select-picker.js): its button, then the option in its list.

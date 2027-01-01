@@ -98,10 +98,7 @@ async function launch() {
           image: status.textContent,
           // The Wallpaper section's (Glass's hints say "see-through" of the interface, 18 Oct).
           seeThrough: /See-through/i.test(status.closest('.sa-section')?.textContent || '') || /Transparent Window/i.test(menu.textContent),
-          modeButtons: menu.querySelectorAll('[data-wallpaper-mode]').length,
-          windowToggle: !!menu.querySelector('.wallpaper-window-effects'),
           sliders: [...menu.querySelectorAll('[data-wallpaper-key]')].map(slider => slider.dataset.wallpaperKey),
-          bridge: ['getWindowEffects', 'setTransparentWindow', 'setWindowClickThrough', 'beginWindowResize'].filter(name => name in (window.atmosCore || {})),
         };
       });
       if (!settings) await wait(200);
@@ -172,9 +169,8 @@ async function launch() {
     await theme('atmos-dark');
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).closeSettingsMenu());
     check('Settings → Appearance → Wallpaper: no See-through, no Transparent Window, no Opacity', settings && settings.image === 'None'
-      && !settings.seeThrough && settings.modeButtons === 0 && !settings.windowToggle
+      && !settings.seeThrough
       && !settings.sliders.includes('opacity') && settings.sliders.includes('hue'), settings);
-    check('the page\'s bridge has no window-effects, click-through or resize calls', settings && settings.bridge.length === 0, settings?.bridge);
     const deprecated = await page.evaluate(async () => {
       const engine = await import('./system/wallpaper/engine.js');
       engine.setState({ mode: 'transparent', opacity: 0 });

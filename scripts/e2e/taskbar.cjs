@@ -2,8 +2,7 @@
 // display, with the bundled plugins (Atmos Browser opens): in the
 // session no window header (no #titlebar, nothing with
 // -webkit-app-region: drag, the top strip a panel's own) and Atmos
-// Browser's room for one gone (--br-top 0); outside it, as an app, the
-// header, its drag area and the room as before. Screenshots of both.
+// Browser's room for one gone (--br-top 0).
 // Usage: node scripts/e2e/taskbar.cjs [outDir]   (on a Wayland display; see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -168,13 +167,12 @@ async function header(page) {
           titles: buttons.map(button => button.title),
           pills: buttons.map(button => getComputedStyle(button, '::after').content !== 'none'),
           active: buttons.map(button => button.classList.contains('active')),
-          version: !!bar.querySelector('.sidebar-footer-version'),
           wordmarkOff: Math.abs((name.top + name.height / 2) - mid),
         };
       });
       check('panels as icons only, each named on hover', look.labels.length === 0 && look.titles.every(Boolean) && look.titles.length === 3, look);
       check('a pill under the one showing, and only it', JSON.stringify(look.pills) === JSON.stringify(look.active), look);
-      check('ATMOS alone, on the bar\'s midline (no version)', !look.version && look.wordmarkOff <= 0.5, look);
+      check('ATMOS alone, on the bar\'s midline', look.wordmarkOff <= 0.5, look);
       const live = await page.evaluate(() => {
         document.documentElement.style.setProperty('--taskbar-blur', '12px');
         document.documentElement.style.setProperty('--taskbar-opacity', '0.6');

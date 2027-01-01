@@ -13,7 +13,7 @@
 //   - its title bar's maximise and minimise go through Hyprland;
 //   - what it changes applies everywhere at once: the look's Glass at all
 //     opacity there makes it and the taskbar solid;
-//   - Appearance there: the Theme and the wallpaper, then Bars, Headers and
+//   - Appearance there: the Theme and the wallpaper, then Bars and
 //     Windows (each Opacity and Tint); what one thing has otherwise (a shadow
 //     made on the taskbar, on an app) told to Hyprland, not listed there;
 //   - a plugin's settings page works in it (its frame connected);
@@ -175,7 +175,7 @@ const mapSettings = hypr => {
       check('its title bar: maximise (Atmos\'s, through Hyprland) and minimise', maximised && minimised, hypr.evals.slice(mark));
 
       current = 'applied everywhere';
-      // Settings → Appearance (29 Oct: Bars, Headers, Windows): Windows and Bars at 100, the taskbar and Settings both
+      // Settings → Appearance (Bars and Windows): Windows and Bars at 100, the taskbar and Settings both
       // solid at once; back as they were, glass again.
       const opacities = async () => [
         await own.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--default-panel-opacity').trim()).catch(() => null),
@@ -221,7 +221,7 @@ const mapSettings = hypr => {
       current = 'Appearance in its window';
       // 29 Oct: its heading; on the left the Theme and the wallpaper's; on the right Bars and Windows, each Opacity
       // and Tint (Windows its Corners too); nothing listed of what one thing has otherwise (its inspector's), no
-      // plugin's, no board, no Display page.
+      // plugin's, no Display page.
       const appearanceSeen = await own.evaluate(() => {
         const page = document.querySelector('#sm-pages [data-page="__appearance__"]');
         const headings = column => [...column.querySelectorAll(':scope > .sa-section > .sa-heading')].map(heading => heading.textContent.trim());
@@ -233,16 +233,15 @@ const mapSettings = hypr => {
           mode: [...page.querySelectorAll('#app-mode button')].map(button => `${button.dataset.value}${button.classList.contains('active') ? '*' : ''}`),
           extensions: [...page.querySelectorAll('.sm-appearance-contribution')].map(card => card.dataset.card),
           exceptions: !!document.querySelector('[data-section="exceptions"], [data-exception]'),
-          board: !!document.querySelector('.sm-board, .sm-board-host'),
           display: [...document.querySelectorAll('#settings-menu-panel .sm-nav-label')].map(label => label.textContent.trim()).includes('Display'),
         };
       });
-      check('Appearance in its window: its heading; on the left the Theme (Mode, Accent, Font, Positive, Negative, Blur) and the wallpaper\'s; on the right Bars and Windows (Opacity, Tint, Shadow; Windows its Corners); nothing listed of one thing\'s own, no board, no Display page',
+      check('Appearance in its window: its heading; on the left the Theme (Mode, Accent, Font, Positive, Negative, Blur) and the wallpaper\'s; on the right Bars and Windows (Opacity, Tint, Shadow; Windows its Corners); nothing listed of one thing\'s own, no Display page',
         appearanceSeen.heading === 'Appearance' && JSON.stringify(appearanceSeen.columns) === JSON.stringify([['Theme', 'Wallpaper'], ['Bars', 'Windows']])
         && appearanceSeen.rows.theme?.join() === 'Mode,Accent,Font,Positive,Negative,Blur' && appearanceSeen.rows.bars?.join() === 'Opacity,Tint,Shadow'
         && appearanceSeen.rows.windows?.join() === 'Opacity,Tint,Shadow,Corners'
         && appearanceSeen.mode.join() === 'dark*,light,amoled' && appearanceSeen.extensions.join() === 'contribution:wallpaper'
-        && !appearanceSeen.exceptions && !appearanceSeen.board && !appearanceSeen.display, appearanceSeen);
+        && !appearanceSeen.exceptions && !appearanceSeen.display, appearanceSeen);
       await own.screenshot({ path: path.join(out, 'settings-appearance.png') }).catch(() => {});
 
       current = 'Backdrop Shadow on the taskbar';

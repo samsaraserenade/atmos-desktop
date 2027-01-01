@@ -100,7 +100,6 @@ const check = (name, ok, detail) => {
   await wait(2000);
 
   const show = id => page.evaluate(async panel => (await import('atmos-core/desktop/panel-registry.js')).activatePanelPlugin(panel), id);
-  const active = () => page.evaluate(async () => (await import('atmos-core/desktop/panel-registry.js')).getActivePanelPluginId());
   const probeFrame = () => page.frames().find(frame => frame.url().includes('ext=plugin%3Akey-probe') && frame.url().includes('surface=panel'));
   const ui = () => page.evaluate(() => ({
     settings: document.getElementById('settings-menu')?.classList.contains('open') === true,

@@ -4,14 +4,13 @@
 // of its own (HOME and every XDG folder: its Trash, its config, its cache).
 //   - rev/files opens Files as a window of its own (Core's title bar);
 //   - the sidebar's places; your home listed, hidden files hidden (Ctrl+H);
-//   - Pictures opens in the grid; the path typed (Ctrl+L); / read-only;
+//   - Pictures opens; the path typed (Ctrl+L); / read-only;
 //   - a new folder (Ctrl+Shift+N, named in place), F2 renaming, Delete to the
 //     Trash (the run's own), Ctrl+Z back; copy and paste;
 //   - opening never runs anything: a .desktop launcher and a script get a
-//     dialog, their marker files never made; a text file with no app says so;
+//     dialog, their marker files never made; a text file is shown in Files;
 //   - only Files' window reaches its channels: the desktop window and the
 //     Terminal's are refused;
-//   - Settings' switch off closes it and takes rev/files away;
 //   - opened again, it's in the folder it was last in (home if that's gone).
 //   - 0c: 170 synthetic wallpapers get thumbnails (made in the sandbox, by
 //     token) while the window stays responsive, only what's on screen, the
@@ -41,8 +40,7 @@
 //     lowest priority, its folder 0700 and file 0600, every file the rules
 //     say, a code project counted apart, a new file seen by its watch; off,
 //     its process gone and the index deleted; its channels refused to other
-//     windows. The rings, a planet and its moons, a planet's files
-//     (checked by the main process), open by entry id (a launcher never
+//     windows. Open by entry id (a launcher never
 //     run), a name with markup and a control character shown as text.
 //     Fast search: the search box as you type, everywhere in your home (its
 //     syntax, the words marked as text, Enter opens, Ctrl+Enter shows in its

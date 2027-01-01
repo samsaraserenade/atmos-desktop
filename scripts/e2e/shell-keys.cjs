@@ -108,7 +108,6 @@ const waitFor = async (fn, test, tries = 50, every = 120) => { let value; for (l
 
     current = 'Ctrl+` from Finance';
     await intoFrame();
-    let mark = hypr.evals.length;
     await finance.keyboard.press('Control+Backquote');
     await sleep(600);
     const settings = await settingsOpen();

@@ -48,7 +48,6 @@ const placesOf = (address, evals) => evals.filter(text => text.includes(`'${addr
 }).filter(Boolean);
 const isFull = place => place.x === 0 && place.y === 0 && place.width === SCREEN.width && place.height === SCREEN.height;
 const isBar = place => place.x === 0 && place.y === SCREEN.height - 54 && place.height === 54;
-const lastPlace = () => placesOf('0xa2', hypr.evals).at(-1);
 const waitFor = async (test, timeout = 8000) => { const end = Date.now() + timeout; while (Date.now() < end) { const got = await test(); if (got) return got; await sleep(50); } return null; };
 const told = text => hypr.evals.some(line => line.includes(text));
 

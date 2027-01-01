@@ -468,7 +468,8 @@ const _SYSTEM_ROOT = path.join(__dirname, 'system');
 // when their files change (plugin-developer.cjs). Packaged builds accept
 // them too: they grant nothing a folder in ~/.config/atmos/plugins and an
 // approval wouldn't.
-function _developerFolders() {
+function _developerFolders(kind) {
+  if (kind !== 'plugins') return [];
   const flag = '--dev-plugin=';
   return process.argv.filter(arg => arg.startsWith(flag)).map(arg => path.resolve(arg.slice(flag.length)));
 }
@@ -1299,7 +1300,7 @@ function _usedBefore(userData) {
 
 
 // A second start hands its developer folders to the running Atmos (plugin-developer.cjs).
-const _startFolders = { plugins: _developerFolders(), services: [] };
+const _startFolders = { plugins: _developerFolders('plugins'), services: [] };
 const hasInstanceLock = app.requestSingleInstanceLock({ developerFolders: _startFolders });
 if (!hasInstanceLock) {
   // Said where it was started (npm start's terminal): the running Atmos does the rest.

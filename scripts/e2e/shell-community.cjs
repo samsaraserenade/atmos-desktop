@@ -21,10 +21,10 @@
 //        work through Atmos (a visit counted from each start);
 //      - the window speaks for Hello Frame alone;
 //      - its title bar has its name alone;
-//      - mapped, it's an app on the taskbar with its name, marked;
+//      - mapped, it's an app on the taskbar with its name;
 //      - a glass panel's frame fills its window under the title bar (not
 //        sized to its content: 13 October, 150 pixels high);
-//      - the "Sable" one stays in the desktop window (its title is taken);
+//      - the "Sable" one's window is called "Sable (clash-panel)" (its title is taken);
 //      - the one added from a file waits for approval, then gets a window;
 //      - a second start with --dev-plugin hands its folder over: it says
 //        so where it was started, Atmos asks (naming the folder), loads it
@@ -247,12 +247,12 @@ const show = (page, id) => page.evaluate(async panel => (await import('atmos-cor
       check('…its frame there, presented as a window', results?.surface === 'panel' && results.presentation === 'window', { results: results && { surface: results.surface, presentation: results.presentation } });
       const sandbox = results && {
         parent: results.parent, windowAtmos: results.windowAtmos, windowAtmosCore: results.windowAtmosCore,
-        fetchUndeclared: results.fetchUndeclared, fetchAppShell: results.fetchAppShell, fetchPluginScheme: results.fetchPluginScheme,
+        fetchUndeclared: results.fetchUndeclared, fetchAppShell: results.fetchAppShell,
         fetchFirstPartyFrame: results.fetchFirstPartyFrame, popup: results.popup, invokeUndeclared: results.invokeUndeclared, invokeUnshared: results.invokeUnshared,
       };
       check('…as sandboxed as in the desktop window: no parent or atmosCore, Atmos\'s schemes and undeclared hosts blocked, undeclared and unshared plugins refused',
         sandbox?.parent === 'blocked' && sandbox.windowAtmos === 'undefined' && sandbox.windowAtmosCore === 'undefined'
-          && ['fetchUndeclared', 'fetchAppShell', 'fetchPluginScheme', 'fetchFirstPartyFrame'].every(key => sandbox[key] === 'blocked')
+          && ['fetchUndeclared', 'fetchAppShell', 'fetchFirstPartyFrame'].every(key => sandbox[key] === 'blocked')
           && sandbox.popup === 'null' && /Error/.test(String(sandbox.invokeUndeclared)) && /Error/.test(String(sandbox.invokeUnshared)), { sandbox });
       check('…its state and events through Atmos: a visit counted from each start, its own event heard',
         results?.visits === 2 && results.event?.n === 1, { visits: results?.visits, event: results?.event });

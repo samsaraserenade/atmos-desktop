@@ -47,9 +47,7 @@ results.csp = [];
 document.addEventListener('securitypolicyviolation', e => results.csp.push(`${e.violatedDirective} ${e.blockedURI}`));
 const tryFetch = url => fetch(url).then(r => `ok ${r.status}`, () => 'blocked');
 results.fetchUndeclared = await tryFetch('https://evil.example.org/x');
-results.fetchResource = await tryFetch('atmos-resource://some-provider/anything');
 results.fetchAppShell = await tryFetch('atmos-app://local/index.html');
-results.fetchPluginScheme = await tryFetch('atmos-plugin://finance/panel.js');
 results.fetchFirstPartyFrame = await tryFetch('atmos-ext://first-party/plugins/finance/panel.js');
 results.popup = String(window.open('https://example.com'));
 

@@ -93,7 +93,7 @@ function exportTo(dest, ref = 'HEAD') {
     prune(tree);
     for (const [file, content] of plan.rewrite) {
       fs.mkdirSync(path.dirname(path.join(tree, file)), { recursive: true });
-      fs.writeFileSync(path.join(tree, file), content(git('show', `${ref}:${plan.source.get(file) || file}`)));
+      fs.writeFileSync(path.join(tree, file), content(git('show', `${ref}:${file}`)));
     }
     fs.mkdirSync(dest, { recursive: true });
     for (const entry of fs.readdirSync(dest)) if (entry !== '.git') fs.rmSync(path.join(dest, entry), { recursive: true, force: true });
@@ -132,12 +132,6 @@ function planExport(files, release) {
   });
 
   const rewrite = new Map();
-  const source = new Map();
-  // A README kept elsewhere (optional; normally README.md itself, minus its private sections).
-  if (settings.readme) {
-    rewrite.set('README.md', text => text);
-    source.set('README.md', settings.readme);
-  }
   // release.json without the export settings (they name unreleased files).
   rewrite.set('release.json', text => {
     const { export: _unused, ...rest } = JSON.parse(text);
@@ -155,7 +149,7 @@ function planExport(files, release) {
     const previous = rewrite.get(file) || (text => text);
     rewrite.set(file, text => stripPrivate(previous(text)));
   }
-  return { keep, rewrite, source, dropped: [...dropped].sort() };
+  return { keep, rewrite, dropped: [...dropped].sort() };
 }
 
 /** Remove <!-- private --> … <!-- /private --> blocks (markers on their own lines). */

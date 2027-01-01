@@ -39,7 +39,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
         menu: menu ? getComputedStyle(menu).backgroundColor : null, settings: settings ? getComputedStyle(settings).backgroundColor : null,
         controls: {
           barsTint: $('#app-bars-tint')?.disabled, windowsTint: $('#app-windows-tint')?.disabled, barsOpacity: $('#app-bars-opacity')?.disabled,
-          accent: $('#app-colour-tint')?.disabled, accents: true,
+          accent: $('#app-colour-tint')?.disabled,
           positive: $('#app-colour-positive')?.disabled,
         },
       };
@@ -54,7 +54,7 @@ setTimeout(() => { console.log(JSON.stringify({ passed: 0, total: 1, checks: { [
     await sleep(800);
     const black = await look();
     check('AMOLED: its Tint sliders and accent there to change; its opacity and font colour Atmos\'s',
-      black.theme === 'amoled' && black.controls.barsTint === false && black.controls.windowsTint === false && black.controls.accent === false && black.controls.accents
+      black.theme === 'amoled' && black.controls.barsTint === false && black.controls.windowsTint === false && black.controls.accent === false
         && black.controls.positive === false && black.controls.barsOpacity === true, black);
     check('…untinted: black where it was (the menus\' colour, Settings)', black.surface === '0,0,0' && black.panelTint === '0,0,0' && black.settings === 'rgb(0, 0, 0)', black);
     await page.screenshot({ path: path.join(out, '01-amoled.png') });

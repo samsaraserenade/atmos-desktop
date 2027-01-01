@@ -1,11 +1,11 @@
 // The plugin manager with Sample (an official-style fixture,
-// scripts/e2e/fixtures/official), through Settings → Extensions:
+// scripts/e2e/fixtures/official), through Settings → Plugins:
 //
 //  1. A local source (a folder with a signed index.json and .atmos packages,
-//     as pack:extensions writes them). Settings → Plugins has Sample
+//     as pack:plugins writes them). Settings → Plugins has Sample
 //     Available; Install stages it, and the Atmos button's dot turns the
 //     attention colour and asks for a restart.
-//  2. After the restart it loads as Official from the installed folder. A
+//  2. After the restart it loads from the installed folder. A
 //     value saved in its state stands in for its data.
 //  3. 0.9.1 is published: the update shows (nothing downloads until
 //     Update), Update, restart: 0.9.1 runs, and the kept 0.9.0 stays
@@ -43,7 +43,7 @@ const key = crypto.generateKeyPairSync('ed25519');
 const trustedFile = path.join(home, 'trusted-keys.json');
 fs.writeFileSync(trustedFile, JSON.stringify({ format: 1, keys: [trustedKeyEntry(key.publicKey, { note: 'e2e test key' })] }));
 
-// The source: Sample packed and signed as pack:extensions does.
+// The source: Sample packed and signed as pack:plugins does.
 const source = path.join(home, 'source');
 fs.mkdirSync(source, { recursive: true });
 function publish(version, { broken = false } = {}) {
@@ -63,14 +63,7 @@ publish('0.9.0');
 
 // Bundled plugins as in the repo (Sample isn't one).
 const bundled = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-bundled-'));
-for (const kind of ['plugins', 'services']) {
-  if (!fs.existsSync(path.join(repo, kind))) continue;
-  fs.cpSync(path.join(repo, kind), path.join(bundled, kind), { recursive: true, filter: src => !/node_modules|[\\/]tests[\\/]|_to_delete|backups/.test(src) });
-}
-for (const id of fs.existsSync(path.join(repo, 'services')) ? fs.readdirSync(path.join(repo, 'services')) : []) {
-  const nm = path.join(repo, 'services', id, 'node_modules');
-  if (fs.existsSync(nm)) fs.symlinkSync(nm, path.join(bundled, 'services', id, 'node_modules'), 'dir');
-}
+fs.cpSync(path.join(repo, 'plugins'), path.join(bundled, 'plugins'), { recursive: true, filter: src => !/node_modules|[\\/]tests[\\/]/.test(src) });
 
 async function launch() {
   const app = await electron.launch({

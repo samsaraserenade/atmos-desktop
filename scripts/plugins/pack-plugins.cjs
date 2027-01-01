@@ -17,9 +17,7 @@
  * Atmos up to 2.0.26 updated itself with the AppImage named there; without
  * one it says the version is available, and opens the release's page.)
  *
- *   ids      plugin or service ids; default: the released ones in release.json
- *            (none since 28 Oct: the shell is released alone, and index.json
- *            then lists no packages, only Atmos itself).
+ *   ids      plugin or service ids; default: the released ones in release.json.
  *            --all packs every plugin except system ones (they are part of Core).
  *   --from   the tree to pack (default: this repo). Point it at an export
  *            (scripts/release/export-release.cjs) to sign exactly what is published.

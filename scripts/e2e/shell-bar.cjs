@@ -290,14 +290,14 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
       return {
         onTaskbar: root.dataset.onTaskbar !== undefined, rail: root.hasAttribute('data-rail'),
         fieldHeight: Math.round(field.getBoundingClientRect().height), fieldLast: Math.round(box.bottom - field.getBoundingClientRect().bottom),
-        glass: getComputedStyle(field).backgroundColor, listGlass: getComputedStyle(list).backgroundColor, mark: !!root.querySelector('.bar-window-mark'),
+        glass: getComputedStyle(field).backgroundColor, listGlass: getComputedStyle(list).backgroundColor,
         wordsAt: Math.round(input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft)),
         listWidth: Math.round(list.getBoundingClientRect().width), listBottom: Math.round(list.getBoundingClientRect().bottom), fieldTop: Math.round(field.getBoundingClientRect().top),
         headings: root.querySelectorAll('.command-bar-heading').length,
         rows: items.map(item => ({ title: item.querySelector('.command-bar-item-title')?.textContent.trim(), app: item.classList.contains('is-app'), active: item.classList.contains('active'), width: Math.round(item.getBoundingClientRect().width), height: Math.round(item.getBoundingClientRect().height), top: Math.round(item.getBoundingClientRect().top), says: getComputedStyle(item.querySelector('.command-bar-item-text')).display !== 'none' })),
       };
     });
-    check('the field is in the taskbar\'s row: its height, the window\'s last, no glass over the taskbar\'s, no mark, its words where the mark was', inRow.onTaskbar && inRow.fieldHeight === 54 && inRow.fieldLast === 0 && inRow.glass === 'rgba(0, 0, 0, 0)' && !inRow.mark && inRow.wordsAt === 15, inRow);
+    check('the field is in the taskbar\'s row: its height, the window\'s last, no glass over the taskbar\'s, its words at the start', inRow.onTaskbar && inRow.fieldHeight === 54 && inRow.fieldLast === 0 && inRow.glass === 'rgba(0, 0, 0, 0)' && inRow.wordsAt === 15, inRow);
     check('nothing typed: the bar bends, what it starts with (Terminal, Files, Device Monitor, Settings and Power) alone up the screen\'s edge, as wide as the taskbar is tall, resting on the field', inRow.rail && inRow.rows.map(row => row.title).join() === 'Terminal,Files,Device Monitor,Settings,Power' && inRow.headings === 0 && inRow.rows.slice(0, 3).every(row => row.app) && inRow.rows.every(row => row.height === 54) && inRow.listWidth === 54 && inRow.listBottom === inRow.fieldTop, inRow);
     check('…the first next to the typing, chosen, the only one saying its name', inRow.rows[0].active && inRow.rows.every((row, index) => !index || row.top < inRow.rows[index - 1].top) && inRow.rows.every(row => row.says === row.active), inRow.rows);
     const barOpacity = await app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar'))

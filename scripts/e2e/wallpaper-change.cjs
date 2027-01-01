@@ -10,7 +10,6 @@ const out = process.argv[2] || path.join(root, 'dist', 'e2e-wallpaper-change');
 fs.mkdirSync(out, { recursive: true });
 let failed = 0;
 const check = (name, ok, seen) => { if (!ok) failed += 1; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` ${JSON.stringify(seen)}`}`); };
-const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 (async () => {
   const { env, home } = isolatedEnv('atmos-wallpaper-');

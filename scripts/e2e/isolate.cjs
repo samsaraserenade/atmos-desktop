@@ -1,11 +1,8 @@
 // A throwaway home for an end-to-end run, so the checks never touch your real
 // Atmos settings, approvals or installed plugins.
 //
-// Atmos finds its install folder from HOME / XDG_CONFIG_HOME on Linux and
-// HOME on macOS, and Electron's user-data folder follows the same variables.
-// On Windows both come from the real roaming AppData folder, which an
-// environment variable cannot fully redirect, so the checks refuse to run
-// there: use WSL or a Linux/macOS machine.
+// Atmos finds its install folder from HOME / XDG_CONFIG_HOME, and Electron's
+// user-data folder follows the same variables.
 const fs = require('fs'), os = require('os'), path = require('path');
 
 // A check's temporary files in one folder of its own, gone as it ends: /tmp is memory on Arch, and 20 MB a home adds up.

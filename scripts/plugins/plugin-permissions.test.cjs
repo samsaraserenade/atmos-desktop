@@ -23,7 +23,6 @@ const refOf = relative => {
 test('bundled plugins say nothing of their own access, and declare their permissions', () => {
   for (const relative of extensions) {
     const manifest = JSON.parse(fs.readFileSync(path.join(repo, relative, 'extension.json'), 'utf8'));
-    const inCore = relative.startsWith(path.join('core', 'system'));
     assert.equal(manifest.tier, undefined, `${relative}: access comes from what it declares, not from saying so`);
     assert.ok(manifest.permissions && typeof manifest.permissions === 'object', `${relative}: missing "permissions"`);
   }

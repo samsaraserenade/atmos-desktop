@@ -13,7 +13,7 @@ const out = path.resolve(process.argv[2] || path.join(repo, '.tmp', 'e2e', 'now-
 const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
 if (!process.env.WAYLAND_DISPLAY) { console.error('now-playing.cjs: needs a Wayland display'); process.exit(2); }
-const { home, env, installRoot } = isolatedEnv('atmos-now-playing-');
+const { home, env } = isolatedEnv('atmos-now-playing-');
 const runtime = path.join(home, 'run'), hyprDir = path.join(runtime, 'hypr', 'E2E');
 fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });
 const display = path.isAbsolute(process.env.WAYLAND_DISPLAY) ? process.env.WAYLAND_DISPLAY : path.join(process.env.XDG_RUNTIME_DIR, process.env.WAYLAND_DISPLAY);
