@@ -134,7 +134,7 @@ function plantHome(home) {
   ff('-f', 'lavfi', '-i', 'color=c=red:s=320x200', '-frames:v', '1', path.join(home, 'Media', 'a-red.png'));
   ff('-f', 'lavfi', '-i', 'color=c=green:s=320x200', '-frames:v', '1', path.join(home, 'Media', 'b-green.jpg'));
   ff('-f', 'lavfi', '-i', 'testsrc=s=320x200:d=2', '-c:v', 'libvpx-vp9', '-b:v', '200k', path.join(home, 'Media', 'c-clip.webm'));
-  ff('-f', 'lavfi', '-i', 'color=c=blue:s=320x200', '-frames:v', '1', path.join(home, 'Media', 'd-blue.png'));
+  ff('-f', 'lavfi', '-i', 'color=c=blue:s=800x500', '-frames:v', '1', path.join(home, 'Media', 'd-blue.png'));
   fs.writeFileSync(path.join(home, 'Media', 'e-fake.jpg'), 'just text, named as a picture');
   fs.writeFileSync(path.join(home, 'Media', 'notes.txt'), 'not media');
   // Its tags (Space shows them): a direction override in the title, which never reaches the page.
@@ -508,10 +508,11 @@ function removeTree(root) {
     await files.keyboard.press('Enter');
     const viewer = await waitFor(() => files.evaluate(() => {
       const media = document.querySelector('.files-viewer-stage img, .files-viewer-stage video');
-      return media ? { tag: media.tagName, src: media.getAttribute('src'), loaded: media.tagName === 'IMG' ? media.complete && media.naturalWidth : media.readyState, name: document.querySelector('.files-viewer-name').textContent, count: document.querySelector('.files-viewer-count').textContent, focus: document.activeElement?.className } : null;
+      return media ? { tag: media.tagName, src: media.getAttribute('src'), loaded: media.tagName === 'IMG' ? media.complete && media.naturalWidth : media.readyState, name: document.querySelector('.files-viewer-name').textContent, count: document.querySelector('.files-viewer-count').textContent, focus: document.activeElement?.className, width: media.getBoundingClientRect().width } : null;
     }), value => value?.loaded > 0);
     check('Enter on an image opens Atmos\u2019s viewer over the window, the picture by token (not its path)', viewer?.tag === 'IMG' && /^atmos-files:\/\/media\/[A-Za-z0-9_-]{32}$/.test(viewer.src) && viewer.loaded === 320 && viewer.name === 'b-green.jpg', viewer);
     check('…the folder\u2019s images and videos to step through, in its order (the fake .jpg among them by name)', viewer?.count === '2 of 5 items', viewer?.count);
+    check('…a tiny one stays its own size', viewer?.width === 320, viewer?.width);
     const fullscreened = await waitFor(async () => hypr.evals.slice(marked).some(text => text.includes("action = 'set'") && text.includes('fullscreen')), Boolean, 40, 100);
     check('…full screen (Hyprland asked for the Files window\u2019s fullscreen)', fullscreened, hypr.evals.slice(marked));
     await files.screenshot({ path: path.join(out, 'viewer.png') });
@@ -525,7 +526,41 @@ function removeTree(root) {
     await files.keyboard.press('ArrowRight');
     const video = await waitFor(() => files.evaluate(() => { const media = document.querySelector('.files-viewer-stage video'); return media ? { ready: media.readyState, muted: media.muted, name: document.querySelector('.files-viewer-name').textContent } : null; }), value => value?.ready >= 1, 80);
     check('\u2192 steps to the next: a video, playing with its sound', video?.name === 'c-clip.webm' && video.muted === false, video);
-    await files.keyboard.press('ArrowRight');
+    { // The wheel: one step a notch; with Ctrl it zooms, no step.
+    const shownNow = () => files.evaluate(() => {
+      const media = document.querySelector('.files-viewer-stage img'), box = media?.getBoundingClientRect();
+      return { name: document.querySelector('.files-viewer-name').textContent, ready: !!media?.classList.contains('ready'), width: box?.width, height: box?.height, screen: [innerWidth, innerHeight], zoom: media?.style.transform || '' };
+    });
+    await files.mouse.move(400, 300);
+    await files.mouse.wheel(0, 120);
+    const large = await waitFor(shownNow, value => value.name === 'd-blue.png' && value.ready, 60);
+    check('the wheel steps to the next: a picture smaller than the screen, grown to its edges', large.name === 'd-blue.png' && large.width === large.screen[0] && large.height === large.screen[1], large);
+    // Where the pointer is on the picture itself (0 to 1), and each frame's time while it moves.
+    const under = (x, y) => files.evaluate(([px, py]) => { const box = document.querySelector('.files-viewer-stage img').getBoundingClientRect(); return [(px - box.left) / box.width, (py - box.top) / box.height]; }, [x, y]);
+    const settled = () => waitFor(() => files.evaluate(() => { const media = document.querySelector('.files-viewer-stage img'); return !media.classList.contains('zooming') && media.style.transform; }), Boolean, 60);
+    await files.evaluate(() => { window.__zoomFrames = []; let last = performance.now(); const tick = now => { window.__zoomFrames.push(Math.round(now - last)); last = now; if (window.__zoomFrames.length < 40) requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    const before = await under(400, 300);
+    await files.keyboard.down('Control');
+    for (let k = 0; k < 6; k++) { await files.mouse.wheel(0, -120); await sleep(30); }
+    await settled();
+    const zoomed = await shownNow(), held = await under(400, 300);
+    details.zoomFrames = await files.evaluate(() => window.__zoomFrames);
+    const samePoint = (a, b) => a.every((value, k) => Math.abs(value - b[k]) < 0.01);
+    check('\u2026Ctrl and the wheel zoom it, without a step, the point under the pointer staying there', zoomed.name === 'd-blue.png' && zoomed.width > large.width * 2.5 && samePoint(before, held), { zoomed, before, held });
+    await files.mouse.move(600, 380);
+    const moved = await under(600, 380);
+    await files.mouse.wheel(0, -120);
+    await sleep(50);
+    await settled();
+    const movedHeld = await under(600, 380);
+    check('\u2026the pointer moved between: no jump', samePoint(moved, movedHeld), { moved, movedHeld });
+    for (let k = 0; k < 9; k++) await files.mouse.wheel(0, 200);
+    await files.keyboard.up('Control');
+    const whole = await waitFor(shownNow, value => value.zoom === '' && value.width === value.screen[0], 60);
+    check('\u2026and back out: whole again', whole.zoom === '' && whole.width === whole.screen[0], whole);
+    await files.hover('.files-viewer-close');
+    await files.screenshot({ path: path.join(out, 'viewer-fills.png') });
+    }
     await files.keyboard.press('ArrowRight');
     const fake = await waitFor(() => files.evaluate(() => ({ error: document.querySelector('.files-viewer-error')?.hidden === false ? document.querySelector('.files-viewer-error').textContent : null, name: document.querySelector('.files-viewer-name').textContent })), value => !!value.error);
     check('a .jpg that isn\u2019t one: the viewer says it can\u2019t show it (its content was checked, not its name)', /isn\u2019t an image or a video/.test(fake.error || ''), fake);

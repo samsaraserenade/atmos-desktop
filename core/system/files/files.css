@@ -291,13 +291,18 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-viewer { position:fixed; inset:0; z-index:100; background:#000; color:#fff; outline:none; font:400 .8rem/1.3 var(--app-font-family, sans-serif); user-select:none; }
 .files-viewer:not(.awake) { cursor:none; }
 .files-viewer-stage { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; overflow:hidden; }
-.files-viewer-stage img, .files-viewer-stage video { max-width:100%; max-height:100%; object-fit:contain; transition:transform .06s linear; }
-.files-viewer-bar { position:absolute; inset:0 0 auto; height:56px; display:flex; align-items:center; gap:14px; padding:0 8px 0 20px; background:linear-gradient(rgba(0,0,0,.6), transparent); }
+.files-viewer-stage img, .files-viewer-stage video { max-width:100%; max-height:100%; object-fit:contain; transform-origin:0 0; }
+.files-viewer-stage .zooming { will-change:transform; }
+.files-viewer-stage img:not(.ready) { visibility:hidden; }
+/* Full screen, a picture grows to the screen's edges; a quick look keeps it no bigger than it is. */
+.files-viewer:not(.files-viewer-quick) .files-viewer-stage img.fills { width:100%; height:100%; }
+.files-viewer-bar { position:absolute; inset:0 0 auto; height:56px; display:flex; align-items:center; gap:14px; padding:0 62px 0 20px; background:linear-gradient(rgba(0,0,0,.6), transparent); }
 .files-viewer-name { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:500; unicode-bidi:isolate; }
 .files-viewer-count { flex:1; color:rgba(255,255,255,.6); font-size:.72rem; white-space:nowrap; }
 .files-viewer-close, .files-viewer-step { display:flex; align-items:center; justify-content:center; border:0; background:rgba(0,0,0,.35); color:#fff; cursor:default; }
-.files-viewer-close { width:40px; height:40px; border-radius:50%; }
-.files-viewer-close svg { width:18px; height:18px; }
+/* As a window's own (panel.css), in the corner. */
+.files-viewer-close { position:absolute; top:0; right:0; width:46px; height:37px; background:none; }
+.files-viewer-close svg { width:14px; height:14px; }
 .files-viewer-close:hover { background:#c42b1c; }
 .files-viewer-step { position:absolute; top:50%; width:48px; height:72px; margin-top:-36px; border-radius:12px; }
 .files-viewer-step svg { width:24px; height:24px; }

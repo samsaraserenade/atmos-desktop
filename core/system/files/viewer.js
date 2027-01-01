@@ -4,7 +4,7 @@
  *   the set     the other images and videos of the folder, in its order now
  *               (the view's sort, hidden files and filter as shown)
  *   moving      ← → (↑ ↓, Page Up/Down, Home/End) and the wheel step through
- *               them; Shift+wheel zooms towards the pointer
+ *               them; Ctrl+wheel (or a pinch) zooms towards the pointer
  *   leaving     Esc, or the close button: it and the arrows fade in as the
  *               pointer moves and out after IDLE_MS still (the pointer too);
  *               Files gets the keyboard back, with what was selected
@@ -28,6 +28,8 @@ const IDLE_MS = 1800;
 const KEEP_MS = 60 * 1000;
 const WHEEL_COOLDOWN_MS = 180; // between wheel steps: one scroll is many small events
 const ZOOM_MAX = 8;
+const ZOOM_EASE_MS = 45; // how quickly a zoom catches up with the wheel
+const FILLS_FROM = 500; // a picture this many pixels on its longer side fills the screen; under it (an icon, pixel art) it stays its own size
 
 /**
  * Opens the viewer over the whole window: `items` [{ key, path, name }],
@@ -60,7 +62,9 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
   let index = start;
   let closed = false;
   let idle = 0;
-  let zoom = 1;
+  let view = { zoom: 1, x: 0, y: 0 }; // as drawn: the picture's scale, and how far it's moved
+  let aim = null;        // while zooming: { zoom, x, y }, the scale it's going to and the pointer it goes towards
+  let ctrl = false;      // the key itself held: a touchpad's pinch comes as Ctrl+wheel without it, in far smaller steps
   let stepped = 0;       // the wheel's last step
 
   const fetchMedia = i => {
@@ -78,21 +82,59 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
     if (kind === 'video') Object.assign(element, { controls: true, autoplay: true, playsInline: true, preload: 'metadata' });
     else element.alt = displayOf(item.name);
     element.src = url;
-    zoom = 1;
+    view = { zoom: 1, x: 0, y: 0 };
+    aim = null;
     stage.replaceChildren(element);
   }
 
-  // The wheel steps, stopping at the ends; with Shift it zooms, the point under the pointer staying where it is.
+  // One way: a picture larger than the screen covers it, a smaller one stands in the middle. `start` and `size`: the
+  // element's in the stage; `shown`: the picture's own in it (it may leave bars at its sides).
+  const keepIn = (at, room, start, size, shown) => {
+    const bar = (size - shown) / 2, long = shown * view.zoom;
+    if (long <= room) return room / 2 - start - (size / 2) * view.zoom;
+    const most = -start - bar * view.zoom;
+    return Math.min(most, Math.max(most + room - long, at));
+  };
+  function place() {
+    const element = showing(), wide = element?.naturalWidth || element?.videoWidth, high = element?.naturalHeight || element?.videoHeight;
+    if (!wide || !high) return;
+    if (view.zoom === 1) { element.style.transform = ''; return; }
+    const { offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height } = element;
+    const fit = Math.min(width / wide, height / high);
+    view.x = keepIn(view.x, stage.clientWidth, left, width, wide * fit);
+    view.y = keepIn(view.y, stage.clientHeight, top, height, high * fit);
+    element.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+  }
+  new ResizeObserver(place).observe(stage);
+
+  // Zooming follows the wheel a frame at a time, however many notches come: each frame part of the way left. The
+  // picture is only moved about on the GPU meanwhile (.zooming), and drawn sharp once, when it stops.
+  function zoomTo(factor, event) {
+    const element = showing(), box = stage.getBoundingClientRect();
+    if (!element) return;
+    const going = !!aim;
+    aim = { zoom: Math.min(ZOOM_MAX, Math.max(1, (aim?.zoom ?? view.zoom) * factor)), x: event.clientX - box.left - element.offsetLeft, y: event.clientY - box.top - element.offsetTop };
+    if (going) return;
+    element.classList.add('zooming');
+    let last = performance.now();
+    const frame = now => {
+      if (closed || !aim || showing() !== element) return;
+      const left = Math.log(aim.zoom / view.zoom), there = Math.abs(left) < 0.002;
+      const zoom = there ? aim.zoom : view.zoom * Math.exp(left * (1 - Math.exp(-Math.max(1, now - last) / ZOOM_EASE_MS)));
+      last = now;
+      // The point under the pointer stays under it.
+      view = { zoom, x: aim.x - (aim.x - view.x) * (zoom / view.zoom), y: aim.y - (aim.y - view.y) * (zoom / view.zoom) };
+      place();
+      if (there) { aim = null; element.classList.remove('zooming'); } else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  // The wheel steps, stopping at the ends; with Ctrl it zooms.
   stage.addEventListener('wheel', event => {
-    if (event.ctrlKey) return; // a pinch
     event.preventDefault();
-    if (event.shiftKey) {
-      const element = showing(), box = element?.getBoundingClientRect();
-      if (!box?.width || !box.height) return;
-      const across = (at, from, size) => Math.min(100, Math.max(0, ((at - from) / size) * 100));
-      element.style.transformOrigin = `${across(event.clientX, box.left, box.width)}% ${across(event.clientY, box.top, box.height)}%`;
-      zoom = Math.min(ZOOM_MAX, Math.max(1, zoom * Math.exp(-event.deltaY * 0.0015)));
-      element.style.transform = zoom === 1 ? '' : `scale(${zoom})`;
+    if (event.ctrlKey) {
+      zoomTo(Math.exp(Math.min(0.3, Math.max(-0.3, -event.deltaY * (ctrl ? 0.0015 : 0.01)))), event);
       return;
     }
     const next = index + Math.sign(event.deltaY);
@@ -149,8 +191,10 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
     void show(i);
   }, true);
   const loaded = event => {
-    const item = items[index];
-    if (item && event.target.getAttribute?.('src') === media.url(item.key)) retried.delete(item.key);
+    const item = items[index], element = event.target;
+    // Shown only now its size is known: it doesn't jump from its own size to the screen's.
+    if (element.tagName === 'IMG') element.classList.add('ready', Math.max(element.naturalWidth, element.naturalHeight) >= FILLS_FROM ? 'fills' : 'own-size');
+    if (item && element.getAttribute('src') === media.url(item.key)) retried.delete(item.key);
   };
   stage.addEventListener('load', loaded, true);
   stage.addEventListener('loadeddata', loaded, true);
@@ -171,6 +215,7 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
   overlay.addEventListener('keydown', event => {
     event.stopPropagation();
     const step = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[event.key];
+    if (event.key === 'Control') ctrl = true;
     if (event.key === 'Escape') { event.preventDefault(); close(); return; }
     if (step) { event.preventDefault(); wake(); void show(index + step); return; }
     if (event.key === 'Home') { event.preventDefault(); void show(0); return; }
@@ -185,6 +230,8 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
       else void show(index + 1);
     }
   });
+
+  overlay.addEventListener('keyup', event => { if (event.key === 'Control') ctrl = false; });
 
   // What's shown (and its neighbours) kept alive, however long a film plays or waits; those it says it
   // didn't renew are gone there, so asked for again when next shown.
