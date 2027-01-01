@@ -57,7 +57,13 @@ function createSurfaceMain({
     });
     // Settings' is an app's window: placed, on the taskbar and in Alt+Tab as a panel's is.
     if (kind === 'settings') _panelWindows()?.adopt(_SETTINGS_WINDOW, win, { label: SURFACE_TITLES.settings, ref: null, icon: _panels.iconData(_SETTINGS_ICON), minWidth: SURFACE_SIZES.settings.minWidth, minHeight: SURFACE_SIZES.settings.minHeight });
-    win.on('closed', () => { if (_surfaceWindows.get(kind) === win) _surfaceWindows.delete(kind); });
+    // The page that drew it reloaded: nothing's behind its buttons any more, so it goes (the new page opens its own).
+    const orphaned = () => { if (!win.isDestroyed()) win.destroy(); };
+    opener.once('did-navigate', orphaned);
+    win.on('closed', () => {
+      if (!opener.isDestroyed()) opener.off('did-navigate', orphaned);
+      if (_surfaceWindows.get(kind) === win) _surfaceWindows.delete(kind);
+    });
   }
   // Settings' window's buttons (Core's title bar, drawn by the desktop page in it), and bringing it forward when it's opened again.
   const { SETTINGS_ICON: _SETTINGS_ICON } = require('../../settings/settings-icon.mjs'); // the one copy

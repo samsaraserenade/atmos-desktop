@@ -84,5 +84,8 @@ if (await window.atmosCore?.extensionManager?.upgradeDownloaded?.().catch(() => 
 // Run plugin startup hooks in deterministic order.
 await runBootHooks();
 
+// Settings, if its window was open as the page before this one went.
+if (sessionStorage.getItem('atmos:settings-reopen') !== null) void import('./settings/settings-menu.js').then(module => module.reopenSettings()).catch(() => {});
+
 // Startup finished (the e2e scripts wait for it).
 window.__atmosBootComplete = true;

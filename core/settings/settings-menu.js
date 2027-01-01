@@ -630,6 +630,18 @@ export function openSettingsMenu() {
   view.overlay.classList.add('open');
 }
 
+// Open in its own window as this page reloads: that window goes with the page (surface-main.cjs), so the next page opens
+// it again where it was.
+const _REOPEN = 'atmos:settings-reopen';
+window.addEventListener('pagehide', () => { if (view.window) sessionStorage.setItem(_REOPEN, view.page); });
+export function reopenSettings() {
+  const page = sessionStorage.getItem(_REOPEN);
+  sessionStorage.removeItem(_REOPEN);
+  if (!page || !surfaceWindowsHere()) return;
+  if (Object.hasOwn(_PAGES, page)) view.page = page;
+  openSettingsMenu();
+}
+
 export function closeSettingsMenu() {
   if (view.window) { view.window.win.close(); return; }
   view.overlay?.classList.remove('open');

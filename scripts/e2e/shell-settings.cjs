@@ -299,6 +299,19 @@ const mapSettings = hypr => {
       await settingsCall(page, 'openSettingsMenu');
       const again = await settingsPage(app, page);
       check('…and opens again as a window of its own', !!again && (await settingsWindows(app)).length === 1 && !(await page.evaluate(() => !!document.getElementById('settings-menu'))), null);
+
+      current = 'a reload';
+      await settingsCall(page, 'openSettingsPage', 'desktop');
+      await sleep(300);
+      await page.evaluate(() => { window.beforeReload = true; window.atmosCore.reloadAtmos(); });
+      await page.waitForFunction(() => window.__atmosBootComplete === true && !window.beforeReload, null, { timeout: 30000 });
+      const fresh = await settingsPage(app, page);
+      const only = (await settingsWindows(app)).length;
+      const on = await fresh?.evaluate(() => document.querySelector('.sm-nav-item.active')?.textContent.trim());
+      await fresh?.click('.atmos-surface-titlebar-buttons [data-action="close"]');
+      const closes = await waitFor(() => settingsWindows(app), list => list.length === 0);
+      check('Atmos reloaded with Settings open: one Settings, the new page\'s, on the same page, and its close button closes it',
+        !!fresh && fresh !== again && only === 1 && on === 'Desktop' && closes.length === 0, { fresh: !!fresh, same: fresh === again, only, on, closes });
     });
 
     current = 'the shell\'s windows off';
