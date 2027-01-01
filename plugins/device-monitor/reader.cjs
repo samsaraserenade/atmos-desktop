@@ -26,32 +26,12 @@ function clampPercent(value) {
   return Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
 }
 
+/** The processor's time so far, in ticks: { total, idle } (/proc/stat's first line), or null. */
 function parseProcStat(text) {
-  const result = { aggregate: null, cores: [] };
-  for (const line of String(text || '').split('\n')) {
-    if (!line.startsWith('cpu')) continue;
-    const parts = line.trim().split(/\s+/);
-    const label = parts[0];
-    if (label !== 'cpu' && !/^cpu\d+$/.test(label)) continue;
-    const nums = parts.slice(1).map(Number);
-    if (nums.length < 4 || !nums.every(Number.isFinite)) continue;
-    const [user = 0, nice = 0, system = 0, idle = 0, iowait = 0, irq = 0, softirq = 0, steal = 0] = nums;
-    const entry = {
-      total: user + nice + system + idle + iowait + irq + softirq + steal,
-      idle: idle + iowait,
-      user,
-      nice,
-      system,
-      iowait,
-      irq,
-      softirq,
-      steal,
-    };
-    if (label === 'cpu') result.aggregate = entry;
-    else result.cores.push({ index: Number(label.slice(3)), ...entry });
-  }
-  result.cores.sort((a, b) => a.index - b.index);
-  return result;
+  const nums = /^cpu\s+(.+)$/m.exec(String(text || ''))?.[1].trim().split(/\s+/).map(Number) ?? [];
+  if (nums.length < 4 || !nums.every(Number.isFinite)) return null;
+  const [user, nice, system, idle, iowait = 0, irq = 0, softirq = 0, steal = 0] = nums;
+  return { total: user + nice + system + idle + iowait + irq + softirq + steal, idle: idle + iowait };
 }
 
 function percentBetween(prev, curr) {
@@ -60,13 +40,6 @@ function percentBetween(prev, curr) {
   const idle = curr.idle - prev.idle;
   if (total <= 0) return 0;
   return clampPercent(round1((1 - idle / total) * 100));
-}
-
-function cpuDelta(prev, curr) {
-  if (!prev || !curr) return { percent: 0, cores: [] };
-  const before = new Map(prev.cores.map(core => [core.index, core]));
-  const cores = curr.cores.map(core => ({ index: core.index, percent: percentBetween(before.get(core.index), core) }));
-  return { percent: percentBetween(prev.aggregate, curr.aggregate), cores };
 }
 
 function parseMeminfo(text) {
@@ -78,9 +51,6 @@ function parseMeminfo(text) {
   const total = values.MemTotal || 0;
   const available = values.MemAvailable ?? ((values.MemFree || 0) + (values.Buffers || 0) + (values.Cached || 0));
   const used = Math.max(0, total - available);
-  const swapTotal = values.SwapTotal || 0;
-  const swapFree = values.SwapFree || 0;
-  const swapUsed = Math.max(0, swapTotal - swapFree);
   return {
     total,
     available,
@@ -89,29 +59,6 @@ function parseMeminfo(text) {
     buffers: values.Buffers || 0,
     cached: values.Cached || 0,
     percent: total > 0 ? round1((used / total) * 100) : 0,
-    swap: { total: swapTotal, used: swapUsed, free: swapFree },
-    swapPercent: swapTotal > 0 ? round1((swapUsed / swapTotal) * 100) : 0,
-  };
-}
-
-function parseSwaps(text) {
-  const devices = [];
-  for (const line of String(text || '').split('\n')) {
-    const parts = line.trim().split(/\s+/);
-    if (parts.length < 5 || parts[0] === 'Filename') continue;
-    const size = Number(parts[2]) * KB;
-    const used = Number(parts[3]) * KB;
-    if (!Number.isFinite(size) || !Number.isFinite(used)) continue;
-    devices.push({ name: parts[0], type: parts[1], size, used });
-  }
-  const zram = devices.filter(device => /(^|\/)zram\d*$/.test(device.name));
-  const zramTotal = zram.reduce((sum, device) => sum + device.size, 0);
-  const zramUsed = zram.reduce((sum, device) => sum + device.used, 0);
-  return {
-    devices,
-    zram: zram.length > 0
-      ? { total: zramTotal, used: zramUsed, percent: zramTotal > 0 ? round1((zramUsed / zramTotal) * 100) : 0, count: zram.length }
-      : null,
   };
 }
 
@@ -193,6 +140,20 @@ function parseNvidiaSmi(text) {
   };
 }
 
+// `nvidia-smi pmon -c 1 -s u`: how busy each process keeps the card. Map(pid → percent); the column read by its heading,
+// as its place has moved before.
+function parseNvidiaPmon(text) {
+  const rows = String(text || '').split('\n').map(line => line.replace(/^#/, ' ').trim().split(/\s+/));
+  const [pidAt, busyAt] = ['pid', 'sm'].map(name => rows[0].indexOf(name));
+  const busy = new Map();
+  if (pidAt < 0 || busyAt < 0) return busy;
+  for (const row of rows.slice(1)) {
+    const pid = Number(row[pidAt]), percent = Number(row[busyAt]);
+    if (pid > 0 && Number.isFinite(percent)) busy.set(pid, (busy.get(pid) || 0) + percent);
+  }
+  return busy;
+}
+
 // `atmos processes`: "   1234    56 MiB  Terminal" a line, after one that starts "Atmos: "; its plugins' after one
 // that starts "Plugins: ". Map(pid → { name, plugin }), the
 // plugin being its name without what this one of its processes is: "Weather (window)" is Weather's. Null for anything else.
@@ -214,12 +175,13 @@ function isAtmos(comm, cmdline) {
   return comm === 'atmos' || /(^|\s)\/usr\/(lib|share|bin)\/atmos(\/|-|\s|$)/.test(cmdline);
 }
 
-// Its parent, its session and when it started (/proc/<pid>/stat, past the name, which may hold anything), or null.
+// Its parent, its session, when it started and the processor time it has had, in ticks (/proc/<pid>/stat, past the name, which
+// may hold anything), or null.
 function parseStat(text) {
   const all = String(text || '');
   const fields = all.slice(all.lastIndexOf(')') + 2).split(' ');
-  const [parent, session, started] = [1, 3, 19].map(at => Number(fields[at]));
-  return [parent, session, started].every(Number.isInteger) ? { parent, session, started } : null;
+  const [parent, session, started, user, system] = [1, 3, 19, 11, 12].map(at => Number(fields[at]));
+  return [parent, session, started, user, system].every(Number.isInteger) ? { parent, session, started, ticks: user + system } : null;
 }
 
 // Which of Atmos's processes one belongs to: itself, or what started it; null for none. A helper is in Atmos's session, and
@@ -310,6 +272,8 @@ function temporaryFiles(statfs) {
   return stat.type === TMPFS && used >= TEMPORARY_SHOWN ? used : 0;
 }
 
+const HWMON = '/sys/class/hwmon';
+
 function createCollector({
   readFile = defaultReadFile,
   readDir = defaultReadDir,
@@ -323,6 +287,8 @@ function createCollector({
 } = {}) {
   let previous = null;
   let gpuCache = { value: null, until: 0 };
+  let ticksBefore = null;    // { total, of: Map(`${pid}:${started}` -> ticks) }, as the last reading had them
+  let sensor = null;         // the processor's own temperature's file, '' with none
   let atmosNames = { value: new Map(), until: 0 };
   // Adding up a process's memory is by far the dearest thing here (the kernel walks all of it): every MEMORY_MS for each, a new one at once.
   let memories = new Map(); // `${pid}:${started}` -> { pss, until }, pss null for one that isn't ours to read
@@ -355,6 +321,21 @@ function createCollector({
       gpuCache = { value: null, until: now() + 30000 };
       return null;
     }
+  }
+
+  /** How busy each process keeps the card, by its number; nothing where it can't say. */
+  async function readGpuUse() {
+    try { return parseNvidiaPmon(await exec('nvidia-smi', ['pmon', '-c', '1', '-s', 'u'])); } catch { return new Map(); }
+  }
+
+  /** The processor's temperature (AMD's and Intel's own sensors), or null. */
+  function readTemperature() {
+    if (sensor === null) {
+      const chip = (readDir(HWMON) || []).find(name => /^(k10temp|zenpower|coretemp)$/.test((readFile(`${HWMON}/${name}/name`) || '').trim()));
+      sensor = chip ? `${HWMON}/${chip}/temp1_input` : '';
+    }
+    const reading = sensor ? Number(readFile(sensor)) / 1000 : 0;
+    return reading > 0 ? Math.round(reading) : null;
   }
 
   function sample() {
@@ -428,7 +409,7 @@ function createCollector({
       const own = new Set(items.map(item => item.pid));
       const tops = items.filter(item => !own.has(item.parent)).sort((a, b) => a.started - b.started || a.pid - b.pid);
       const top = tops[0] || items[0];
-      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, count: items.length, pss: items.reduce((sum, item) => sum + item.pss, 0), items, tops };
+      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
     });
   }
 
@@ -458,28 +439,29 @@ function createCollector({
     const before = previous || first;
     previous = current;
     const dt = Math.max(0.001, (current.at - before.at) / 1000);
-    const cpu = cpuDelta(before.stat, current.stat);
     const memory = parseMeminfo(readFile(`${proc}/meminfo`) || '');
-    const swaps = parseSwaps(readFile(`${proc}/swaps`) || '');
-    const loadavg = (readFile(`${proc}/loadavg`) || '').trim().split(/\s+/).slice(0, 3).map(Number).filter(Number.isFinite);
-    const uptime = Number((readFile(`${proc}/uptime`) || '').trim().split(/\s+/)[0]) || 0;
     const gpu = await readGpu();
-    const seen = scan(await readAtmosNames());
+    const [names, gpuUse] = await Promise.all([readAtmosNames(), gpu ? readGpuUse() : new Map()]);
+    const seen = scan(names);
+    // Each one's share of the whole processor since the last reading, so they add up to the number at the top.
+    const ticks = { total: current.stat?.total ?? 0, of: new Map() };
+    for (const item of seen.all.values()) {
+      const known = `${item.pid}:${item.started}`, had = ticksBefore?.of.get(known);
+      ticks.of.set(known, item.ticks);
+      item.cpu = had !== undefined && ticks.total > ticksBefore.total ? clampPercent((item.ticks - had) / (ticks.total - ticksBefore.total) * 100) : 0;
+      item.gpu = gpuUse.get(item.pid) || 0;
+    }
+    ticksBefore = ticks;
     const processes = rowsOf(seen).map(({ items, tops, ...row }) => row);
 
     return {
       timestamp: current.at,
-      uptime,
-      loadavg,
-      cpu: { percent: cpu.percent, cores: cpu.cores, count: current.stat.cores.length },
+      cpu: { percent: percentBetween(before.stat, current.stat), tempC: readTemperature() },
       memory: {
         total: memory.total,
         used: memory.used,
         available: memory.available,
         percent: memory.percent,
-        swap: memory.swap,
-        swapPercent: memory.swapPercent,
-        zram: swaps.zram,
       },
       net: {
         rxRate: Math.max(0, (current.net.rxBytes - before.net.rxBytes) / dt),
@@ -497,7 +479,6 @@ function createCollector({
       gpu,
       temporary: temporaryFiles(statfs),
       processes,
-      processCount: seen.all.size,
     };
   }
 
@@ -515,4 +496,4 @@ if (parentPort) {
   });
 }
 
-module.exports = { createCollector, parseProcStat, cpuDelta, parseMeminfo, parseSwaps, parseNetDev, parseDiskStats, parseSmapsRollup, parseNvidiaSmi, parseStat, parseAtmosProcesses, isAtmos, belongsTo, nameOf, programOf, groupOf };
+module.exports = { createCollector, parseProcStat, percentBetween, parseMeminfo, parseNetDev, parseDiskStats, parseSmapsRollup, parseNvidiaSmi, parseNvidiaPmon, parseStat, parseAtmosProcesses, isAtmos, belongsTo, nameOf, programOf, groupOf };

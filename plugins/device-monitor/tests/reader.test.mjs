@@ -5,13 +5,13 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const {
   parseProcStat,
-  cpuDelta,
+  percentBetween,
   parseMeminfo,
-  parseSwaps,
   parseNetDev,
   parseDiskStats,
   parseSmapsRollup,
   parseNvidiaSmi,
+  parseNvidiaPmon,
   createCollector,
   isAtmos,
   nameOf,
@@ -22,7 +22,7 @@ const {
 } = require('../reader.cjs');
 
 const KB = 1024;
-const stat = (pid, parent, session, started) => `${pid} (a) b) S ${parent} ${pid} ${session}${' 0'.repeat(15)} ${started} 0\n`;
+const stat = (pid, parent, session, started, ticks = 0) => `${pid} (a) b) S ${parent} ${pid} ${session}${' 0'.repeat(7)} ${ticks} 0${' 0'.repeat(6)} ${started} 0\n`;
 const MIB = 1024 * 1024;
 
 const STAT_A = `cpu  100 0 50 850 0 0 0 0 0 0
@@ -50,10 +50,6 @@ SwapTotal:       4194300 kB
 SwapFree:        4194300 kB
 `;
 
-const SWAPS = `Filename				Type		Size		Used		Priority
-/dev/zram0                              partition	4194300		1048576		100
-`;
-
 const NET_DEV = `Inter-|   Receive                                                |  Transmit
  face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
     lo:  296359     443    0    0    0     0          0         0   296359     443    0    0    0     0       0          0
@@ -73,45 +69,24 @@ Pss_Dirty:           112 kB
 Pss_Anon:            112 kB
 `;
 
-test('/proc/stat parses aggregate and per-core totals', () => {
-  const parsed = parseProcStat(STAT_A);
-  assert.equal(parsed.aggregate.total, 1000);
-  assert.equal(parsed.aggregate.idle, 850);
-  assert.equal(parsed.cores.length, 2);
-  assert.deepEqual(parsed.cores.map(core => core.index), [0, 1]);
-  assert.equal(parsed.cores[0].total, 500);
+test('/proc/stat: the processor\'s time, and how busy between two', () => {
+  assert.deepEqual(parseProcStat(STAT_A), { total: 1000, idle: 850 });
+  assert.equal(percentBetween(parseProcStat(STAT_A), parseProcStat(STAT_B)), 40);
+  assert.equal(percentBetween(null, parseProcStat(STAT_B)), 0);
+  assert.equal(parseProcStat(''), null);
 });
 
-test('CPU deltas give aggregate and per-core percentages', () => {
-  const delta = cpuDelta(parseProcStat(STAT_A), parseProcStat(STAT_B));
-  assert.equal(delta.percent, 40);
-  assert.deepEqual(delta.cores, [
-    { index: 0, percent: 30 },
-    { index: 1, percent: 50 },
-  ]);
-  assert.deepEqual(cpuDelta(null, parseProcStat(STAT_B)), { percent: 0, cores: [] });
+test('nvidia-smi pmon: each process by its number, whichever column says it', () => {
+  assert.deepEqual([...parseNvidiaPmon('# gpu         pid   type     sm    mem    command\n# Idx           #    C/G      %      %    name\n    0       2400     G      7     58    Hyprland\n    0       2715     G      -      -    atmos\n')], [[2400, 7]]);
+  assert.equal(parseNvidiaPmon('No devices were found').size, 0);
 });
 
-test('/proc/meminfo gives RAM and swap usage', () => {
+test('/proc/meminfo gives the memory in use', () => {
   const memory = parseMeminfo(MEMINFO);
   assert.equal(memory.total, 16175984 * KB);
   assert.equal(memory.available, 8452460 * KB);
   assert.equal(memory.used, (16175984 - 8452460) * KB);
   assert.equal(memory.percent, 47.7);
-  assert.equal(memory.swap.total, 4194300 * KB);
-  assert.equal(memory.swap.used, 0);
-  assert.equal(memory.swapPercent, 0);
-});
-
-test('/proc/swaps finds zram usage', () => {
-  const swaps = parseSwaps(SWAPS);
-  assert.equal(swaps.devices.length, 1);
-  assert.equal(swaps.zram.count, 1);
-  assert.equal(swaps.zram.total, 4194300 * KB);
-  assert.equal(swaps.zram.used, 1048576 * KB);
-  assert.equal(swaps.zram.percent, 25);
-  assert.equal(parseSwaps('').zram, null);
-  assert.equal(parseSwaps('Filename Type Size Used Priority\n').zram, null);
 });
 
 test('/proc/net/dev totals skip loopback and report both directions', () => {
@@ -152,11 +127,10 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   const files = {
     '/proc/stat': STAT_A,
     '/proc/meminfo': MEMINFO,
-    '/proc/swaps': SWAPS,
     '/proc/net/dev': NET_DEV,
     '/proc/diskstats': DISKSTATS,
-    '/proc/loadavg': '0.50 0.40 0.30 1/200 1234\n',
-    '/proc/uptime': '12345.67 9999.00\n',
+    '/sys/class/hwmon/hwmon1/name': 'k10temp\n',
+    '/sys/class/hwmon/hwmon1/temp1_input': '43500\n',
     '/proc/1/smaps_rollup': 'Rss: 2000 kB\nPss: 1000 kB\n',
     '/proc/1/stat': stat(1, 0, 1, 50),
     '/proc/2/stat': stat(2, 1, 2, 51),
@@ -174,10 +148,10 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   const calls = [];
   const collector = createCollector({
     readFile: path => files[path] ?? null,
-    readDir: () => ['1', '2', '10', 'self'], statfs: () => ({ type: 0, blocks: 0, bfree: 0, bsize: 0 }),
+    readDir: dir => (dir === '/proc' ? ['1', '2', '10', 'self'] : ['hwmon0', 'hwmon1']), statfs: () => ({ type: 0, blocks: 0, bfree: 0, bsize: 0 }),
     exec: async (file, args) => {
       calls.push([file, ...args]);
-      return '27, 488, 8188, 35.80\n';
+      return args[0] === 'pmon' ? '# gpu         pid   type     sm    command\n# Idx           #    C/G      %    name\n    0          2     G      7    firefox\n    0          1     G      -    atmos\n' : '27, 488, 8188, 35.80\n';
     },
     now: () => clock,
     delay: async () => {},
@@ -185,13 +159,14 @@ test('collector combines parsers, rates and process PSS scans', async () => {
 
   const first = await collector.snapshot();
   assert.equal(first.memory.percent, 47.7);
-  assert.equal(first.memory.zram.percent, 25);
+  assert.equal(first.cpu.tempC, 44);
   assert.equal(first.gpu.tempC, 35.8);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.equal(calls[0][0], 'nvidia-smi');
   assert.equal(calls[0][1], '--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu');
 
   files['/proc/stat'] = STAT_B;
+  files['/proc/2/stat'] = stat(2, 1, 2, 51, 25);
   files['/proc/net/dev'] = NET_DEV
     .replace('eth0:    1000', 'eth0:    3000')
     .replace('wlan0:    5000', 'wlan0:    6000');
@@ -203,20 +178,15 @@ test('collector combines parsers, rates and process PSS scans', async () => {
 
   const second = await collector.snapshot();
   assert.equal(second.cpu.percent, 40);
-  assert.deepEqual(second.cpu.cores, [
-    { index: 0, percent: 30 },
-    { index: 1, percent: 50 },
-  ]);
   assert.equal(second.net.rxRate, 3000);
   assert.equal(second.net.txRate, 0);
   assert.equal(second.disk.readRate, 1000 * 512);
   assert.equal(second.disk.writeRate, 2000 * 512);
   assert.equal(second.disk.utilPercent, 50);
-  assert.equal(second.processCount, 3);
   assert.deepEqual(second.processes, [
-    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', count: 1, pss: 1000 * KB },
-    { id: '2:51', pid: 2, name: 'firefox', group: 'app', count: 1, pss: 5000 * KB },
-    { id: '10:52', pid: 10, name: 'electron', group: 'app', count: 1, pss: 2000 * KB },
+    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', count: 1, pss: 1000 * KB, cpu: 0, gpu: 0 },
+    { id: '2:51', pid: 2, name: 'firefox', group: 'app', count: 1, pss: 5000 * KB, cpu: 25, gpu: 7 },
+    { id: '10:52', pid: 10, name: 'electron', group: 'app', count: 1, pss: 2000 * KB, cpu: 0, gpu: 0 },
   ]);
 });
 
@@ -298,7 +268,7 @@ test('the atmos tag: Atmos\'s own programs, not another Electron app or a folder
 });
 
 test('the list in three parts: apps, Atmos with its helpers, and what runs in the background', () => {
-  assert.deepEqual(parseStat(stat(12, 1, 900, 77)), { parent: 1, session: 900, started: 77 });
+  assert.deepEqual(parseStat(stat(12, 1, 900, 77)), { parent: 1, session: 900, started: 77, ticks: 0 });
   assert.equal(parseStat(null), null);
   assert.equal(groupOf({ of: { extension: null }, cgroup: '0::/app.slice/x.service\n' }), 'atmos');
   assert.equal(groupOf({ of: { extension: 'Weather' }, cgroup: '0::/session-1.scope\n' }), 'extension');
