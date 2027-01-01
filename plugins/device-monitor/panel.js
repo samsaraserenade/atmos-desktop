@@ -19,17 +19,18 @@ main { height: 100%; display: flex; font-variant-numeric: tabular-nums; }
 .pc dt { margin-bottom: 4px; font-size: 11px; color: rgba(var(--ink-rgb), .5); }
 .pc dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 /* A narrow window: the list needs the room. */
-@media (max-width: 900px) { .pc { display: none; } }
+@media (max-width: 1040px) { .pc { display: none; } }
 .columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px 104px 104px 104px; column-gap: 12px; padding: 0 28px; }
 .no-gpu :is([data-sort="gpu"], td:nth-child(3)) { display: none; }
 .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 72px 104px 104px 104px; }
-.columns { flex: none; border-bottom: 1px solid rgba(var(--ink-rgb), .1); }
+.columns { flex: none; align-items: last baseline; border-bottom: 1px solid rgba(var(--ink-rgb), .1); }
 .columns button { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 8px 0 12px; border: 0; background: none; font: inherit; color: inherit; white-space: nowrap; cursor: pointer; }
 .columns span { font-size: 11px; color: rgba(var(--ink-rgb), .5); }
 .columns strong { font-size: 16px; font-weight: 650; }
 .columns strong.hot { color: var(--color-negative); }
-.find { min-width: 0; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 13px; color: rgb(var(--ink-rgb)); }
-.find::placeholder { color: rgba(var(--ink-rgb), .34); }
+/* The first thing you see: bigger than the totals, on their line; what's over it is its too, to click. */
+.find { min-width: 0; padding: 18px 0 10px; border: 0; outline: 0; background: none; font: inherit; font-size: 22px; color: rgb(var(--ink-rgb)); }
+.find::placeholder { color: rgba(var(--ink-rgb), .4); }
 .nothing { padding: 14px 28px; color: rgba(var(--ink-rgb), .5); }
 .columns button:hover span, .columns [aria-pressed="true"] span { color: rgb(var(--ink-rgb)); }
 .columns [aria-pressed="true"] span::after { content: ' \\2193'; }
