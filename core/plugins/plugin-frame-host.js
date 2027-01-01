@@ -959,7 +959,7 @@ async function _clickedJustNow(ref) {
   if (_awayFromDesktop) return false;
   const press = await window.atmosCore?.lastClick?.().catch(() => null);
   if (!press || !(press.ago >= 0 && press.ago < USED_RECENTLY_MS)) return false;
-  // In the window it was in: Atmos's, or one of its page's own (Settings', 7b).
+  // In the window it was in: Atmos's, or one of its page's own (Settings').
   const hit = (press.surface ? surfaceDocument(press.surface) : document)?.elementFromPoint(press.x, press.y);
   return hit instanceof HTMLIFrameElement && [...(_frames.get(ref) || [])].some(record => record.iframe === hit);
 }

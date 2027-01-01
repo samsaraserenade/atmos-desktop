@@ -29,10 +29,10 @@ function createBackgroundMain({
   // the target, the reply from that window only.
   let _background = null;
   let _backgroundQuitting = false;
-  // Which plugins' boot frames the background window holds (4c): in the
+  // Which plugins' boot frames the background window holds: in the
   // Atmos session with the shell's windows, every service's and every
   // sandboxed one's, and those that say so ("runsIn": "background"). Wallpaper reaches
-  // the other windows as plain data (6b). A sandboxed
+  // the other windows as plain data. A sandboxed
   // plugin can't use background(). Decided once, at start: one approved
   // later runs in the desktop window until the next start.
   let _backgroundRefs = null;
@@ -145,8 +145,8 @@ function createBackgroundMain({
   const _backgroundNow = () => (_background && !_background.isDestroyed() ? _background.webContents : null);
   const _relay = createFrameRelay({
     roles: _roles,
-    // Where each target lives: the boot frames the background window holds
-    // (4c), their services, commands and keys, there. Every plugin's state
+    // Where each target lives: the boot frames the background window holds,
+    // their services, commands and keys, there. Every plugin's state
     // and panel, and the hubs, are the desktop window's. A ping may name either window.
     // An app's own window (Atmos Browser's) holds its boot frame: its
     // services, commands and keys go there.

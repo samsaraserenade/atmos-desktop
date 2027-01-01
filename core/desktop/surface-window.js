@@ -18,7 +18,7 @@ import { setSurfaceDocument } from './surface-document.js';
 import { snapLayoutsOnHover } from './snap-layouts-hover.js';
 
 const SURFACE_CSS = {
-  // Settings as an app's window (7b): Core's title bar over it, the window the glass (a panel's window's, panel.css), Hyprland's blur behind.
+  // Settings as an app's window: Core's title bar over it, the window the glass (a panel's window's, panel.css), Hyprland's blur behind.
   settings: `
     html.atmos-surface-settings body {
       /* Clear: its title bar and page list are the interface's glass, its pages the panels' (css/settings.css .sm-sidebar, .sm-main). */

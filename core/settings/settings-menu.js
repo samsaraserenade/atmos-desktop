@@ -229,7 +229,7 @@ function _build() {
 
   wireAtmosActions();
 
-  // Esc closes it over Atmos's window; its own window (7b) stays, as an app's does.
+  // Esc closes it over Atmos's window; its own window stays, as an app's does.
   onEscape({ priority: 70, isOpen: () => !view.window && view.overlay.classList.contains('open'),
     close: () => closeSettingsMenu() });
 }
@@ -641,7 +641,7 @@ export function isSettingsMenuOpen() {
   return !!view.window || !!_opening || !!view.overlay?.classList.contains('open');
 }
 
-/** Whether Settings is (or is becoming) a window of its own (7b), not over Atmos's window. */
+/** Whether Settings is (or is becoming) a window of its own, not over Atmos's window. */
 export const settingsInWindow = () => !!view.window || !!_opening;
 
 Object.assign(view, { open: openSettingsMenu, goTo: _goTo, renderNav: _renderNav, renderList: _renderList, redraw: _redrawKeepingState, renderAtmos });

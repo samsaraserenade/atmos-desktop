@@ -5,7 +5,7 @@
  * one's title (what Hyprland and the window model know it by), its first
  * size, and its options. See system/shell/surface-main.cjs for when one is allowed.
  *
- *   settings  Settings, an app's window (7b): Core's title bar, the glass
+ *   settings  Settings, an app's window: Core's title bar, the glass
  *             of a panel's window, resized at its edges; on the taskbar
  *             and in Alt+Tab as "Settings" (panel-window-host.cjs adopt)
  */

@@ -746,7 +746,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (changed) update(tab);
   }
 
-  // ── Search (0e) ───────────────────────────────────────────────────────────
+  // ── Search ───────────────────────────────────────────────────────────
   // By name, under the folder the search began in, in a process of the main
   // process's (files-search.cjs): its results come in batches; a new search,
   // leaving it, Esc or closing the tab stops it there and then.

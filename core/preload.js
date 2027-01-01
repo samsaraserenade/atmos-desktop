@@ -108,7 +108,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     reply: (id, ok, value = null) => ipcRenderer.send('frames:relay-reply', ok
       ? { id: Number(id), ok: true, result: value }
       : { id: Number(id), ok: false, error: String(value ?? 'failed').slice(0, 300) }),
-    // The desktop window: the plugins whose boot frames the background window holds (4c).
+    // The desktop window: the plugins whose boot frames the background window holds.
     elsewhere: () => ipcRenderer.invoke('frames:elsewhere'),
     // Telling the other windows (a hub's value, a plugin's state or event); and hearing it.
     push: (topic, payload = null) => ipcRenderer.send('frames:push', { topic: String(topic), payload }),

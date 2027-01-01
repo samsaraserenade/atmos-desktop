@@ -224,7 +224,7 @@ function createPluginDescribe({
     };
   }
 
-  // The background window (4c) is told only of the plugins whose boot
+  // The background window is told only of the plugins whose boot
   // frames it holds, and the libraries they may load.
   // A panel's window: its own plugin, and the libraries.
   const _forWindow = (event, entries) => {

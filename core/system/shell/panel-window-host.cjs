@@ -371,7 +371,7 @@ function createPanelWindowHost({
       return controlEntry(found[0], found[1], action);
     },
     /**
-     * A window the desktop page made (Settings', 7b), kept as a panel's
+     * A window the desktop page made (Settings'), kept as a panel's
      * window is: placed where it was last, followed, on the taskbar and in
      * Alt+Tab (by `spec.label`), its buttons through `controlOf`. Closing it
      * quits it. Returns false if one with that id is open already.

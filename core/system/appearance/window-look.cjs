@@ -119,7 +119,7 @@ function createWindowLook({ hyprEval, screen, windows, panels, isShell, readAuto
       const page = host.pageOf(window.panel);
       if (!page) continue;
       squareTold.set(window.address, said);
-      // Settings' window is the desktop page's child (7b): that page draws its corners.
+      // Settings' window is the desktop page's child: that page draws its corners.
       if (page.adopted) tellDesktopSquare(window.panel, square, maximised);
       else if (!page.contents.isDestroyed()) page.contents.send('panel-window:square', square, maximised);
     }

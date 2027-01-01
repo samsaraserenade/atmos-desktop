@@ -1,5 +1,5 @@
 'use strict';
-// Atmos Files' drag and drop (files-drop.cjs, 0d): what a drop may hold
+// Atmos Files' drag and drop (files-drop.cjs): what a drop may hold
 // (Files' own items by device and inode, another app's file:// URIs only),
 // checked in the main process, then the same plan, paste, Trash and undo as
 // the keys. The window's side: e2e files.cjs.

@@ -45,7 +45,7 @@ const TIMEOUT_MS = 15000;
 // A service call may wait for its boot frame to start and then do its work (Finance's first snapshot).
 const TIMEOUT_BY_KIND = Object.freeze({ call: 120000, command: 20000 });
 
-// A hub's requests (kind "hub", 4b): each hub's operations, the arguments
+// A hub's requests (kind "hub"): each hub's operations, the arguments
 // each takes, and who may ask: `callers`, only those; `invokes`, only a
 // plugin that declares that service, or the service itself (the main
 // process checks, as the bridge does).

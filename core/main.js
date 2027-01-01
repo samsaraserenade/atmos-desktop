@@ -957,7 +957,7 @@ function _appsOf(list) {
 function _withIcons(list) {
   return list.map(window => {
     if (window.kind === 'panel') {
-      // A panel's, or a window the desktop page made (Settings', 7b): what the panel host knows it as.
+      // A panel's, or a window the desktop page made (Settings'): what the panel host knows it as.
       const spec = _panelWindows?.specOf(window.panel) || _panelWindowSpecs().get(window.panel);
       return { ...window, icon: spec?.icon || null, app: spec?.label || null };
     }

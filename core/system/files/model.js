@@ -266,7 +266,7 @@ export function comparator({ key = 'name', descending = false, mixed = false } =
 /** What Size sorts by: a file's size, a folder's total from the index (0 when unknown). */
 const sizeKey = item => (isFolder(item) ? item.total ?? 0 : item.size ?? 0);
 
-// ── Search (0e) ─────────────────────────────────────────────────────────────
+// ── Search ─────────────────────────────────────────────────────────────
 /** The kinds a search can keep to, and how recent: [value, label] (value null: any). */
 export const SEARCH_TYPES = Object.freeze([[null, 'Any kind'], ['images', 'Images'], ['videos', 'Videos'], ['audio', 'Audio'], ['documents', 'Documents'], ['folders', 'Folders']]);
 export const SEARCH_WITHIN = Object.freeze([[null, 'Any time'], ['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year']]);

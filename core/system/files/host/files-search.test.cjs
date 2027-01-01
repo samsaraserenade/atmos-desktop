@@ -1,5 +1,5 @@
 'use strict';
-// Atmos Files' search (files-search.cjs, files-search-worker.cjs, 0e): by
+// Atmos Files' search (files-search.cjs, files-search-worker.cjs): by
 // name, in a process of its own; never through a link, never into another
 // drive, hidden files only when asked, Atmos's own folders never; capped,
 // cancelled at once (its process gone, by PID). The window's side: e2e files.cjs.

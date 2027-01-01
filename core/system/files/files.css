@@ -325,13 +325,13 @@ html[data-title-bar] .files-viewer.files-viewer-quick { top:37px; }
 html[data-square] .files-viewer.files-viewer-quick { border-radius:0; }
 .files-dialog.files-quick { width:min(420px, calc(100% - 40px)); }
 
-/* Drag and drop (0d): where it would go, outlined in the accent; what it would do, in the status line. */
+/* Drag and drop: where it would go, outlined in the accent; what it would do, in the status line. */
 .files-item.files-drop-target, .files-place.files-drop-target, .files-tab.files-drop-target, .files-crumb.files-drop-target {
   background:color-mix(in srgb, var(--files-accent) 22%, transparent); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--files-accent) 85%, transparent); color:rgb(var(--ink-rgb));
 }
 .files-count.files-drop-status { color:rgb(var(--ink-rgb)); font-weight:500; }
 
-/* Search (0e): subfolders on (the toggle lit, the accent), its two filters beside it, the search in the path bar. */
+/* Search: subfolders on (the toggle lit, the accent), its two filters beside it, the search in the path bar. */
 .files-subfolders.active { background:color-mix(in srgb, var(--files-accent) 20%, transparent); color:var(--files-accent); }
 .files-search-filters { display:flex; gap:6px; flex:0 0 auto; }
 .files-search-filters[hidden] { display:none; }

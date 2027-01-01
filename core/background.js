@@ -1,6 +1,6 @@
 /**
  * The hidden background window's page (background.html). It holds the boot
- * frames the main process gave it (4c: Finance, and sandboxed plugins';
+ * frames the main process gave it (Finance, and sandboxed plugins';
  * plugins/background-main.cjs _bootFrameHome), through the same frame host as
  * the desktop window (plugin-frame-host.js, which answers the relay for them).
  */

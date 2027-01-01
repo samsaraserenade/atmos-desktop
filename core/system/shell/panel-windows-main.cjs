@@ -287,7 +287,7 @@ function createPanelWindowsMain({
       // The screen above the taskbar, as Hyprland keeps it.
       area: _workArea,
       specs: () => _panelWindowSpecs(),
-      // Settings' window (7b) is the desktop page's, adopted as it opens: placed as it maps too.
+      // Settings' window is the desktop page's, adopted as it opens: placed as it maps too.
       adoptable: () => [[_SETTINGS_WINDOW, SURFACE_TITLES.settings]],
       // Full screen only just after a real click or key in that window (_windowActedAt, below).
       actedJustNow: _actedJustNow,

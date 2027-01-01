@@ -56,7 +56,7 @@ function createSurfaceMain({
     win.webContents.on('before-mouse-event', (_event, mouse) => {
       if (mouse.type === 'mouseDown') _surfacePress = { kind, x: mouse.x, y: mouse.y, at: Date.now() };
     });
-    // Settings' is an app's window (7b): placed, on the taskbar and in Alt+Tab as a panel's is.
+    // Settings' is an app's window: placed, on the taskbar and in Alt+Tab as a panel's is.
     if (kind === 'settings') _panelWindows()?.adopt(_SETTINGS_WINDOW, win, { label: SURFACE_TITLES.settings, ref: null, icon: _panels.iconData(_SETTINGS_ICON), minWidth: SURFACE_SIZES.settings.minWidth, minHeight: SURFACE_SIZES.settings.minHeight });
     win.on('closed', () => { if (_surfaceWindows.get(kind) === win) _surfaceWindows.delete(kind); });
   }
