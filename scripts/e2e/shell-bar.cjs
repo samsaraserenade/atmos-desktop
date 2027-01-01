@@ -344,6 +344,14 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(350);
     check('…as many as fit, the chosen one always among them', windowed.first.length === windowed.RAIL_ROWS && windowed.first[0] === 0 && windowed.far.length === windowed.RAIL_ROWS && windowed.far.at(-1) === 10, windowed);
     const taskbarWindow = app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=taskbar'));
+    const topPixel = async scheme => {
+      await taskbarWindow.evaluate(value => { window.__scheme ??= document.documentElement.dataset.appScheme; document.documentElement.dataset.appScheme = value ?? window.__scheme; }, scheme);
+      const picture = await taskbarWindow.screenshot({ clip: { x: 600, y: 0, width: 4, height: 8 }, omitBackground: true });
+      return app.evaluate(({ nativeImage }, data) => { const image = nativeImage.createFromBuffer(Buffer.from(data, 'base64')); const { width, height } = image.getSize(), bits = image.toBitmap(); return [0, height - 2].map(y => bits[(y * width + 1) * 4 + 3]); }, picture.toString('base64'));
+    };
+    const tops = { dark: await topPixel('dark'), light: await topPixel('light') };
+    await topPixel(null);
+    check('the taskbar\'s top pixel: bare on dark, its own glass on light', tops.dark[0] === 0 && tops.dark[1] > 0 && Math.abs(tops.light[0] - tops.light[1]) <= 2, tops);
     const underBar = () => taskbarWindow.evaluate(() => {
       const bar = document.querySelector('#sidebar-footer');
       return { joined: document.documentElement.dataset.barJoin !== undefined, from: getComputedStyle(bar).getPropertyValue('--join-to').trim(), brand: getComputedStyle(bar.querySelector('.sidebar-footer-brand')).visibility, glass: getComputedStyle(bar).backgroundColor };

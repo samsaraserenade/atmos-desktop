@@ -11,6 +11,7 @@ function applyLook(look) {
   for (const [name, property] of Object.entries(TOKENS)) if (typeof look.tokens?.[name] === 'string') root.style.setProperty(property, look.tokens[name]);
   root.style.colorScheme = look.scheme === 'light' ? 'light' : 'dark';
   root.style.setProperty('--shade', look.scheme === 'light' ? '.3' : '1'); // appearance.js
+  root.dataset.appScheme = root.style.colorScheme;
   root.dataset.appTheme = String(look.theme || '');
   if (typeof look.font === 'string') root.style.setProperty('--app-font-family', look.font);
   // Atmos's semantic colours: what its frames get as --color-positive and so on (an app's own window: Finance's candles).

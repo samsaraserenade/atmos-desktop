@@ -46,6 +46,9 @@ for (const button of document.querySelectorAll('.panel-titlebar-buttons button[d
   button.addEventListener('click', () => { void api?.control(button.dataset.action); });
 }
 
+// They never take the keyboard: what's typed in keeps it, and none is outlined as the window comes back.
+document.querySelector('.panel-titlebar-buttons').addEventListener('mousedown', event => event.preventDefault());
+
 // ── Maximise and full screen ──
 // A click maximises; with Ctrl, full screen: nothing else on screen, no title
 // bar. In it, a click there (the title bar comes back while the pointer is at

@@ -35,7 +35,7 @@ button { font:inherit; }
   background:
     linear-gradient(var(--tb-line), var(--tb-line)) var(--join-to) 0 / calc(100% - var(--join-to)) 1px no-repeat padding-box,
     /* The glass in the border's row under what stands on it alone. */
-    linear-gradient(var(--tb-glass), var(--tb-glass)) 0 0 / var(--join-to) 1px no-repeat border-box,
+    linear-gradient(var(--tb-glass), var(--tb-glass)) 0 0 / var(--top-to, var(--join-to)) 1px no-repeat border-box,
     var(--tb-glass) padding-box;
 }
 /* The shutdown animation (pages/intro.js): this window covers the screen for its seconds, the taskbar where it always is. */
@@ -44,6 +44,8 @@ html[data-intro] #sidebar-footer.is-taskbar { top:auto; height:var(--taskbar-hei
 .intro-paint { z-index:-1; }
 .intro-light { z-index:5; }
 /* The launcher standing on the bar (shell-host.cjs tellJoin; taskbar.js). */
+/* On light, all of that top pixel is glass too: bare, a dark wallpaper was a black line along a white bar (31 Dec). */
+html[data-app-scheme="light"] #sidebar-footer.is-taskbar { --top-to:100%; }
 html[data-bar-join] #sidebar-footer.is-taskbar { --join-to:var(--bar-join-width, 0px); }
 /* Its field is in this row: what's under it makes way (blurred through the glass, it would only smudge). */
 html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) { visibility:hidden; }
