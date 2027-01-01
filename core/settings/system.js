@@ -276,7 +276,9 @@ async function defaultsSection(host, api) {
   draw();
 }
 
-const bytesText = bytes => (bytes >= 1e12 ? `${(bytes / 1e12).toFixed(bytes >= 1e13 ? 0 : 1)} TB` : `${Math.round(bytes / 1e9)} GB`);
+// 1 GB is 1024 MB, as Files says it of the same drive (files/model.js formatSize).
+const GB = 1024 ** 3, TB = 1024 ** 4;
+const bytesText = bytes => (bytes >= TB ? `${(bytes / TB).toFixed(bytes >= 10 * TB ? 0 : 1)} TB` : `${Math.round(bytes / GB)} GB`);
 // ── Updates: Atmos's (atmos.js), and Arch's through pacman (system-updates.cjs) ──
 const sizeText = bytes => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
 const agoText = at => { const minutes = Math.round((Date.now() - at) / 60000); return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `at ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };

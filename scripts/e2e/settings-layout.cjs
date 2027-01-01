@@ -109,7 +109,13 @@ const server = net.createServer(socket => socket.once('data', data => {
     });
     check('System: Updates starts with Atmos (its version, a check), then Arch; nothing under the page list', /^Atmos \d/.test(updates.names[0]) && updates.names.at(-1) === 'Arch Linux' && updates.check && updates.foot === 'sm-nav', updates);
     const about = await page.evaluate(() => [...document.querySelectorAll('.ss-info')].map(row => `${row.querySelector('.sa-label').textContent}: ${row.querySelector('.ss-value').textContent}`));
-    check('System: the drive is a row of About this PC', about.includes('Storage: 204 GB free of 519 GB'), about);
+    check('System: the drive is a row of About this PC', about.includes('Storage: 190 GB free of 483 GB'), about);
+    const parted = {};
+    for (const name of ['appearance', 'desktop', 'devices', 'system']) {
+      await open(name);
+      parted[name] = await page.evaluate(() => [...document.querySelectorAll('.sm-page-body .sa-section')].filter(section => section.getClientRects().length && !section.parentElement.closest('.sa-section')).map(section => Number(getComputedStyle(section).borderBottomWidth !== '0px')).join(''));
+    }
+    check('a line between a page\'s sections, none under its last', Object.values(parted).every(lines => /^1*0$/.test(lines)), parted);
     await page.screenshot({ path: path.join(out, 'system.png') });
     await page.evaluate(() => document.querySelector('.ss-info:last-child').scrollIntoView()); await pause(200);
     await page.screenshot({ path: path.join(out, 'system-end.png') });

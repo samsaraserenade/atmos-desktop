@@ -361,6 +361,8 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
   margin: 0; padding: 28px 0; border-bottom: 1px solid rgba(var(--ink-rgb),.08);
 }
 .sa-section[hidden] { display: none !important; }
+/* Nothing under the page's last one to be parted from. */
+#settings-menu :is(.sm-page-body, .sm-page-body > :last-child, .sm-look-column:last-child) > .sa-section:not(:has(~ .sa-section:not([hidden]))) { border-bottom: 0; }
 /* A section inside another: part of its band, not one of its own. */
 .sa-section .sa-section, .sm-page-body .sa-section .sa-section, #settings-menu-list .sa-section .sa-section { display: block; padding: 0; border: 0; margin: 0; }
 .sa-heading { text-transform: none; letter-spacing: -.005em; font-size: .86rem; font-weight: 600; color: rgb(var(--ink-rgb)); padding: 4px 0 0; }

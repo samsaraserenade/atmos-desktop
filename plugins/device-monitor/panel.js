@@ -38,7 +38,7 @@ body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-fami
 .table-wrap { flex: 1 0 200px; overflow: auto; }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 5px 8px; text-align: left; white-space: nowrap; }
-th { position: sticky; top: 0; z-index: 2; background: rgba(var(--surface-rgb), .96); color: rgba(var(--ink-rgb), .55); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; user-select: none; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
+th { position: sticky; top: 0; z-index: 2; background: rgb(var(--surface-rgb)); color: rgba(var(--ink-rgb), .55); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; user-select: none; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
 th:hover { color: rgb(var(--ink-rgb)); }
 th.num, td.num { text-align: right; }
 th:first-child, td:first-child { padding-left: 28px; }
@@ -49,7 +49,7 @@ td.name { overflow: hidden; text-overflow: ellipsis; }
 td.pid { color: rgba(var(--ink-rgb), .6); }
 th:first-child { width: 88px; }
 th:last-child { width: 116px; }
-tr.group td { position: sticky; top: 22px; z-index: 1; padding-top: 12px; padding-bottom: 6px; background: rgba(var(--surface-rgb), .96); font-weight: 650; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
+tr.group td { position: sticky; top: 22px; z-index: 1; padding-top: 12px; padding-bottom: 6px; background: rgb(var(--surface-rgb)); font-weight: 650; border-bottom: 1px solid rgba(var(--ink-rgb), .08); }
 tr.group small { margin-left: 6px; font-size: 10px; font-weight: 500; color: rgba(var(--ink-rgb), .5); }
 tr.app td.num:last-child { position: relative; }
 .end { position: absolute; top: 2px; bottom: 2px; right: 20px; width: 64px; padding: 0; border: 0; border-radius: 6px; font: inherit; font-size: 11px; font-weight: 600; color: var(--color-negative); background: linear-gradient(color-mix(in srgb, var(--color-negative) 26%, transparent), color-mix(in srgb, var(--color-negative) 26%, transparent)) left / var(--held, 0%) 100% no-repeat, rgb(var(--surface-rgb)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-negative) 40%, transparent); opacity: 0; cursor: pointer; touch-action: none; }
