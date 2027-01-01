@@ -2147,6 +2147,12 @@ sort(); drag(a, 2000, 400); say('traded')
 drag(a, 500, 1000); say('and back')
 all = { a, b, new }; drag(a, 1300, 1000); print('over one outside the order:' .. a.size.x .. ' ' .. new.at.x)
 all = { a, b }; drag(a, 2000, 400); print('taken out of it:' .. a.size.x)
+a.at, a.size, b.at, b.size = { x = 32, y = 32 }, { x = 1000, y = 1600 }, { x = 1064, y = 32 }, { x = 1976, y = 800 }; sort()
+new.at, new.size = { x = 0, y = 0 }, { x = 3000, y = 1600 }; all = { new, a, b }; drag(a, 2000, 400); print('one lying under them:' .. a.size.x)
+a.at, a.size, b.at, b.size = { x = 32, y = 32 }, { x = 1000, y = 1600 }, { x = 1064, y = 32 }, { x = 1976, y = 800 }; all = { a, b }; sort()
+recorded.events['window.close'](b); print('closed:' .. tostring(atmosOrder.sorted['0xb2']) .. ' ' .. tostring(atmosOrder.before['0xb2'])); sort()
+atmosGrid.dropped('0xb1'); print('moved while zoomed out:' .. tostring(atmosOrder.sorted['0xb1']) .. ' ' .. tostring(atmosOrder.sorted['0xb2']))
+a.at, a.size = { x = 32, y = 32 }, { x = 1000, y = 1600 }; sort()
 sort(); recorded.events['input.keyboard.key'](64, 1, 1); drag(a, 2000, 400); recorded.events['input.keyboard.key'](64, 2, 0); print('alt:' .. a.size.x .. ' ' .. #previews)
 sort(); drag(b, 1, 700); print('the edge:' .. b.at.x .. ' ' .. b.size.x .. ' ' .. a.at.x)
 sort(); a.size.x = 900; b.at.x, b.size.x = 964, 2076; drag(b, 300, 300); say('stretched')
@@ -2161,6 +2167,9 @@ sort(); a.size.x = 900; b.at.x, b.size.x = 964, 2076; drag(b, 300, 300); say('st
   assert.equal(line('traded'), '1064,32 1976x800 | 32,32 1000x1600 | 1072,40 1960x784 away');
   assert.match(line('and back'), /^32,32 1000x1600 \| 1064,32 1976x800 /);
   assert.equal(line('over one outside the order'), '1000 1064');
+  assert.equal(line('one lying under them'), '1976');
+  assert.equal(line('closed'), 'nil nil');
+  assert.equal(line('moved while zoomed out'), 'nil true');
   assert.equal(line('taken out of it'), '1000');
   assert.equal(line('alt'), '1000 0');
   assert.equal(line('the edge'), '0 1536 32');

@@ -1641,6 +1641,7 @@ end
 -- One dragged while zoomed out, where the pointer is the compositor's (zoom.cpp says so as it's let go); or resized, from
 -- the place and size given (without Atmos's bar).
 function atmosGrid.dropped(address, left, top, width, height)
+    if left == nil then atmosOrder.sorted[address] = nil end -- moved there by hand: out of Sort Windows' order
     local window = windowByAddress(address)
     if atmosGrid.size <= 0 or not snappable(window) or atmosMax.max[address] or atmosSnap.state(window) then return end
     if atmosGrid.free then return end
@@ -2054,7 +2055,7 @@ hl.on("window.close", function(window)
         local role = atmosWindows[window.address]
         for _, list in ipairs({ atmosWindows, atmosShadow.lit, atmosShell.kept, atmosScreens.strays, atmosSnap.snapped,
             atmosMax.max, atmosMax.last, atmosMax.pending, atmosMax.square, atmosMax.said,
-            atmosGrid.seen, atmosGrid.tried, atmosGrid.rest, atmosGrid.least }) do list[window.address] = nil end
+            atmosGrid.seen, atmosGrid.tried, atmosGrid.rest, atmosGrid.least, atmosOrder.sorted, atmosOrder.before or {} }) do list[window.address] = nil end
         -- And what Atmos noted of it at run time (18 Nov): its places as it opened (hypr.cjs placeOnOpen's
         -- atmosOpening: done, placed). Kept, a window
         -- given its address later was taken for placed already: neither placed as it opened nor when Atmos found it.
@@ -2532,14 +2533,13 @@ function atmosOrder.taken(drag)
     end
     look()
 end
--- The one the window dragged would trade with, let go at (x, y), or nil: never with a window outside the order there.
+-- The one the window dragged would trade with, let go at (x, y), or nil: what's on top there, if it's of the order.
 function atmosOrder.over(x, y)
     local drag, found = atmosSnap.drag, nil
     if not drag or not drag.others or atmosGrid.free then return nil end
     for _, other in ipairs(drag.others) do
         if x >= other.rect.x and x < other.rect.x + other.rect.width and y >= other.rect.y and y < other.rect.y + other.rect.height then
-            if not other.trades then return nil end
-            found = other
+            found = other.trades and other or nil -- the one on top there: they're given from the bottom up
         end
     end
     return found
@@ -2551,6 +2551,8 @@ function atmosOrder.trade(window, now, from, other)
     -- Placed here, so not the grid's to settle once it sees the button up.
     atmosGrid.rest[window.address], atmosGrid.rest[other.address] = nil, nil
     atmosSnap.pressed = false
+    -- Nor maximised or snapped any more, if one was while it was dragged.
+    for _, address in ipairs({ window.address, other.address }) do atmosMax.max[address], atmosSnap.snapped[address] = nil, nil end
     atmosOrder.move({ { address = window.address, from = now, to = other.rect }, { address = other.address, from = other.rect, to = from } })
     return true
 end
