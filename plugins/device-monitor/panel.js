@@ -23,14 +23,15 @@ main { height: 100%; display: flex; font-variant-numeric: tabular-nums; }
 .columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px 104px 104px 104px; column-gap: 12px; padding: 0 28px; }
 .no-gpu :is([data-sort="gpu"], td:nth-child(3)) { display: none; }
 .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 72px 104px 104px 104px; }
-.columns { flex: none; align-items: last baseline; border-bottom: 1px solid rgba(var(--ink-rgb), .1); }
+.columns { flex: none; border-bottom: 1px solid rgba(var(--ink-rgb), .1); }
 .columns button { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 8px 0 12px; border: 0; background: none; font: inherit; color: inherit; white-space: nowrap; cursor: pointer; }
 .columns span { font-size: 11px; color: rgba(var(--ink-rgb), .5); }
 .columns strong { font-size: 16px; font-weight: 650; }
+.columns button:not(:hover, [aria-pressed="true"]) strong { opacity: .45; }
 .columns strong.hot { color: var(--color-negative); }
-/* The first thing you see: bigger than the totals, on their line; what's over it is its too, to click. */
-.find { min-width: 0; padding: 18px 0 10px; border: 0; outline: 0; background: none; font: inherit; font-size: 22px; color: rgb(var(--ink-rgb)); }
-.find::placeholder { color: rgba(var(--ink-rgb), .4); }
+.find { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 0 12px; }
+.find input { width: 100%; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; font-weight: 650; color: inherit; }
+.find input::placeholder { color: inherit; opacity: 1; }
 .nothing { padding: 14px 28px; color: rgba(var(--ink-rgb), .5); }
 .columns button:hover span, .columns [aria-pressed="true"] span { color: rgb(var(--ink-rgb)); }
 .columns [aria-pressed="true"] span::after { content: ' \\2193'; }
@@ -44,17 +45,19 @@ tr.gone { opacity: .35; }
 tr.gone .end { display: none; }
 tr:nth-child(even) { background-color: rgba(var(--ink-rgb), .025); }
 tr:hover { background-color: rgba(var(--ink-rgb), .06); }
-/* An app's row held down fills up, and ends it. */
-tr.app { user-select: none; touch-action: none; background-image: linear-gradient(color-mix(in srgb, var(--color-negative) 30%, transparent), color-mix(in srgb, var(--color-negative) 30%, transparent)); background-repeat: no-repeat; background-size: var(--held, 0%) 100%; }
+/* Behind each row, how much of what's picked it uses; over that an app's, held down, fills up, and ends it. */
+tr { --red: color-mix(in srgb, var(--color-negative) 30%, transparent); --bar: rgba(var(--ink-rgb), .09); background-image: linear-gradient(var(--red), var(--red)), linear-gradient(var(--bar), var(--bar)); background-repeat: no-repeat; background-size: var(--held, 0%) 100%, var(--share, 0%) 100%; transition: --share .4s ease-out; }
+tr.app { user-select: none; touch-action: none; }
+/* Only the number picked, and all five for the row under the pointer. */
+.list[data-show="cpu"] tr:not(:hover) td.num:not(.cpu), .list[data-show="gpu"] tr:not(:hover) td.num:not(.gpu), .list[data-show="disk"] tr:not(:hover) td.num:not(.disk), .list[data-show="net"] tr:not(:hover) td.num:not(.net), .list[data-show="pss"] tr:not(:hover) td.num:not(.pss) { visibility: hidden; }
 td.name { overflow: hidden; text-overflow: ellipsis; }
 td.none { color: rgba(var(--ink-rgb), .3); font-weight: 400; }
 tr.temporary { cursor: pointer; }
-tr.app td:last-child { position: relative; align-self: stretch; display: grid; align-items: center; justify-content: end; }
-.end { position: absolute; inset: 0; padding: 0; border: 0; outline: 0; background: none; font: inherit; text-align: right; white-space: nowrap; color: var(--color-negative); opacity: 0; cursor: inherit; }
+.end { margin-left: 12px; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 11px; color: var(--color-negative); opacity: 0; cursor: inherit; }
 tr.app:hover .end, .end:focus-visible, tr.asked .end { opacity: 1; }
-tr.app:not(.gone):is(:hover, .asked, :has(.end:focus-visible)) td:last-child span { visibility: hidden; }
 tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 @property --held { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --share { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 .name small { margin-left: 8px; font-size: 11px; color: rgba(var(--ink-rgb), .45); }
 `,
 }));
@@ -65,7 +68,7 @@ document.body.innerHTML = `
 <main data-atmos-glass="panel">
   <section class="processes">
     <div class="columns" id="columns">
-      <input class="find" id="find" type="text" placeholder="Search processes" aria-label="Search processes" spellcheck="false" autocomplete="off">${COLUMNS.map(([key, label]) => `
+      <label class="find"><span>Search</span><input id="find" type="text" placeholder="All" spellcheck="false" autocomplete="off"></label>${COLUMNS.map(([key, label]) => `
       <button type="button" data-sort="${key}"><span>${label}</span><strong id="${key}-big">–</strong></button>`).join('')}
     </div>
     <div class="list" id="list"><table><tbody id="proc-body"></tbody></table><div class="nothing" id="nothing" hidden></div></div>
@@ -101,6 +104,8 @@ const WHOSE = { atmos: 'Atmos', extension: 'Plugin', [TEMPORARY]: '/tmp' }; // s
 const asked = new Map();     // an app asked to end → { at, said }
 let over = false;            // the pointer on the list: nothing in it moves about
 let sortedAt = 0;            // when it was last put in order
+// The longest bar is the biggest of them, but never for less than this: 1% of the processor isn't a full one.
+const FULL = { cpu: 10, gpu: 10, disk: 1024 ** 2, net: 1024 ** 2, pss: 100 * 1024 ** 2 };
 let searched = false;        // what's searched for has just changed: the list is made again, pointer or not
 
 /** What's typed in the search box, found in a row's name or whose it is ("atmos": all of Atmos's; "plugin": every plugin). */
@@ -128,7 +133,7 @@ function cells(tr, count) {
 function makeRow(proc) {
   const tr = document.createElement('tr');
   const [name, cpu, gpu, disk, net, memory] = cells(tr, 6);
-  name.className = 'name'; cpu.className = gpu.className = disk.className = net.className = memory.className = 'num';
+  name.className = 'name'; for (const [cell, key] of [[cpu, 'cpu'], [gpu, 'gpu'], [disk, 'disk'], [net, 'net'], [memory, 'pss']]) cell.className = `num ${key}`;
   const label = name.appendChild(document.createElement('span'));
   const count = name.appendChild(document.createElement('small'));
   const amount = memory.appendChild(document.createElement('span'));
@@ -139,7 +144,7 @@ function makeRow(proc) {
   }
   if (proc.group === 'app') {
     tr.className = 'app';
-    end = memory.appendChild(document.createElement('button'));
+    end = name.appendChild(document.createElement('button'));
     end.className = 'end';
     end.type = 'button';
     holdToEnd(tr, end, proc.id);
@@ -207,10 +212,13 @@ function renderProcesses(snapshot) {
   }
   const sorts = !still && Date.now() - sortedAt >= SORT_MS;
   if (sorts) sortedAt = Date.now();
+  const most = Math.max(FULL[procSort.key], ...list.map(proc => proc[procSort.key]));
+  $('list').dataset.show = procSort.key;
   const drawn = list.map(proc => {
     if (!rows.has(proc.id)) rows.set(proc.id, makeRow(proc));
     const row = rows.get(proc.id);
     row.tr.classList.remove('gone');
+    row.tr.style.setProperty('--share', `${(proc[procSort.key] / most * 100).toFixed(1)}%`);
     put(row.label, proc.name);
     share(row.cpu, proc.cpu); share(row.gpu, proc.gpu);
     amount(row.disk, proc.disk >= 1024 ? formatRate(proc.disk) : '');
