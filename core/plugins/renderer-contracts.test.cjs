@@ -200,7 +200,7 @@ test('wallpaper behaviour lives in the Wallpaper system service, not the rest of
   assert.match(pluginState, /bgHue: 'hue'/);
   // Saved settings from when Wallpaper was the Background plugin carry over.
   assert.match(pluginState, /extensionState;[\s\S]*saved\?\.background\?\.data/);
-  assert.match(pluginEngine, /wallpaperApi|setTemporaryEffects|setWallpaper/);
+  assert.match(pluginEngine, /wallpaperApi/);
   assert.match(pluginBoot, /provideCapability\('visual\.wallpaper'/);
   assert.match(pluginSettings, /category: 'Appearance'/);
   assert.match(appSource, /loadSystemSettings/);
@@ -258,7 +258,6 @@ test('glass: one blur, each surface its own opacity and tint, each panel its own
   assert.match(registry, /--panel-blur/);
   assert.match(registry, /--panel-opacity/);
   assert.match(registry, /--panel-tint-rgb/);
-  assert.match(registry, /panelAppearance: config\.panelAppearance === true/);
   assert.match(registry, /^  seePanel\(id\);$/m);
   // The taskbar draws with its own glass, its blur too.
   assert.match(html, /#sidebar-footer\.is-taskbar \{ --surface-rgb: var\(--taskbar-rgb[^}]*--shell-opacity: var\(--taskbar-opacity[^}]*--shell-blur: var\(--taskbar-blur/);

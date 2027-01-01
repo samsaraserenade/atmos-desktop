@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The shell's windows in the Atmos session on Hyprland: the taskbar, the
- * command bar (and, next, Alt+Tab) as windows of their own, pinned over every
+ * command bar and Alt+Tab as windows of their own, pinned over every
  * other, and Atmos's desktop window an ordinary one over the whole screen
  * beneath them, so native apps stack with it and its wallpaper shows through
  * the taskbar.
@@ -12,7 +12,7 @@
  * pinned and at its place; the desktop window floating over the whole
  * screen, beneath the taskbar (back after a page leaves fullscreen); the taskbar off the screen
  * while a fullscreen window has the keyboard, at its edge while auto-hidden,
- * grown upwards while a tray popover is open. Hyprland's rules
+ * the whole screen for the shutdown animation. Hyprland's rules
  * (linux/hyprland.lua) float them as each window maps; what they missed
  * (an older hyprland.lua) is put right here. The pin is only here: a rule
  * goes by title, which any app can take. Every change goes through
@@ -42,7 +42,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   let started = false;
   const asked = new Map();     // `${address} ${kind}` -> { what, at }: the last of each kind asked of a window (place, float, pin…)
   const shownOn = new Map(); // address -> the workspace a window was last on, where it comes back to from minimised
-  const state = { autohide: false, revealed: false, fullscreen: false, grow: 0, fill: false };
+  const state = { autohide: false, revealed: false, fullscreen: false, fill: false };
   const unblurred = new Set(); // the taskbars Hyprland's told not to blur (the shutdown animation: all of it's clear)
   const bar = { shown: false, on: null, height: BAR_SIZE.height, standing: 0, tall: 0 }; // the command bar's window; how tall its page draws
   let switcherShown = false;                   // Alt+Tab's window
@@ -483,7 +483,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
      * again with the list read afresh.
      */
     setAutohide(on) { state.autohide = on === true; state.revealed = false; revealed.clear(); arrange(); return arrangeFresh(); },
-    /** The taskbar page: { revealed } (the pointer at the bottom edge, or gone), { grow } (a popover's height); main.js: { fill } (the shutdown animation). */
+    /** The taskbar page: { revealed } (the pointer at the bottom edge, or gone); main.js: { fill } (the shutdown animation). */
     taskbar(patch = {}, from = null) {
       const other = screenOfPage(from);
       if (other) {
@@ -493,7 +493,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       }
       if (typeof patch.fill === 'boolean') state.fill = patch.fill;
       if (typeof patch.revealed === 'boolean') state.revealed = patch.revealed;
-      if (Number.isFinite(patch.grow)) state.grow = Math.max(0, Math.round(patch.grow));
       arrange();
       return { ...state };
     },

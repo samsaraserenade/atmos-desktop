@@ -11,7 +11,7 @@
  */
 import { inShell, onDesktop, TRAY_ORDER } from '../shared/session-flags.js';
 
-export { inShell, onDesktop, TRAY_ORDER };
+export { inShell, onDesktop };
 /** Whether this page draws the taskbar itself (without the shell's windows). */
 const ownTaskbar = onDesktop && !inShell;
 

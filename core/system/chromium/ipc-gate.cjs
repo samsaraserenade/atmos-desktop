@@ -17,8 +17,7 @@
  * Every channel names the window roles that may call it (window-roles.cjs):
  * since the Linux session's shell, Atmos has more than one window, and
  * each gets only what its role needs. ipc-gate.test.cjs checks that
- * main.js registers nothing except through here, each with its roles. Core's web host has its own gate for its channels (web-host.cjs:
- * `handle` for the Atmos page's, `pageFrom` for a page's own channel).
+ * main.js registers nothing except through here, each with its roles. The web engine has its own gate for its channels (web/web-seat.cjs).
  */
 const APP_PREFIX = 'atmos-app://local/';
 

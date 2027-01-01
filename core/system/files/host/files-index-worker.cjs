@@ -10,14 +10,14 @@
  * Messages from the main process (files-index.cjs):
  *   { type: 'start', spec }      spec: root (real path, byte string), file
  *                                (the index), exclude (real paths),
- *                                includeRepos, hidden, pruneAbove, rescanMs,
+ *                                hidden, pruneAbove, rescanMs,
  *                                watchBudget, namesBatch, caps
- *   { type: 'options', includeRepos?, hidden? }   hidden: hidden files
+ *   { type: 'options', hidden? }   hidden: hidden files
  *                                and folders indexed (files-index-scan.cjs);
  *                                changed, a whole pass at once (none pruned)
- *   { type: 'rescan' }           a pass now
+ *   { type: 'rescan' }           a pass now (tests)
  *   { type: 'request', id, op, args }   answered { type: 'reply', id, ok, value | code }:
- *                                op stats, resolve (an entry's row and path),
+ *                                op resolve (an entry's row and path),
  *                                search (fast search)
  * To it:
  *   { type: 'status', status }   progress and totals (numbers only, never a
@@ -83,7 +83,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   const store = openStore(options.file);
   const rootStat = fs.lstatSync(Buffer.from(options.root, 'latin1'));
   const rootDev = rootStat.dev;
-  let includeRepos = options.includeRepos === true;
   let hidden = options.hidden === true;
   // The index made with hidden names in or out (kept in it): the other way now, the first pass walks everything.
   let walkAll = store.meta('hidden') !== String(hidden);
@@ -110,12 +109,11 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     else names.apply(changes.touched, changes.removed, changes.inserted);
     changes.touched.clear(); changes.removed.clear(); changes.inserted.clear();
   }
-  // The rings, kept until the index changes (or a minute passes: "recent" moves on).
 
   const status = {
     state: 'starting', pass: null, lastPass: null, rss: 0,
     // The list kept from last time, usable at once: the pass at start only checks it (Files says "Indexing…" with no totals yet).
-    stats: store.meta('lastPassAt') ? store.stats({ includeRepos, counts: false }) : null,
+    stats: store.meta('lastPassAt') ? store.stats() : null,
     watch: { mode: 'starting', watches: 0, budget: options.watchBudget, reason: null },
   };
   let statusAt = 0, statusTimer = null, statsAt = 0;
@@ -200,15 +198,13 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
         store.setMeta('hidden', String(finished.hidden));
         if (finished.hidden === hidden) walkAll = false;
       }
-      store.refreshAges(now());
-      store.pruneVals();
       store.setMeta('lastPassAt', now());
     }
     status.lastPass = { kind: finished.kind, ms: now() - finished.startedAt, at: now(), ...pass.counts };
     // The totals scan every row (130 ms at 400,000 entries) and Files only asks whether there are any: files
     // that come and go every few seconds all day (a browser's, a recording's) wait a minute for theirs.
     if (finished.kind !== 'changes' || now() - statsAt >= STATS_MS) {
-      status.stats = store.stats({ includeRepos, counts: false });
+      status.stats = store.stats();
       statsAt = now();
     }
     status.state = 'ready';
@@ -308,11 +304,6 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   }
 
   // ── Folder sizes ─────────────────────────────────────────────────────────
-  /**
-   * The folders directly in the folder at `where` (a byte string under the
-   * root), each with the bytes of everything indexed under it:
-   * [{ name (byte string), total }], or null when it isn't indexed.
-   */
   /** The id of the indexed folder at `where` (a byte string under the root), or null. */
   function folderIdOf(where) {
     if (typeof where !== 'string' || !where.startsWith('/')) return null;
@@ -328,6 +319,11 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     }
     return id;
   }
+  /**
+   * The folders directly in the folder at `where` (a byte string under the
+   * root), each with the bytes of everything indexed under it:
+   * [{ name (byte string), total }], or null when it isn't indexed.
+   */
   function folderTotals(where) {
     const id = folderIdOf(where);
     if (id === null) return null;
@@ -352,11 +348,9 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
   return {
     message(message) {
       if (message?.type === 'options') {
-        // The counts again at once.
-        if (typeof message.includeRepos === 'boolean') includeRepos = message.includeRepos;
         // Hidden names in or out: a whole pass (after the one running, if any).
         if (typeof message.hidden === 'boolean' && message.hidden !== hidden) { hidden = message.hidden; walkAll = true; wantFull = true; }
-        if (!running) { status.stats = store.stats({ includeRepos, counts: false }); next(); }
+        if (!running) { status.stats = store.stats(); next(); }
         report(true);
       } else if (message?.type === 'rescan') {
         wantFull = true;
@@ -365,9 +359,7 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
         let reply;
         try {
           const args = message.args && typeof message.args === 'object' ? message.args : {};
-          const repos = args.includeRepos === true;
-          if (message.op === 'stats') reply = { ok: true, value: store.stats({ includeRepos: repos }) };
-          else if (message.op === 'resolve') reply = { ok: true, value: store.resolve(args.id) };
+          if (message.op === 'resolve') reply = { ok: true, value: store.resolve(args.id) };
           else if (message.op === 'search') reply = { ok: true, value: search(args) };
           else if (message.op === 'folder-totals') reply = { ok: true, value: folderTotals(args.path) };
           else reply = { ok: false, code: 'EINVAL' };

@@ -3,8 +3,8 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * Core-owned, app-wide APPEARANCE SERVICE -- not a single feature but a
  * small registry of "how the app looks" settings that all share one state
- * namespace. Its controls mount on the Settings menu's About page (see
- * settings/settings-menu.js's _renderHome()) rather than inside any one
+ * namespace. Its controls mount on Settings → Appearance (see
+ * settings/settings-menu.js's _renderPages()) rather than inside any one
  * plugin's section: font/theme are a
  * Core-owned, app-wide concern, not a per-plugin preference, and the
  * Settings menu is Core's own dedicated home for exactly that kind of
@@ -474,8 +474,7 @@ export function surfaceGlass(target) {
 }
 
 // Anything outside this module that displays something theme/font-
-// dependent beyond ordinary CSS (e.g. a flat wordmark PNG with no
-// currentColor equivalent -- see settings-menu.js's _renderHome()) needs
+// dependent beyond ordinary CSS (a flat picture, say) needs
 // to know a setting actually changed, not just read it once at mount
 // time. CSS custom properties alone don't give a JS-side hook for that,
 // so applyAppearance() below notifies this tiny listener set every time
@@ -728,10 +727,7 @@ _systemFontsReady.then(() => {
 // whole accordion section. Its host is Settings → Appearance
 // (settings/settings-menu.js's _renderPages()) -- font/theme are Core-owned,
 // app-wide settings, not any one plugin's preference, so they live on
-// Core's own settings surface rather than borrowing a plugin's
-// section (which is where this used to live, merged into the background
-// plugin's "Appearance" section, before the Settings menu became the
-// better fit).
+// Core's own settings surface.
 
 
 /* The Appearance page is built from a few shared pieces (styles in

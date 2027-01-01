@@ -120,8 +120,7 @@ export async function renderScreen(host) {
 
 /**
  * Settings → Desktop, in the session: the taskbar's switches (display-scale.cjs keeps them, as the scale) and the
- * clipboard history (only with the shell's windows, where its flyout is), into `host`. Appearance's picture of the
- * desktop follows them (<html>'s data-taskbar-*).
+ * clipboard history (only with the shell's windows, where its flyout is), into `host`.
  */
 export async function renderDesktopSession(host) {
   const here = () => host.isConnected;

@@ -161,7 +161,7 @@
 /* The folders a plugin was given, each with Take back. */
 .sx-given { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: .66rem; color: rgba(var(--ink-rgb),.78); }
 .sx-given li { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.sx-given-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono, monospace); }
+.sx-given-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: monospace; }
 .sx-given-none { color: rgba(var(--ink-rgb),.45); }
 .sx-given-forget { flex-shrink: 0; background: none; border: 1px solid rgba(var(--ink-rgb),.14); color: rgba(var(--ink-rgb),.7); font: inherit; font-size: .62rem; padding: 3px 8px; cursor: pointer; }
 .sx-given-forget:hover { color: rgb(var(--ink-rgb)); border-color: rgba(var(--ink-rgb),.3); }

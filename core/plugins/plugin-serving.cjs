@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The plugins running now, and their files served to their windows over
- * atmos-ext:// (moved out of main.js 25 Dec 2026, as it was). What each may
+ * atmos-ext://. What each may
  * load is decided in atmos-ext-protocol.cjs.
  *
  *   createPluginServing({ electron, coreDir, catalog, trust(), isActive, storageClearing() })

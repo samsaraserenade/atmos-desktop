@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The Terminal in the main process (moved out of main.js 29 Dec 2026, as it
- * was): its shells, whose each one is, a new tab asked for from elsewhere in
+ * The Terminal in the main process: its shells, whose each one is, a new tab asked for from elsewhere in
  * Atmos, and who may open one. The shells themselves are terminal-host.cjs;
  * the page that draws them is terminal-panel.js.
  *
@@ -133,7 +132,7 @@ function createTerminalMain({
   }
   // A path pressed in a terminal. Its text is whatever a program printed, so it's shown,
   // never opened: a folder in Files, a file chosen in its folder (whichever way
-  // shell.showItemInFolder goes: Files, or the system's with Files off). You open it from there.
+  // shell.showItemInFolder goes: Files, or the system's when it can't). You open it from there.
   _page.handle('terminal:locate', [ROLE.desktop, ROLE.panel], (event, id, printed) => (_ownedTerminal(event, id) ? _terminalHost.locate(_terminalOwners.get(event.sender.id), id, printed) : []));
   _page.on('terminal:show', [ROLE.desktop, ROLE.panel], async (event, where) => {
     const full = _terminalOwners.has(event.sender.id) ? localPathOf(where, require('os').hostname()) : null;

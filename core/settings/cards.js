@@ -1,5 +1,5 @@
 /**
- * An installed plugin's card in Settings → Extensions: what it is, who made it, its trust and approval, its switch.
+ * An installed plugin's card in Settings → Plugins: what it is, who made it, its trust and approval, its switch.
  */
 import { markHtml, CODE_ICON, extensionLabel, RELOAD_ICON, extensionIconHtml, toggleHtml } from './controls.js';
 import { view, approvedThisSession } from './state.js';
@@ -10,10 +10,10 @@ import { unmountSettingsPanel, mountSettingsPanel } from './settings-registry.js
 // Trust states that keep a plugin from loading (see plugin-trust.cjs).
 export const UNTRUSTED = new Set(['pending', 'changed', 'blocked', 'tampered', 'incompatible']);
 
-/** Whether a restart would load or unload this plugin. */
 /** A slot on the taskbar and nothing else (a clock): its switch is its place there, at once. */
 export const isSlotOnly = extension => extension.frame?.slot?.only === true;
 
+/** Whether a restart would load or unload this plugin. */
 function _needsRestart(extension) {
   if (isSlotOnly(extension) && !extension.enabled) return false;
   // Its approval removed this session: it stopped then, so nothing waits
@@ -377,10 +377,10 @@ function _settingsSurfaceOf(extension) {
   return extension.frame.contributions.find(item => item.surface === 'settings') || null;
 }
 
-/** Approve, Keep disabled, Remove approval, Restart and the switch on the cards just drawn (in the sheet, or `host`). */
-export function wireInstalledCards(host = view.listEl) {
+/** Approve, Keep disabled, Remove approval, Restart and the switch on the cards just drawn. */
+export function wireInstalledCards() {
   const all = view.installed;
-  host.querySelectorAll('.sm-extension-card[data-key]').forEach(card => {
+  view.listEl.querySelectorAll('.sm-extension-card[data-key]').forEach(card => {
     const extension = all.find(item => `${item.kind}:${item.id}` === card.dataset.key);
     if (!extension) return;
     const { kind, id } = extension;

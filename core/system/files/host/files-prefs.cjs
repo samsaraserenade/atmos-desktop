@@ -14,7 +14,7 @@
  *   preview      the preview panel (preview.js), there until it's closed: { on, width } (240 px or more; the list keeps its 320, files.css)
  *   list         the list's look (view.js, 18 Dec): { row } its rows' height (Ctrl+wheel,
  *                24–96 px); widths columns were once dragged to are left out as read
- *   index        Settings' "Index my files" (files-index.cjs; off by
+ *   index        "Index my files" (files-index.cjs; off by
  *                default): { on, includeRepos (files in git projects
  *                counted with the rest), hidden
  *                (hidden files and folders indexed too) }

@@ -64,11 +64,9 @@ function setup(t) {
 }
 
 const idOf = (store, full) => store.db.prepare('SELECT id FROM entries').all().map(row => row.id).find(id => store.pathOf(id) === latin1(full)) ?? null;
-/** A row put in by hand: under `parent`, named `name` (bytes), claiming `stat`'s device and inode; type:image, as a picture. */
+/** A row put in by hand: under `parent`, named `name` (bytes), claiming `stat`'s device and inode. */
 function forge(store, parent, name, stat, kind = 0) {
-  const id = Number(store.db.prepare('INSERT INTO entries(parent, name, kind, size, mtime, dev, ino, repo) VALUES (?, ?, ?, 1, 0, ?, ?, NULL)').run(parent, name, kind, stat.dev, stat.ino).lastInsertRowid);
-  if (kind === 0) store.addFact(id, 'type', 'image', 'names');
-  return id;
+  return Number(store.db.prepare('INSERT INTO entries(parent, name, kind, size, mtime, dev, ino, repo) VALUES (?, ?, ?, 1, 0, ?, ?, NULL)').run(parent, name, kind, stat.dev, stat.ino).lastInsertRowid);
 }
 
 test('a hostile index: every row checked in the main process before Files sees it, exactly as a typed path and more', async t => {
@@ -101,7 +99,6 @@ test('a hostile index: every row checked in the main process before Files sees i
   forged.wrongInode = forge(store, pictures, blob('a.png '), aStat); // not even its name
   store.db.prepare('UPDATE entries SET ino = ino + 12345 WHERE id = ?').run(idOf(store, path.join(home, 'Documents', 'report.png')));
   forged.reportInode = idOf(store, path.join(home, 'Documents', 'report.png'));
-  store.addFact(forged.reportInode, 'type', 'image', 'names');
   // Indexed, then swapped for a link (to a file outside) or deleted.
   const swapped = path.join(home, 'Pictures', 'swapped.png');
   forged.swapped = idOf(store, swapped);
@@ -111,13 +108,12 @@ test('a hostile index: every row checked in the main process before Files sees i
   // A folder swapped for a link to one outside holding the very same file (same device and inode): the link in the way.
   const docs = path.join(home, 'Documents');
   forged.viaLink = idOf(store, path.join(docs, 'b.txt'));
-  store.addFact(forged.viaLink, 'type', 'image', 'names');
   fs.renameSync(docs, path.join(outside, 'Documents'));
   fs.symlinkSync(path.join(outside, 'Documents'), docs);
   assert.equal(fs.statSync(path.join(docs, 'b.txt')).ino, store.get(forged.viaLink).ino, 'the same file, through a link');
 
   // ── Rows as the index answers them, then indexRows ──
-  const rows = store.db.prepare("SELECT f.entry FROM facts f JOIN vals v ON v.id = f.val WHERE v.key = 'type' AND v.value = 'image'").all().map(row => store.resolve(row.entry));
+  const rows = store.db.prepare('SELECT id FROM entries WHERE kind = 0').all().map(row => store.resolve(row.id));
   assert.ok(rows.length >= Object.keys(forged).length, 'the hostile rows are in what the index answers');
   const { items, dropped } = await host.indexRows(rows);
   const names = items.map(item => item.name).sort();

@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Where Atmos's own pages and frames may go, links opened outside, and the
- * seat the web engine takes (moved out of main.js 29 Dec 2026, as it was).
+ * seat the web engine takes.
  * What may navigate where is decided in app-navigation.cjs, the seat is
  * web-seat.cjs; what a page may use (location, devices) is
  * permissions-main.cjs, beside this.

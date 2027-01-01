@@ -7,8 +7,7 @@
  *   move on one drive    a rename: the same files, instantly
  *   copy                 `cp -a --reflink=auto --update=none-fail -T`
  *                        (execFile, never a shell): modes, times, links and
- *                        extended attributes kept (the tags of later phases
- *                        live in user.xdg.tags), a symlink copied as a link,
+ *                        extended attributes kept, a symlink copied as a link,
  *                        a reflink where the file system has them; never
  *                        over something
  *   move to another drive copied as above, then the originals to the Trash

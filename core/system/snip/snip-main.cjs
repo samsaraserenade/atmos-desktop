@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The snipping tool in the main process (moved out of main.js 29 Dec 2026,
- * as it was): a screenshot taken, the overlay it's chosen on, and the picture
+ * The snipping tool in the main process: a screenshot taken, the overlay it's chosen on, and the picture
  * just taken above your windows. The steps of one are core/system/snip/snip.cjs;
  * the overlay's page is core/pages/snip.js, the picture's shot.js.
  *

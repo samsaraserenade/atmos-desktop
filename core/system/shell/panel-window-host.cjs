@@ -128,7 +128,7 @@ function createPanelWindowHost({
   // then by its window's own.
   const keptAs = (id, spec) => (spec?.panel && !adoptable().some(([other]) => other === spec.panel) ? spec.panel : id);
   // Hide by default for an app (or Music, whose engine plays on elsewhere); quit for the rest.
-  const closeChoice = (id, spec = specs().get(id)) => closes.get(keptAs(id, spec), spec?.resident || spec?.keepsRunning ? 'hide' : 'quit');
+  const closeChoice = (id, spec = specs().get(id)) => closes.get(keptAs(id, spec), spec?.resident ? 'hide' : 'quit');
 
   const entryOf = contents => [...open].find(([, entry]) => entry.contents === contents || entry.contents.id === contents?.id) || null;
   const windowOf = id => model.list().find(window => window.kind === 'panel' && window.panel === id) || null;
@@ -354,7 +354,7 @@ function createPanelWindowHost({
       if (!entry.seen) return; // not there yet (Hyprland does it on its next tick)
       setMode(entry, 'window');
     },
-    /** A panel window's mode now: 'window' or 'fullscreen' (tests, main.js). */
+    /** A panel window's mode now: 'window' or 'fullscreen' (tests). */
     modeOf: id => open.get(id)?.mode ?? null,
     /**
      * A button on its own title bar (the sender's own window only). Into
@@ -447,7 +447,7 @@ function createPanelWindowHost({
     setCloseChoice(id, value) { const spec = specs().get(id); if (!spec) return false; const done = closes.set(keptAs(id, spec), value); onApps(); return done; },
     /** The apps that can keep running when closed, open or not, and whether each does (Settings → Desktop → Taskbar): [{ id, label, stays }]. */
     keepers() {
-      return [...specs()].filter(([id, spec]) => spec.resident || spec.keepsRunning || closeChoice(id, spec) === 'hide')
+      return [...specs()].filter(([id, spec]) => spec.resident || closeChoice(id, spec) === 'hide')
         .map(([id, spec]) => ({ id, label: spec.label || id, stays: closeChoice(id, spec) === 'hide' }));
     },
     /**

@@ -1,7 +1,7 @@
 'use strict';
 /**
  * What Atmos's own pages and frames may use of the browser: location, MIDI,
- * notifications, devices (moved out of main.js 29 Dec 2026, as it was). Only
+ * notifications, devices. Only
  * what a plugin declares (plugin-permissions.cjs); location only once
  * you press Detect (location-gate.cjs). Web pages have their engine's rules.
  *

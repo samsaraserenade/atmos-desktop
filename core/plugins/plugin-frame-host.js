@@ -1594,7 +1594,6 @@ function _registerContribution(extension, surface) {
       default: surface.default,
       // A panel with Core-drawn glass ("glass": true) follows the panels'
       // own blur and opacity (Glass in Settings → Appearance).
-      panelAppearance: !!surface.glass,
       mount(surfaceEl, context) {
         if (_stopped.has(key(extension))) { _stoppedNote(extension, surfaceEl); return; }
         const presentation = context?.presentation ?? null;

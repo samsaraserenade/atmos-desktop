@@ -7,7 +7,7 @@
  * caller its frame bridge stamps on a plugin's calls).
  *
  * `desktop` is Atmos's main window, with every right. The shell adds the
- * taskbar, overlays, the sidebar, panel windows, Settings and the hidden
+ * taskbar, overlays, panel windows, Settings and the hidden
  * background host, each with less. A window is known by its webContents id;
  * an unknown window (a web page's pop-up, a page that
  * isn't Atmos's) has no role and may do nothing.
@@ -17,7 +17,7 @@
  */
 
 const ROLE = Object.freeze({
-  /** Atmos's one window (Windows, macOS, Atmos as an app on Linux), and its desktop window in the shell. */
+  /** Atmos's one window, and its desktop window in the shell. */
   desktop: 'desktop',
   /** The shell's own windows in the Atmos session on Hyprland: the taskbar, the command bar, Alt+Tab (shell-host.cjs). They speak for no plugin. */
   shell: 'shell',

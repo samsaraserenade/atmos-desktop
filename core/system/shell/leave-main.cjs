@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The Ctrl+Alt+Delete screen in the main process (moved out of main.js 29 Dec
- * 2026, as it was): opened, put away, and what's chosen in it. The page that
+ * The Ctrl+Alt+Delete screen in the main process: opened, put away, and what's chosen in it. The page that
  * draws it is core/pages/leave.js.
  *
  *   createLeaveMain({ electron, page, ROLE, shell, switcher, power, held })

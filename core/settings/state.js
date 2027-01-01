@@ -26,7 +26,7 @@ export const view = {
   renderAtmos: null,
 };
 
-/** Settings → Extensions: what the plugin manager last said, and where you are on the page. */
+/** Settings → Plugins: what the plugin manager last said, and where you are on the page. */
 export const manager = {
   latest: null,          // { status, summary } (extensions:manager-*)
   busy: new Set(),       // "kind:id" or 'check'/'source' while a request runs

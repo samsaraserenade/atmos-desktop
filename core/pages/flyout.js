@@ -7,9 +7,9 @@
  *   windows    an app's windows (several under one taskbar entry), each
  *              clicked as its own entry would be
  *   app        an app's menu (a window of its own: Atmos Browser's, a
- *              panel's): Quit, and what closing its window does
+ *              panel's): Quit, or Close window
  *   slot       a taskbar slot's small panel: the plugin's own page, which
- *              the main process puts over this one (main.js _openSlotPopup);
+ *              the main process puts over this one (taskbar-main.cjs _openSlotPopup);
  *              this draws the glass under it, its size, and leaves the
  *              keyboard and closing to the main process
  *   snap       an Atmos window's snap layouts, below its maximise

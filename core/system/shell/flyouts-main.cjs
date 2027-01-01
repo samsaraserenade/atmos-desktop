@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The taskbar's flyouts in the main process (moved out of main.js 29 Dec 2026,
- * as it was): one opened, closed and given the keyboard, the snap layouts
+ * The taskbar's flyouts in the main process: one opened, closed and given the keyboard, the snap layouts
  * below a maximise button, and each shell window the size of what it draws
  * (the launcher's and Alt+Tab's too). Where each stands is shell-host.cjs,
  * beside this; the page that draws them is core/pages/flyout.js.
@@ -29,7 +28,7 @@ function createFlyoutsMain({
   _page.handle('bar:refocus', [ROLE.shell], () => _shell()?.refocusBar() ?? false);
   _page.handle('bar:size', [ROLE.shell], (_event, height, standing, tall) => (_drawnSize(height) ? _shell()?.barSize(height, standing, tall) ?? null : null));
   _page.handle('switcher:size', [ROLE.shell], (_event, size) => (_drawnSize(size?.width) && _drawnSize(size?.height) ? _shell()?.switcherResize(size) ?? null : null));
-  // A taskbar flyout (the volume, the calendar, an app's windows): its own
+  // A taskbar flyout (an app's windows, its menu, a slot's panel): its own
   // window, the size of what it draws, above the taskbar's button, with the
   // keyboard while it's open. The taskbar asks; the flyout's page draws it.
   _page.handle('flyout:open', [ROLE.shell], (event, request) => {

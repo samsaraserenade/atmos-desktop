@@ -1,9 +1,8 @@
 /**
  * The panels open in the Atmos session (taskbar-panels.js): each one shown
  * this session, in the order it was first opened. The taskbar lists them so,
- * and never reshuffles them as you switch (click by position); the switcher
- * (Alt+Tab) lists the same ones, most recent first. Closing one takes it off
- * both until it's opened again.
+ * and never reshuffles them as you switch (click by position). Closing one takes it off
+ * until it's opened again.
  */
 export function createOpenPanels() {
   let ids = [];
@@ -25,11 +24,6 @@ export function createOpenPanels() {
       const next = recent.find(other => other !== id && ids.includes(other)) || ids[ids.length - 1];
       return { closed: true, next };
     },
-    /** Forget ids no longer registered (a plugin removed). */
-    keep(registered) {
-      ids = ids.filter(id => registered.includes(id));
-    },
     list: () => [...ids],
-    has: id => ids.includes(id),
   };
 }

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The shell starting (moved out of main.js 25 Dec 2026, as it was): the
+ * The shell starting: the
  * taskbar, the launcher, Alt+Tab and the flyouts as windows of their own
  * (shell-host.cjs), and what starts with them. One that fails is noted
  * (shell-guard.cjs), and Atmos starts again with the taskbar in its window.
@@ -72,7 +72,7 @@ function createShellMain({
     _panels.start();
     // Your order, for the taskbar as it starts.
     _tellTaskbarApps();
-    // Files as the file chooser: its socket, while Files is on.
+    // Files as the file chooser: its socket.
     void _filesMain.startPicker();
     app.on('will-quit', () => { void _filesMain.stopPicker(); });
   }

@@ -10,7 +10,6 @@
 }
 /* Nothing matches: nothing there. */
 .command-bar-list:empty { display:none; }
-/* Below a bar near the top of its panel. */
 .command-bar-rows { flex:1; min-height:0; overflow-y:auto; padding:4px; scrollbar-width:none; }
 .command-bar-rows::-webkit-scrollbar { display:none; }
 .command-bar-note { padding:8px 10px; color:rgba(var(--ink-rgb),.55); font-size:11.5px; line-height:1.45; }

@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The shutdown animation in the main process (moved out of main.js 25 Dec
- * 2026, as it was). The page that draws it is core/pages/intro.js.
+ * The shutdown animation in the main process. The page that draws it is core/pages/intro.js.
  *
  *   createIntroMain({ page, ROLE, shell, shellCache, toShell })
  *     page, ROLE          the gate every channel is registered through

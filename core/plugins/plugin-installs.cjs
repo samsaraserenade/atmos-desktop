@@ -1,7 +1,6 @@
 'use strict';
 /**
- * Settings → Plugins in the main process (moved out of main.js 25 Dec 2026,
- * as it was): installing, updating and removing, from the sources or a .atmos
+ * Settings → Plugins in the main process: installing, updating and removing, from the sources or a .atmos
  * file, what's waiting and what's wrong, and the look for updates, Atmos's own
  * among them. The page never names a file: Atmos's own dialogs ask.
  *

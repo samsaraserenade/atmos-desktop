@@ -44,7 +44,8 @@
  *   closeOwner(owner)           its window closed or reloaded
  *
  * Every path is checked by files-paths.cjs before anything is touched;
- * nothing is ever deleted (the Trash: files-trash.cjs); errors carry a
+ * what's deleted goes to the Trash (files-trash.cjs), for good only when
+ * you say so; errors carry a
  * code, and what's logged of them is the code alone, never a name.
  */
 const path = require('path');
@@ -1472,11 +1473,10 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       await writeBookmarks(places.renameBookmark(await bookmarksNow(), P.pathFromIpc(value), label));
     },
 
-    /** Its window closed or reloaded: its watches, undo and plans go, its transfers stop. */
     /**
      * The index's rows ({ id, path, dev, ino }) as entries Files' window can
      * show and act on, each checked (files-index-results.cjs): { items, dropped }.
-     * `hidden`: hidden files and folders are indexed (Settings'), so may be on a row's way.
+     * `hidden`: hidden files and folders are indexed, so may be on a row's way.
      */
     async indexRows(rows, { hidden = false } = {}) {
       await current();
@@ -1506,6 +1506,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     },
     /** Whether a copy or a move, or a tool, is going in any window. */
     busy: () => ({ copying: transfers.busy(), tool: toolRuns.size > 0 }),
+    /** Its window closed or reloaded: its watches, undo and plans go, its transfers stop. */
     closeOwner(owner) {
       for (const handle of watches.get(owner.key)?.values() || []) handle.close();
       watches.delete(owner.key);

@@ -47,32 +47,17 @@ const idOf = (store, root, rel) => {
   return rows.find(row => store.pathOf(row.id) === bytes(path.join(root, rel)))?.id ?? null;
 };
 
-// ── Facts ─────────────────────────────────────────────────────────────────
-test('facts: a type from the plugin only (unverified), size buckets, year and month, ages from one table', () => {
+// ── Types ─────────────────────────────────────────────────────────────────
+test('a type from the extension only (unverified)', () => {
   assert.equal(F.typeOf('Photo.JPG'), 'image');
   assert.equal(F.typeOf('song.flac'), 'audio');
   assert.equal(F.typeOf('main.ts'), 'code', 'TypeScript, not a video stream');
-  assert.equal(F.typeOf('.bashrc'), 'other', 'a dot file has no plugin');
+  assert.equal(F.typeOf('.bashrc'), 'other', 'a dot file has no extension');
   assert.equal(F.typeOf('README'), 'other');
   assert.equal(F.typeOf('archive.tar.gz'), 'archive');
   for (const [kind, type] of [['images', 'image'], ['videos', 'video'], ['audio', 'audio'], ['documents', 'document']]) {
     for (const extension of SEARCH_KINDS[kind]) assert.equal(F.typeOf(`x.${extension}`), type, `${extension}: the same kind as Files' search says`);
   }
-  assert.deepEqual([0, 1, 9999, 10e3, 999999, 1e6, 99e6, 100e6, 999e6, 1e9].map(F.sizeOf), ['empty', 'tiny', 'tiny', 'small', 'small', 'medium', 'medium', 'large', 'large', 'huge']);
-  assert.deepEqual(F.yearMonth(new Date(2026, 9, 11, 12).getTime()), ['2026', '2026-10']);
-  const now = new Date(2026, 9, 11, 15, 0).getTime();
-  const day = 864e5;
-  assert.equal(F.ageOf(new Date(2026, 9, 11, 0, 5).getTime(), now), 'today');
-  assert.equal(F.ageOf(now + 1e6, now), 'today', 'a time in the future');
-  assert.equal(F.ageOf(new Date(2026, 9, 10, 23, 0).getTime(), now), 'week');
-  assert.equal(F.ageOf(now - 8 * day, now), 'month');
-  assert.equal(F.ageOf(now - 40 * day, now), 'year');
-  assert.equal(F.ageOf(now - 400 * day, now), 'older');
-  // The ranges cover every time once.
-  const ranges = F.ageRanges(now);
-  for (let i = 1; i < ranges.length; i++) assert.equal(ranges[i][2], ranges[i - 1][1]);
-  const facts = F.factsOf({ name: 'a.png', top: 'Pictures', mtime: now, size: 2e6 }, now);
-  assert.deepEqual(facts, [['type', 'image', 'names'], ['folder', 'Pictures', 'folder'], ['year', '2026', 'names'], ['month', '2026-10', 'names'], ['age', 'today', 'names'], ['size', 'medium', 'names']]);
 });
 
 test('the skip list is data: dependencies always; build output only in a project or beside a manifest', () => {
@@ -122,10 +107,6 @@ test('a first pass: files, folders and links; hidden, skipped and excluded folde
   const stats = store.stats();
   assert.equal(stats.files, 6);
   assert.equal(stats.links, 2);
-  const png = idOf(store, tree.dir, 'Pictures/trip/b.jpg');
-  assert.deepEqual(store.factsOf(png).map(([key, value, source]) => `${key}:${value}:${source}`).filter(fact => !/^(year|month|age)/.test(fact)), ['folder:Pictures:folder', 'size:tiny:names', 'type:image:names']);
-  assert.equal(store.factsOf(idOf(store, tree.dir, 'notes.txt')).find(([key]) => key === 'folder')[1], '~', 'a file in the root itself');
-  assert.equal(store.factsOf(idOf(store, tree.dir, 'Pictures/linked')).length, 0, 'a link has no facts');
 });
 
 test('hidden folders indexed when asked: games\' and apps\' data found; .git, the Trash and apps\' caches not; asked no more, gone again', t => {
@@ -164,7 +145,7 @@ test('another drive is never walked onto (its device differs)', t => {
   assert.deepEqual(listed(store, tree.dir), ['Documents/', 'Documents/a.pdf', 'mnt/']);
 });
 
-test('git: a folder holding .git is one project; its files in_repo, left out of the counts unless asked; worktrees marked; the outermost wins; never the root', t => {
+test('git: a folder holding .git is one project; its files counted apart; worktrees marked; the outermost wins; never the root', t => {
   const tree = tempTree(t);
   tree.mkdir('.git'); // the root itself (a dotfiles repo): not a project
   tree.file('Pictures/a.png');
@@ -178,15 +159,11 @@ test('git: a folder holding .git is one project; its files in_repo, left out of 
   const projects = store.db.prepare('SELECT rel, worktree FROM repos ORDER BY rel').all().map(row => ({ ...row }));
   assert.deepEqual(projects, [{ rel: 'src/app', worktree: 0 }, { rel: 'src/app-wt', worktree: 1 }]);
   const app = idOf(store, tree.dir, 'src/app');
-  assert.deepEqual(store.factsOf(app), [['project', 'src/app', 'folder']]);
   assert.equal(store.get(idOf(store, tree.dir, 'src/app/vendor/lib/lib.c')).repo, app, 'a nested checkout counts in the outer one');
   const stats = store.stats();
   assert.equal(stats.filesInRepos, 4);
   assert.equal(stats.filesOutside, 1);
   assert.equal(stats.projects, 2);
-  assert.equal(stats.worktrees, 1);
-  assert.deepEqual(stats.counts.type, { image: 1 }, 'files in projects are left out by default');
-  assert.deepEqual(store.stats({ includeRepos: true }).counts.type, { image: 1, code: 3, document: 1 });
 });
 
 test('changes: added, changed, removed; a project made and unmade', t => {
@@ -205,7 +182,7 @@ test('changes: added, changed, removed; a project made and unmade', t => {
   assert.equal(counts.added, 2);
   assert.equal(counts.removed, 1);
   assert.deepEqual(listed(store, tree.dir), ['Documents/', 'Documents/a.txt', 'Documents/b.txt', 'work/', 'work/y.c']);
-  assert.equal(store.factsOf(idOf(store, tree.dir, 'Documents/a.txt')).find(([key]) => key === 'size')[1], 'small', 'its facts follow its size');
+  assert.equal(store.get(idOf(store, tree.dir, 'Documents/a.txt')).size, 20000);
   assert.equal(store.stats().filesInRepos, 1);
   fs.rmSync(path.join(tree.dir, 'work', '.git'), { recursive: true });
   scan(store, tree.dir);
@@ -213,7 +190,7 @@ test('changes: added, changed, removed; a project made and unmade', t => {
   assert.equal(store.stats().projects, 0);
 });
 
-test('a rename or move keeps the row and its facts (device and inode), a folder its whole subtree; the top-level folder follows', t => {
+test('a rename or move keeps the row (device and inode), a folder its whole subtree', t => {
   const tree = tempTree(t);
   tree.file('Music/album/song.mp3'); tree.file('Music/loose.mp3'); tree.mkdir('Videos');
   const store = openStore(':memory:');
@@ -230,7 +207,6 @@ test('a rename or move keeps the row and its facts (device and inode), a folder 
   assert.equal(idOf(store, tree.dir, 'Music/renamed.mp3'), loose);
   assert.equal(idOf(store, tree.dir, 'Videos/moved-album'), album);
   assert.equal(idOf(store, tree.dir, 'Videos/moved-album/song.mp3'), song, 'the subtree moved with its folder');
-  assert.equal(store.factsOf(song).find(([key]) => key === 'folder')[1], 'Videos', 'its top-level folder now');
 });
 
 test('a watch\'s names: only those looked at; whatever can change the folder itself takes a listing', t => {
@@ -249,7 +225,6 @@ test('a watch\'s names: only those looked at; whatever can change the folder its
   assert.deepEqual([counts.named, counts.listed, counts.seen, counts.changed], [1, 0, 1, 1]);
   assert.equal(store.get(idOf(store, tree.dir, 'rec/a.gz')).size, 4);
   assert.equal(store.get(idOf(store, tree.dir, 'rec/b.gz')).size, 1, 'not named: not looked at');
-  assert.equal(store.factsOf(idOf(store, tree.dir, 'rec/a.gz')).find(([key]) => key === 'type')[1], store.factsOf(idOf(store, tree.dir, 'rec/c.gz')).find(([key]) => key === 'type')[1]);
 
   // A new file, and one gone.
   tree.file('rec/e.gz');
@@ -463,25 +438,6 @@ test('caps: entries and depth; a pass stopped and resumed from where it was', t 
   assert.equal(listed(store3, tree.dir).filter(name => name.endsWith('.txt')).length, 7);
 });
 
-test('ages move on as time passes (refreshAges), and the vals nobody uses go', t => {
-  const tree = tempTree(t);
-  const file = tree.file('a.txt');
-  const day = 864e5;
-  const then = Date.now() - 3 * day;
-  fs.utimesSync(file, then / 1000, then / 1000);
-  const store = openStore(':memory:');
-  t.after(() => store.close());
-  scan(store, tree.dir);
-  const id = idOf(store, tree.dir, 'a.txt');
-  const age = () => store.factsOf(id).find(([key]) => key === 'age')[1];
-  assert.equal(age(), 'week');
-  assert.equal(store.refreshAges(Date.now() + 10 * day), 1);
-  assert.equal(age(), 'month');
-  assert.equal(store.refreshAges(Date.now() + 10 * day), 0, 'nothing left to move');
-  store.pruneVals();
-  assert.equal(store.db.prepare("SELECT count(*) AS n FROM vals WHERE key = 'age'").get().n, 1);
-});
-
 test('a deleted file\'s name is zeroed in the index file (secure_delete), never left in its free pages', t => {
   const tree = tempTree(t);
   const data = tempTree(t);
@@ -500,7 +456,7 @@ test('a deleted file\'s name is zeroed in the index file (secure_delete), never 
   assert.ok(!fs.readFileSync(file).includes('zz-private-diary-2026'), 'not a byte of it left');
 });
 
-test('an index with the old second list of names (names_fts): dropped as it opens, everything else kept', t => {
+test('an index with an older Atmos\'s tables (names_fts, facts, vals): dropped as it opens, everything else kept', t => {
   const tree = tempTree(t);
   const data = tempTree(t);
   tree.file('Music/Sunset Drive.flac');
@@ -508,11 +464,12 @@ test('an index with the old second list of names (names_fts): dropped as it open
   let store = openStore(file);
   scan(store, tree.dir);
   store.db.exec("CREATE VIRTUAL TABLE names_fts USING fts5(name, content='', contentless_delete=1, tokenize='trigram'); CREATE TRIGGER names_fts_add AFTER INSERT ON entries BEGIN INSERT INTO names_fts(rowid, name) VALUES (new.id, CAST(new.name AS TEXT)); END;");
+  store.db.exec("CREATE TABLE vals (id INTEGER PRIMARY KEY, key TEXT NOT NULL, value TEXT NOT NULL, UNIQUE(key, value)); CREATE TABLE facts (val INTEGER NOT NULL REFERENCES vals(id), entry INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE, source INTEGER NOT NULL, PRIMARY KEY (val, entry)) WITHOUT ROWID; CREATE INDEX facts_entry ON facts(entry); INSERT INTO vals(key, value) VALUES ('type', 'audio'); INSERT INTO facts SELECT 1, id, 0 FROM entries;");
   const was = store.count();
   store.close();
   store = openStore(file);
   t.after(() => store.close());
-  assert.deepEqual(store.db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'names_fts%'").all(), []);
+  assert.deepEqual(store.db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'names_fts%' OR name LIKE 'facts%' OR name = 'vals'").all(), []);
   assert.equal(store.count(), was);
   tree.file('Music/after.mp3');
   scan(store, tree.dir); // no trigger left behind
@@ -566,8 +523,7 @@ test('the index running: a first pass, then a watch\'s change seen', async t => 
   assert.equal(index.status.stats, null, 'the first ever: none yet (Files says "Indexing…")');
   assert.ok(await until(() => index.status.state === 'ready' && index.status.watch.mode === 'live'));
   assert.equal(index.status.stats.files, 1);
-  assert.equal(index.status.stats.counts, undefined, 'the status is numbers only: no folder or project names');
-  assert.ok(index.status.stats.files >= 0 && JSON.stringify(index.status).indexOf('Pictures') === -1);
+  assert.ok(!JSON.stringify(index.status).includes('Pictures'), 'the status is numbers only: no folder or project names');
   assert.equal(index.status.watch.watches, 2, 'the root and Pictures');
   tree.file('Pictures/b.png');
   assert.ok(await until(() => index.status.lastPass?.kind === 'changes' && index.status.lastPass.added === 1), 'the new file, through its folder\'s watch');
@@ -578,7 +534,7 @@ test('the index running: a first pass, then a watch\'s change seen', async t => 
   const madeIn = index.status.lastPass;
   tree.file('Pictures/new/c.png');
   assert.ok(await until(() => index.status.lastPass !== madeIn && index.status.lastPass.added === 1), 'a file in the new folder, through its own watch');
-  index.message({ type: 'options', includeRepos: true }); // the counts again at once
+  index.message({ type: 'options' }); // the counts again at once
   assert.equal(index.status.stats.files, 3);
   assert.ok(statuses.length >= 3);
 });
@@ -681,8 +637,6 @@ test('as a process: its files 0600; the switch off stops it and deletes the inde
   assert.equal(fs.statSync(path.join(dir, 'index.sqlite')).mode & 0o777, 0o600);
   assert.equal(index.status().stats.files, 1);
   assert.deepEqual(lowered, [children[0].pid]);
-  const reply = await index.request('stats');
-  assert.equal(reply.ok, true);
   // An entry by its id, answered by its process.
   const { value: [found] } = await index.request('search', { query: 'a.txt' }).then(answer => ({ value: answer.value.rows || answer.value.items || [] }));
   assert.equal((await index.request('resolve', { id: found.id })).value.path, bytes(path.join(tree.dir, 'Documents', 'a.txt')));

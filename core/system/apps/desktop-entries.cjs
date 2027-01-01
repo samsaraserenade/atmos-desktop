@@ -293,10 +293,6 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
       appsByClass.set(cls, found);
       return copyOf(found) || byPid();
     },
-    /** The icon of the app a window of class `cls` belongs to (appFor), or null. */
-    iconFor(cls) {
-      return this.appFor(cls)?.icon || null;
-    },
     /**
      * An app by its desktop file's id, for Atmos Files' Open with (an app
      * gio says handles a type; handlers are often NoDisplay, so this isn't

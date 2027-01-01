@@ -54,19 +54,6 @@ test('the shell taskbar groups an app\'s windows under one entry, as Windows doe
   // An Atmos app's window (Music's): its group says so, so its icon (Atmos's own, monochrome) is drawn in the text colour, not as a black image.
   ({ groups } = groupWindows([{ kind: 'panel', panel: 'audio-player', address: '0x9', class: 'atmos', title: 'Music', icon: 'data:image/svg+xml;base64,AA==', workspace: { id: 1, name: '1' } }, steam]));
   assert.deepEqual(groups.map(group => [group.key, group.kind]), [['panel:audio-player', 'panel'], ['class:steam', 'native']]);
-  assert.deepEqual(groups.map(group => group.community), [false, false], 'none marked');
-});
-
-test('a community plugin\'s panel window\'s entry is marked, from the window model\'s record; another program\'s window never', async () => {
-  const { groupWindows } = await load();
-  const at = { workspace: { id: 1, name: '1' } };
-  const wallet = { kind: 'panel', panel: 'community:wallet', address: '0x1', class: 'atmos', title: 'Atmos Wallet?', community: true, ...at };
-  const finance = { kind: 'panel', panel: 'finance', address: '0x2', class: 'atmos', title: 'Finance', ...at };
-  // A native window can say anything in its title, and the model never gives it `community`; even if it did, it isn't marked.
-  const native = { kind: 'native', address: '0x3', class: 'foot', title: 'Wallet · Community', community: true, ...at };
-  const { groups } = groupWindows([wallet, finance, native]);
-  assert.deepEqual(groups.map(group => [group.key, group.community]), [['panel:community:wallet', true], ['panel:finance', false], ['class:foot', false]]);
-  assert.equal(groups[0].label, 'Atmos Wallet?', 'its name as it is; the mark is drawn beside it, not put in it');
 });
 
 test('where a dragged item goes: past the middle of its neighbour; a wide and a narrow one pass each other, to the ends', async () => {

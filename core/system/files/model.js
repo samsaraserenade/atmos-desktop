@@ -149,13 +149,12 @@ const KINDS = {
 const KIND_BY_EXT = new Map();
 for (const [kind, list] of Object.entries(KINDS)) for (const ext of list) KIND_BY_EXT.set(ext.toLowerCase(), kind);
 
-/** A name's extension, lowercased ('' for none, or a dotfile's). */
 /** A program whose own icon and name Files reads (files-programs.cjs): an AppImage or a jar. */
 export function isProgramWithIcon(entry) {
   return entry?.kind === 'file' && ['appimage', 'jar'].includes(extensionOf(entry.name));
 }
 /**
- * What a program is called (6 Dec): its own name (an AppImage's .desktop Name=, a jar's manifest), else its file's
+ * What a program is called: its own name (an AppImage's .desktop Name=, a jar's manifest), else its file's
  * name without the extension and a trailing version ("SKlauncher-3.2.18.jar": SKlauncher). Null when there's nothing
  * better than the file's name.
  */
@@ -166,6 +165,7 @@ export function programTitle(fileName, program) {
   return stem || null;
 }
 
+/** A name's extension, lowercased ('' for none, or a dotfile's). */
 export function extensionOf(name) {
   const text = typeof name === 'string' ? name : name?.text ?? '';
   const dot = text.lastIndexOf('.');
@@ -175,7 +175,7 @@ export function extensionOf(name) {
 // process checks the content again): Atmos's viewer for the images and
 // videos Chromium draws, else its app (audio too: Files has no player).
 const VIEWER_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'svg', 'ico', 'apng', 'mp4', 'm4v', 'webm', 'mkv', 'mov', 'ogv']);
-// Audio: the one list (audio-types.mjs); opened by its app, its tags on Space.
+// Audio: the one list (audio-types.mjs); opened by its app, its tags in the side panel.
 const AUDIO_EXTENSIONS = new Set(AUDIO_LIST);
 export const OPEN_ROUTES = Object.freeze({ viewer: [...VIEWER_EXTENSIONS], audio: [...AUDIO_EXTENSIONS] });
 /**

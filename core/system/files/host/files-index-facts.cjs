@@ -1,32 +1,14 @@
 'use strict';
 /**
- * Atmos Files' index (docs/ATMOS_FILES.md): what's skipped, and
- * the facts a file's name and its lstat give. Pure: no disk, no clock of
- * its own (`now` is passed in).
- *
- * A fact is (file, key, value, source). In v1 every fact comes from the
- * names layer: nothing is read from inside a file, so `type:` is a guess
- * from the extension (UNVERIFIED: source 'names'; a later content check
- * would add the same key with source 'content').
- *
- *   type:   image | video | audio | document | archive | code | other  (UNVERIFIED)
- *   folder: the top-level folder under home it's in ('~': home itself)
- *   year:   2026            from its mtime (local time)
- *   month:  2026-10         from its mtime (local time)
- *   age:    today | week | month | year | older   (mtime against `now`)
- *   size:   empty | tiny (< 10 KB) | small (< 1 MB) | medium (< 100 MB) | large (< 1 GB) | huge
- *
- * A folder holding `.git` (a folder or, for a git worktree, a file) is a
- * project: its one fact `project:<path under home>` (source 'folder'), and
- * everything inside it is in_repo (counted under the project, left out of
- * the other counts unless asked for).
+ * Atmos Files' index (docs/ATMOS_FILES.md): what's skipped, and the type a
+ * file's name suggests (nothing in it is read). Pure: no disk.
  */
 
 // Folders never walked (docs/ATMOS_FILES.md): one constant, by exact name, wherever they are.
 //   always      dependencies and caches tools make and remake (thousands of
 //               files nobody looks for by hand); the dot names among them
 //               stay skipped when hidden folders are indexed
-//   hidden      with hidden files and folders indexed (Settings' "Include
+//   hidden      with hidden files and folders indexed (the drive's page in Files: "Index
 //               hidden folders"), the dot names still never indexed:
 //               version control's own workings (and any .Trash, .Trash-1000…)
 //   inHidden    and, only inside a hidden folder (an app's own data), the
@@ -102,65 +84,4 @@ function extensionOf(name) {
 /** The type a file's name suggests (UNVERIFIED: nothing in it is read). */
 const typeOf = name => BY_EXTENSION.get(extensionOf(name)) || 'other';
 
-function sizeOf(bytes) {
-  if (!(bytes > 0)) return 'empty';
-  if (bytes < 10e3) return 'tiny';
-  if (bytes < 1e6) return 'small';
-  if (bytes < 100e6) return 'medium';
-  if (bytes < 1e9) return 'large';
-  return 'huge';
-}
-
-const pad = n => String(n).padStart(2, '0');
-/** year and month of an mtime (ms), local time: ['2026', '2026-10']. */
-function yearMonth(mtimeMs) {
-  const date = new Date(mtimeMs);
-  return [String(date.getFullYear()), `${date.getFullYear()}-${pad(date.getMonth() + 1)}`];
-}
-
-const AGES = Object.freeze(['today', 'week', 'month', 'year', 'older']);
-const DAY = 24 * 60 * 60 * 1000;
-/**
- * The mtimes (ms) each age covers at `now`, newest first: [age, from, to)
- * with `from` inclusive. today: since local midnight (the future too);
- * week: the last 7 days; month: the last 31; year: the last 365; older.
- * One table for both a new file's fact (ageOf) and the index's refresh as
- * time passes (files-index-store.cjs refreshAges), so they agree.
- */
-function ageRanges(now) {
-  const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
-  const today = midnight.getTime();
-  return [
-    ['today', today, Infinity],
-    ['week', Math.min(today, now - 7 * DAY), today],
-    ['month', now - 31 * DAY, Math.min(today, now - 7 * DAY)],
-    ['year', now - 365 * DAY, now - 31 * DAY],
-    ['older', -Infinity, now - 365 * DAY],
-  ];
-}
-/** How old an mtime is against `now` (ageRanges). */
-function ageOf(mtimeMs, now) {
-  for (const [age, from, to] of ageRanges(now)) if (mtimeMs >= from && mtimeMs < to) return age;
-  return 'older';
-}
-
-const SOURCES = Object.freeze(['names', 'content', 'folder', 'audio', 'image']);
-
-/**
- * The facts of a file: [[key, value, source], …]. `name` its name as text,
- * `top` the top-level folder under home it's in ('~' when in home itself),
- * `mtime` ms, `size` bytes, `now` ms.
- */
-function factsOf({ name, top, mtime, size }, now) {
-  const [year, month] = yearMonth(mtime);
-  return [
-    ['type', typeOf(name), 'names'],
-    ['folder', top, 'folder'],
-    ['year', year, 'names'],
-    ['month', month, 'names'],
-    ['age', ageOf(mtime, now), 'names'],
-    ['size', sizeOf(size), 'names'],
-  ];
-}
-
-module.exports = { SKIP, HIDDEN, skipHidden, skipDir, isManifest, TYPES, TYPE_NAMES, typeOf, sizeOf, yearMonth, AGES, ageRanges, ageOf, SOURCES, factsOf };
+module.exports = { SKIP, HIDDEN, skipHidden, skipDir, isManifest, TYPES, TYPE_NAMES, typeOf };

@@ -1,7 +1,6 @@
 'use strict';
 /**
- * What's playing, in the main process (moved out of main.js 25 Dec 2026, as
- * it was): the players on the session bus (core/system/taskbar/now-playing.cjs),
+ * What's playing, in the main process: the players on the session bus (core/system/taskbar/now-playing.cjs),
  * their covers and windows, for plugins that declare "nowPlaying".
  *
  *   createNowPlayingMain({ electron, page, roles, ROLE, shell, windows, ... })

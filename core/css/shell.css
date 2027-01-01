@@ -117,14 +117,13 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 .taskbar-entry.asks::before { content:''; position:absolute; left:50%; top:7px; width:7px; height:7px; margin-left:7px; border-radius:50%; background:rgb(var(--ink-rgb)); box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); }
 #sidebar-footer.is-taskbar .taskbar-entry.asks .taskbar-entry-icon { opacity:1; }
 .taskbar-entry.is-minimised { opacity:.75; }
-/* On a taskbar entry, where the word can't fit: a small ring on the icon's corner; the word is in its tooltip. */
 /* An app closed but kept running: dimmer, its pill a ring, as a tray app's. */
 .taskbar-entry.is-background { opacity:.55; }
 .taskbar-entry.is-background::after { width:4px; margin-left:-2px; background:rgba(var(--ink-rgb),.6); }
 /* Your order: an app's icon dragged along the bar, the others sliding aside (taskbar.js). */
 .taskbar-panels.is-arranging .taskbar-entry[data-key] { transition:transform .16s ease; }
 .taskbar-panels.is-arranging .taskbar-entry.is-dragging { transition:none; z-index:1; background:rgba(var(--ink-rgb),.08); }
-/* An app's menu (right-click on its entry): Close window; an Atmos app's, Quit and what closing its window does. */
+/* An app's menu (right-click on its entry): Close window; an Atmos app's, Quit. */
 .taskbar-app-menu { padding:6px; min-width:150px; max-width:360px; }
 .taskbar-menu-item { display:flex; align-items:center; gap:8px; width:100%; box-sizing:border-box; padding:7px 8px; border:0; border-radius:7px; background:none; color:rgba(var(--ink-rgb),.88); font:inherit; font-size:.76rem; text-align:left; cursor:default; }
 .taskbar-menu-item:hover, .taskbar-menu-item:focus-visible { background:rgba(var(--ink-rgb),.08); color:rgb(var(--ink-rgb)); outline:none; }
@@ -178,7 +177,6 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
   box-shadow:0 12px 40px rgba(0,0,0,.5); color:rgb(var(--ink-rgb)); font:500 .74rem var(--app-font-family, sans-serif);
 }
 .taskbar-popover-title { margin-bottom:10px; font-size:.64rem; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.55); }
-/* An app's menu of a community plugin's window: its name gives way to the mark. */
 
 /* ── The command bar's window (launcher/bar.js) ────────────────────────────
    Its field along the bottom, the list rising above it; the rest of the

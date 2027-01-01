@@ -6,7 +6,7 @@
  *   Atmos: 812 MiB in 14 processes
  *   391869   220 MiB  Graphics
  *   392104   123 MiB  Terminal
- *   Extensions: 91 MiB in 1 process
+ *   Plugins: 91 MiB in 1 process
  *   392057    91 MiB  Weather
  *
  * Read when it's asked for, never otherwise. The memory is what Linux says is its share (PSS): what several share is

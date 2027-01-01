@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The desktop as a canvas in the main process (moved out of main.js 29 Dec
- * 2026, as it was): moving it and zooming it from the desktop page
+ * The desktop as a canvas in the main process: moving it and zooming it from the desktop page
  * (core/desktop/canvas-pan.js), its right-click menu and Show desktop. The
  * compositor does each; this asks it.
  *

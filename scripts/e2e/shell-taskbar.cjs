@@ -354,22 +354,6 @@ const told = async (text, from = 0, timeout = 4000) => {
     check('each shell window is fixed at its size (its least and greatest size the same), the taskbar at 3072×54',
       fixed.length === 4 && fixed.every(item => item.min[0] > 0 && item.min[1] > 0 && item.min[0] === item.max[0] && item.min[1] === item.max[1])
         && taskbarLimits?.min.join() === '3072,54', fixed);
-    // Its size changing (a popover making it taller): the limits first, then Atmos places it, and back.
-    mark = hypr.evals.length;
-    await shell.evaluate(() => window.atmosCore.taskbar.place({ grow: 120 }));
-    const taller = { x: 0, y: 1728 - 174, width: 3072, height: 174 };
-    const placedTaller = await told(lua.placeWindow('0xa2', taller), mark);
-    const grown = (await limits()).find(item => item.title === 'Atmos Taskbar');
-    setClient('0xa2', { at: [0, 1554], size: [3072, 174] });
-    mark = hypr.evals.length;
-    await shell.evaluate(() => window.atmosCore.taskbar.place({ grow: 0 }));
-    const placedBack = await told(lua.placeWindow('0xa2', place), mark);
-    const back = (await limits()).find(item => item.title === 'Atmos Taskbar');
-    setClient('0xa2', { at: [0, 1674], size: [3072, 54] });
-    check('…its size changing (taller for a popover, and back): its limits follow and Atmos still places it',
-      placedTaller && placedBack && grown?.min.join() === '3072,174' && grown?.max.join() === '3072,174' && back?.min.join() === '3072,54' && back?.max.join() === '3072,54',
-      { placedTaller, placedBack, grown, back });
-
     current = 'the theme';
     const ink = () => shell.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ink-rgb').replace(/\s+/g, ''));
     const before = await ink();

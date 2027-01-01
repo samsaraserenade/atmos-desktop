@@ -19,8 +19,7 @@ installed, packaged or switched off.
   `atmos-core/plugins/renderer-capabilities.js` (`getState`,
   `getPersistentState`, `setState`, `setWallpaper`, `setWallpaperFor`,
   `restorePrevious`, `removeWallpaper`,
-  `imageKind`, `setTemporaryEffects`,
-  `clearTemporaryEffects`, `subscribe`, `getThumbnail`). With no image of your own it shows none: the theme's workspace colour
+  `imageKind`, `videoName`, `subscribe`, `getThumbnail`). With no image of your own it shows none: the theme's workspace colour
   (`wallpaperRemoved`). `setState` still takes `mode: 'transparent'` and
   an `opacity`, deprecated, and changes nothing for them; `getState` says
   `mode: 'wallpaper'` and `opacity: 100`.
@@ -42,11 +41,11 @@ It's never copied here: the main process remembers where it is
 a muted, looping `<video>` inside `.wallpaper-image` (the same
 colour and blur), its thumbnail (`getThumbnail`) a frame of it, and it's
 paused while nobody can see it (the main process says why:
-`wallpaper:visibility`; Atmos's window hidden too). `videoName()` and
-`videoPlaying()` say which and whether. A plugin's wallpaper replacing
+`wallpaper:visibility`; Atmos's window hidden too). `videoName()` says
+which. A plugin's wallpaper replacing
 a video keeps it as `previous: 'video'`; plugins themselves still set
 images only. Moved or deleted, the video falls back to the image before it,
-or the default.
+or none.
 
 Its adjustments (blur, saturation, brightness,
 hue; `adjustments.js` says each one's range once) are what you

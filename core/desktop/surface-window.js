@@ -5,7 +5,7 @@
  * page's code keeps running here, with its one copy of Atmos's state, and
  * draws into the child's document, where its elements are moved. So nothing
  * is copied between windows or kept in step but the look: this page's styles
- * and the theme's attributes, mirrored.
+ * and the theme's attributes, mirrored (its own few: css/settings-window.css).
  *
  * The main process allows only these, by names it makes up each run and
  * gives this page alone (surface-window:name): no plugin frame can open
@@ -16,48 +16,6 @@ import { listenForShortcuts } from '../keys/shortcuts.js';
 import { closeOpenMenu, openMenuOwner } from '../shared/context-menu.js';
 import { setSurfaceDocument } from './surface-document.js';
 import { snapLayoutsOnHover } from './snap-layouts-hover.js';
-
-const SURFACE_CSS = {
-  // Settings as an app's window: Core's title bar over it, the window the glass (a panel's window's, panel.css), Hyprland's blur behind.
-  settings: `
-    html.atmos-surface-settings body {
-      /* Clear: its title bar and page list are the interface's glass, its pages the panels' (css/settings.css .sm-sidebar, .sm-main). */
-      /* Its edge, as an app's window's (panel.css): the bare glass all round, then a faint line of the ink, what's inside clipped to its curve. */
-      background:transparent !important; border:1px solid transparent; border-radius:var(--window-radius, 10px); position:relative;
-      box-sizing:border-box; color:rgb(var(--ink-rgb)); font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif);
-    }
-    html.atmos-surface-settings body::after { content:''; position:absolute; inset:0; z-index:40; border-radius:max(0px, calc(var(--window-radius, 10px) - 1px)); box-shadow:inset 0 0 0 1px rgba(var(--ink-rgb),.1); pointer-events:none; }
-    html.atmos-surface-settings.atmos-surface-square body, html.atmos-surface-settings.atmos-surface-square body::after { border-radius:0; }
-    /* Maximised: no edge, as an app's window (panel.css). */
-    html.atmos-surface-settings.atmos-surface-maximised body { border-width:0; border-radius:0; }
-    html.atmos-surface-settings.atmos-surface-maximised body::after { display:none; }
-    /* AMOLED: the window's own colour (black with its tint, as its pages), so its 1px edge isn't a black line round a
-       tinted window. */
-    html.atmos-surface-settings[data-app-theme="amoled"] body { background:rgb(var(--panel-tint-rgb, 0,0,0)) !important; }
-    html.atmos-surface-settings #settings-menu {
-      position:absolute !important; inset:38px 0 0 !important; display:block !important; z-index:auto !important;
-      opacity:1 !important; pointer-events:all !important; transition:none !important;
-    }
-    /* No backdrop. */
-    html.atmos-surface-settings #settings-menu-backdrop { display:none !important; }
-    html.atmos-surface-settings #settings-menu-panel {
-      zoom:1 !important; width:100% !important; height:100% !important; transform:none !important; transition:none !important;
-      background:transparent !important; border:0 !important; border-radius:0 !important; box-shadow:none !important;
-      backdrop-filter:none !important; -webkit-backdrop-filter:none !important;
-    }
-    /* The title bar looks as Settings' page list does (its .sm-sidebar): the interface's glass, a 1.5 % tint of the ink, a faint line on its edge. */
-    .atmos-surface-titlebar { position:absolute; inset:0 0 auto; height:38px; display:flex; align-items:center; gap:9px; padding-left:12px; user-select:none; -webkit-app-region:drag; color:rgba(var(--ink-rgb),.8); font-size:.76rem; font-weight:500;
-      background:linear-gradient(rgba(var(--ink-rgb),.015), rgba(var(--ink-rgb),.015)), rgba(var(--surface-rgb), var(--shell-opacity, .88)); box-shadow:inset 0 -1px 0 rgba(var(--ink-rgb),.07); }
-    html[data-app-theme="amoled"] .atmos-surface-titlebar { background:rgb(var(--surface-rgb, 0,0,0)); }
-    .atmos-surface-titlebar-icon { width:16px; height:16px; flex:0 0 auto; display:flex; color:rgba(var(--ink-rgb),.85); }
-    .atmos-surface-titlebar-icon svg { width:16px; height:16px; }
-    .atmos-surface-titlebar-label { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-    .atmos-surface-titlebar-buttons { display:flex; height:100%; -webkit-app-region:no-drag; }
-    .atmos-surface-titlebar-buttons button { width:46px; height:100%; border:0; background:transparent; color:rgba(var(--ink-rgb),.75); display:flex; align-items:center; justify-content:center; cursor:default; }
-    .atmos-surface-titlebar-buttons button:hover { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
-    .atmos-surface-titlebar-buttons button[data-action="close"]:hover { background:#c42b1c; color:#fff; }
-    .atmos-surface-titlebar-buttons svg { width:10px; height:10px; }`,
-};
 
 // The child windows maximised or snapped now (window-look.cjs tellSquare), by kind, and how to draw each again.
 const squareKinds = new Set();
@@ -110,21 +68,14 @@ export async function openSurfaceWindow(kind) {
   if (!win) return null;
   const doc = win.document;
   doc.documentElement.innerHTML = '<head><meta charset="utf-8"></head><body></body>';
-  const own = doc.createElement('style');
-  own.dataset.atmosSurface = '';
-  // See-through around what it draws, as the shell's windows are (css/shell.css): Hyprland's blur behind the
-  // window is the glass. The desktop page's own background (its body's, inline too) never comes with its styles.
-  own.textContent = `html.atmos-surface, html.atmos-surface body { margin:0; height:100%; overflow:hidden; background:transparent !important; }${SURFACE_CSS[kind] || ''}`;
-
   // This page's styles (its sheets, and those added later: a font imported), again whenever they change.
   const copyStyles = () => {
     for (const node of [...doc.head.querySelectorAll('[data-atmos-copied]')]) node.remove();
     for (const node of document.head.querySelectorAll('style, link[rel="stylesheet"]')) {
       const copy = node.cloneNode(true);
       copy.dataset.atmosCopied = '';
-      doc.head.insertBefore(copy, own.isConnected ? own : null);
+      doc.head.append(copy);
     }
-    if (!own.isConnected) doc.head.append(own);
   };
   // The theme's attributes and variables on <html> and <body>, as here.
   const copyAttributes = () => {

@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The wallpaper in the main process (moved out of main.js 25 Dec 2026, as it
- * was): which file it came from, a video served from where it is
+ * The wallpaper in the main process: which file it came from, a video served from where it is
  * (atmos-wallpaper://), Set as Wallpaper from Files, the `atmos` command and
  * Atmos Browser, and whether anyone can see it. What's drawn is the desktop
  * page's (core/system/wallpaper).

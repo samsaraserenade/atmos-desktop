@@ -142,4 +142,4 @@ function ensureDbWith(fs) {
   };
 }
 
-module.exports = { createSystemUpdates, ensureDbWith, readUpdates, readDownload, readBlocked, readError, UPDATE_COMMAND };
+module.exports = { createSystemUpdates, ensureDbWith, readUpdates, readDownload, readBlocked, readError };

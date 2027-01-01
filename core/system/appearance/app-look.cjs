@@ -120,4 +120,4 @@ function createAppLook({ run, gsettings = '/usr/bin/gsettings' }) {
   };
 }
 
-module.exports = { GNOME_ACCENTS, hexToHsl, nearestGnomeAccent, wantedKeys, createAppLook };
+module.exports = { GNOME_ACCENTS, nearestGnomeAccent, wantedKeys, createAppLook };

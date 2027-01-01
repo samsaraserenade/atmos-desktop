@@ -89,7 +89,7 @@ const KIND = Object.freeze({
   presentation: page('<rect x="15" y="21.5" width="18" height="11.5" rx="1.5"/><path d="M24 33v3.5M20.5 36.5h7"/><path d="M19 29l3-3 2.5 2 4-4.5" />'),
   code: page('<path d="M20 24.5 16 29l4 4.5M28 24.5l4 4.5-4 4.5M25.6 22.5l-3.2 13"/>'),
   font: page('<path d="M16 35.5l4.5-13 4.5 13M17.6 31h5.8M29.5 28v7.5M29.5 30.5c0-1.6 1-2.6 2.5-2.6"/>'),
-  // An installed app without an icon of its own: four tiles, not a page.
+  // An installed app without an icon of its own: a small terminal, not a page.
   program: page('<rect x="15" y="22" width="18" height="13.5" rx="2"/><path d="M18.5 26.5l3 2.5-3 2.5M23.5 32h5"/>'),
   broken: page('<path d="M20.5 27.5l-2 2a3 3 0 0 0 4.2 4.2l2-2M27.5 30.5l2-2a3 3 0 0 0-4.2-4.2l-2 2M17 23l14 14"/>'),
   special: page('<path d="M24 22l6 7-6 7-6-7z"/>'),

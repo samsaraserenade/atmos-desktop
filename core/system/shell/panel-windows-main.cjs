@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The windows of Atmos's own apps and the plugins' panels, in the main
- * process (moved out of main.js 25 Dec 2026, as it was): which there are and
+ * process: which there are and
  * what each is called, opening one, its title bar's buttons, the keys it hands
  * on, and the apps told to the taskbar. The windows themselves are
  * panel-window-host.cjs's, beside this.
@@ -105,7 +105,7 @@ function createPanelWindowsMain({
       if (specs.has(panel.id) || panel.id === _SETTINGS_WINDOW || titles.some(title => title.toLowerCase() === label.toLowerCase())) continue;
       const app = runsIn === 'window';
       titles.push(label);
-      specs.set(panel.id, { label, ref, icon: iconOf(entry, panel), resident: app, keepsRunning: app, web: app && _isWebExtension(ref), titleBar: panel.titleBar });
+      specs.set(panel.id, { label, ref, icon: iconOf(entry, panel), resident: app, web: app && _isWebExtension(ref), titleBar: panel.titleBar });
     }
     // Every other plugin's panel: a window each, with Core's title bar
     // unless the panel is it ("titleBar"). Never an app's: their boot frames stay where
@@ -140,7 +140,7 @@ function createPanelWindowsMain({
       }
       const label = ownWindowName(panel.label || entry.id, panel.id, titles);
       titles.push(label);
-      specs.set(id, { label, ref: refOf(entry), icon: iconOf(entry, panel), resident: false, keepsRunning: false, web: false, titleBar: panel.titleBar, community: true, panel: panel.id });
+      specs.set(id, { label, ref: refOf(entry), icon: iconOf(entry, panel), resident: false, web: false, titleBar: panel.titleBar, community: true, panel: panel.id });
     }
     // A plugin's settings page: a window of its own for it ("<its name> settings"), opened from its card on
     // Settings → Plugins (extensions:open-settings), never on the taskbar's list of panels to open
@@ -158,7 +158,7 @@ function createPanelWindowsMain({
       const label = community ? ownWindowName(name, entry.id, titles) : name;
       if (!label) continue;
       titles.push(label);
-      specs.set(id, { label, ref, icon: null, resident: false, keepsRunning: false, web: false, titleBar: false, community, settingsOnly: true });
+      specs.set(id, { label, ref, icon: null, resident: false, web: false, titleBar: false, community, settingsOnly: true });
     }
     _panelSpecs = specs;
     return specs;
@@ -225,7 +225,7 @@ function createPanelWindowsMain({
     return info ? { ...info, bootKeys: _bootKeys() } : null;
   });
   // A plugin's settings,
-  // from its card on Settings → Extensions: the window for its settings alone (opened, or brought forward).
+  // from its card on Settings → Plugins: the window for its settings alone (opened, or brought forward).
   // 'here' where Atmos has no windows of its own for them (Atmos as one window): Settings shows them on its card.
   _page.handle('extensions:open-settings', [ROLE.desktop], (_event, kind, id) => {
     if (!_panelWindows || typeof id !== 'string') return 'here';
@@ -289,7 +289,7 @@ function createPanelWindowsMain({
       specs: () => _panelWindowSpecs(),
       // Settings' window is the desktop page's, adopted as it opens: placed as it maps too.
       adoptable: () => [[_SETTINGS_WINDOW, SURFACE_TITLES.settings]],
-      // Full screen only just after a real click or key in that window (_windowActedAt, below).
+      // Full screen only just after a real click or key in that window (plugin-asks.cjs actedJustNow).
       actedJustNow: _actedJustNow,
       bringForward: address => _shell()?.bringForward(address),
       minimise: address => _shell()?.minimise(address) ?? false,

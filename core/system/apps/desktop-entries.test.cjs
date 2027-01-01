@@ -141,19 +141,19 @@ test('a window\'s icon from its class: StartupWMClass, the desktop file\'s name,
   fs.writeFileSync(path.join(user, 'icons', 'hicolor', '48x48', 'apps', 'steam_icon_669270.png'), PNG);
   const later = new Date(Date.now() + 5000);
   fs.utimesSync(path.join(sys2, 'applications'), later, later);
-  assert.match(catalog.iconFor('steam'), /^data:image\/svg\+xml/, 'steam.desktop');
-  assert.match(catalog.iconFor('Steam'), /^data:image\/svg\+xml/, 'any case');
-  assert.match(catalog.iconFor('firefox'), /^data:image/, 'by StartupWMClass');
-  assert.match(catalog.iconFor('dolphin') || 'none', /none/, 'kde-dolphin has no icon of its own here');
-  assert.match(catalog.iconFor('steam_app_669270'), /^data:image\/png/, 'a Proton game: Steam\'s icon for it');
-  assert.equal(catalog.iconFor('steam_app_0'), null);
+  assert.match((catalog.appFor('steam')?.icon ?? null), /^data:image\/svg\+xml/, 'steam.desktop');
+  assert.match((catalog.appFor('Steam')?.icon ?? null), /^data:image\/svg\+xml/, 'any case');
+  assert.match((catalog.appFor('firefox')?.icon ?? null), /^data:image/, 'by StartupWMClass');
+  assert.match((catalog.appFor('dolphin')?.icon ?? null) || 'none', /none/, 'kde-dolphin has no icon of its own here');
+  assert.match((catalog.appFor('steam_app_669270')?.icon ?? null), /^data:image\/png/, 'a Proton game: Steam\'s icon for it');
+  assert.equal((catalog.appFor('steam_app_0')?.icon ?? null), null);
   assert.deepEqual(Object.keys(catalog.appFor('steam')), ['name', 'icon', 'id']);
   assert.equal(catalog.appFor('steam').id, 'steam.desktop', 'its desktop file, to start it by');
   assert.equal(typeof catalog.appFor('steam').name, 'string', 'the app\'s own name, for a group of its windows');
   assert.equal(catalog.appFor('steam_app_669270').name, null, 'a game: its window\'s title names it');
   assert.equal(catalog.appFor('steam_app_669270').id, null, 'and nothing to start it by');
   assert.equal(catalog.appFor('no-such-app'), null);
-  for (const bad of ['', null, 42, '../steam', 'x'.repeat(300)]) assert.equal(catalog.iconFor(bad), null, String(bad));
+  for (const bad of ['', null, 42, '../steam', 'x'.repeat(300)]) assert.equal((catalog.appFor(bad)?.icon ?? null), null, String(bad));
 });
 
 test('a native Steam game (its own class, not steam_app_<id>): found by its process\'s SteamAppId, Steam\'s shortcut naming it', () => {

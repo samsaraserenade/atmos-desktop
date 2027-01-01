@@ -92,7 +92,7 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
     overlay.querySelector('.files-viewer-prev').disabled = index === 0;
     overlay.querySelector('.files-viewer-next').disabled = index === items.length - 1;
     const element = findMedia(stage);
-    // The Fullscreen Viewer starts a video muted (a chat's way); one you opened plays with its sound.
+    // The Fullscreen Viewer starts a video muted; one you opened plays with its sound.
     if (element?.tagName === 'VIDEO') { element.muted = false; element.playsInline = true; }
     sayPlaying('video', element?.tagName === 'VIDEO' ? item.name : null);
     void fetchMedia(index - 1);

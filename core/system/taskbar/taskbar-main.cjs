@@ -1,9 +1,8 @@
 'use strict';
 /**
- * The taskbar in the main process (moved out of main.js 25 Dec 2026, as it
- * was): its order, its slots and a slot's small panel; what's playing is
+ * The taskbar in the main process: its order, its slots and a slot's small panel; what's playing is
  * now-playing-main.cjs, beside this. What each keeps and checks is in
- * beside this (taskbar-apps.cjs, taskbar-slots.cjs); the page that draws it
+ * taskbar-apps.cjs and taskbar-slots.cjs; the page that draws it
  * is core/pages/taskbar.js.
  *
  *   createTaskbarMain({ electron, page, roles, ROLE, shell, windows, ... })

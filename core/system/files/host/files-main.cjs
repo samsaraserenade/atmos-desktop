@@ -6,8 +6,8 @@
  * files-host.cjs, both beside this.
  *
  * Its window alone reaches the file service: a panel window whose panel is
- * 'files' (without panel windows, Atmos's one window), through the gate, and
- * only while Settings' "Atmos Files" switch is on. No extension, frame or web
+ * 'files' (without panel windows, Atmos's one window), through the gate.
+ * No extension, frame or web
  * page has a way to it. Each answer is { ok, value } or { ok: false, code };
  * what's logged is the action and the code, never a name.
  *
@@ -111,7 +111,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:places', () => _files().places());
   // Removable drives (files-removable.cjs): USB sticks mounted as they're plugged in (udisks2, as you), Files'
   // windows told to read their places again when one comes, goes, is ejected, or anything is mounted or
-  // unmounted anywhere (findmnt --poll, while Files is on); eject, unmount and mount from the sidebar.
+  // unmounted anywhere (findmnt --poll); eject, unmount and mount from the sidebar.
   let _removableMade = null;
   function _removable() {
     _removableMade ??= createRemovable({
@@ -220,7 +220,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
       file: appCatalog().entryFor(found.id)?.file || null, exec: appCatalog().execFor(found.id), steam: found.steamApp || null,
     };
   });
-  // Set as Wallpaper: checked as Files reads it, then the wallpaper's own (main.js _wallpaperFromFile).
+  // Set as Wallpaper: checked as Files reads it, then the wallpaper's own (wallpaper-main.cjs _wallpaperFromFile).
   _filesHandle('files:wallpaper', (_owner, where) => setWallpaper(where));
   // A .atmos file in the preview: what it is and asks for, installed by the button there, and its window opened.
   _filesHandle('files:package-look', async (_owner, where) => (packages ? packages.look(await _files().fileAt(where)) : null));
@@ -324,7 +324,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:unbookmark', (_owner, where) => _files().unbookmark(where));
   _filesHandle('files:rename-bookmark', (_owner, where, label) => _files().renameBookmark(where, typeof label === 'string' ? label : ''));
   _filesHandle('files:prefs', () => _filesPrefs().get());
-  // The window's own choices (hidden files, sort, a folder's view); never the switch, which is Settings'.
+  // The window's own choices (hidden files, sort, a folder's view); never the index's switch (files:set-index).
   _filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, last: change?.last, places: change?.places, preview: change?.preview, list: change?.list }));
   _filesHandle('files:copy-text', (_owner, text) => {
     if (typeof text !== 'string' || text.length > 1024 * 1024) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
@@ -335,7 +335,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:take-pending', () => _filesPending.splice(0));
 
   // ── Atmos Files' index (files-index.cjs; docs/ATMOS_FILES.md) ──
-  // Atmos Files → the drive's page → "Index my files" (Settings' until 10 Dec 2026), off by default: the
+  // Atmos Files → the drive's page → "Index my files", off by default: the
   // names, sizes and dates of the files in your home (never what's in them)
   // in $XDG_DATA_HOME/atmos/files-index (0700; its files 0600), kept by a
   // utility process of its own at the lowest priority. Off: stopped, and the
@@ -383,12 +383,12 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     try { (await _fileIndex())?.boot(); } catch (error) { console.warn(`[files] index: ${error.code || 'EFAIL'}`); }
   }
   _filesHandle('files:index-status', async () => (await _fileIndex())?.status() ?? null);
-  // The index's questions (asked in its own process), Files' window alone. "Count files
-  // in code projects" is Settings' (one switch for every answer), never the window's to choose. What comes
+  // The index's questions (asked in its own process), Files' window alone. "Index
+  // code projects" is one switch for every answer, never the asking's to choose. What comes
   // back is checked here: every file by its path,
   // exactly as a typed path is, and more (files-host.cjs indexRows) before the window sees it.
   const _indexFail = code => Object.assign(new Error('index'), { code: typeof code === 'string' && _FILES_CODE.test(code) ? code : 'EFAIL' });
-  // How the index's rows are checked: hidden names on their way only while Settings indexes them.
+  // How the index's rows are checked: hidden names on their way only while they're indexed.
   const _indexChecks = () => ({ hidden: _filesPrefs().get().index.hidden === true });
   async function _indexAsk(op, args) {
     const index = await _fileIndex();
@@ -446,7 +446,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   }
   _filesHandle('files:index-search', async (owner, query, options) => {
     if (typeof query !== 'string') throw _indexFail('EINVAL');
-    const spec = parseQuery(query); // throws EINVAL for what isn't a search (too long, control characters, too many words)
+    parseQuery(query); // throws EINVAL for what isn't a search (too long, control characters, too many words)
     // type:audio alone: every song, up to 5,000; 200 otherwise.
     const most = /^\s*type:audio\s*$/.test(query) ? 5000 : 200;
     const limit = Number.isSafeInteger(options?.limit) && options.limit > 0 && options.limit <= most ? options.limit : most;
@@ -507,7 +507,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
 
   // "Show in folder" from anywhere in Atmos (Atmos Browser's downloads; an
   // extension's main.cjs is given this same shell): Atmos Files at
-  // that folder, the item chosen there, while Files is on; else, or if Files
+  // that folder, the item chosen there; if Files
   // can't show it, the system's file manager as before.
   const _systemShowItemInFolder = shell.showItemInFolder.bind(shell);
   shell.showItemInFolder = full => {
@@ -534,7 +534,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   // gets Files' picker: a window of its own, one at a time. What's chosen is
   // checked as anything Files opens or makes (files-host.cjs pickChosen),
   // then handed back as file URIs. Only in the session, with the shell's
-  // windows and Files on; otherwise the socket isn't there and the helper
+  // windows; otherwise the socket isn't there and the helper
   // gives the request to GTK's dialog.
   const _PICK_WINDOW = 'files-pick';
   let _pick = null;          // the request shown now: { request, nonce, settle, contents }

@@ -18,6 +18,9 @@ const plain = (value, max) => (typeof value === 'string'
   ? value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
   : '');
 
+/** A name safe to give a program as one argument: not empty, not an option, no control characters. */
+const usable = (name, max = 200) => typeof name === 'string' && name.length > 0 && name.length <= max && !name.startsWith('-') && !/[\p{Cc}]/u.test(name);
+
 /**
  * The outputs to choose from: `pactl -f json list sinks` and `pactl
  * get-default-sink`. A sink with several ports you can use (one card's
@@ -26,8 +29,6 @@ const plain = (value, max) => (typeof value === 'string'
  * [{ sink, port, label, detail, current }]: `current` the default sink (and
  * its active port).
  */
-const usable = name => typeof name === 'string' && name.length > 0 && name.length <= 200 && !name.startsWith('-') && !/[\p{Cc}]/u.test(name);
-
 function readOutputs(sinksJson, defaultSink) {
   let sinks;
   try { sinks = JSON.parse(String(sinksJson || '')); } catch { return []; }
@@ -110,4 +111,4 @@ function createSound({ run }) {
   };
 }
 
-module.exports = { parseVolume, volumeArgs, readOutputs, createSound, PACTL };
+module.exports = { plain, usable, parseVolume, volumeArgs, readOutputs, createSound, PACTL };

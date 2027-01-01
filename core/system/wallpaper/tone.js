@@ -1,7 +1,7 @@
 /**
  * The wallpaper's average colour, as it shows, for the shell's windows
  * (core/theme/wallpaper-tone.js; pages/intro.js), and its colours across
- * the screen for the ambient edge light (main.js tells Atmos's plugin): sent as
+ * the screen for the ambient edge light (main.js tells the compositor): sent as
  * the wallpaper or its adjustments change, once they've settled.
  */
 import { subscribe, stillKey, averageColour, colourGrid, imageKind, screenLook } from './engine.js';

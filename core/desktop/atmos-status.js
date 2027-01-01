@@ -24,7 +24,7 @@ let extensionAttention = []; // what needs you of the plugins (describePluginAtt
 let atmosDot = { state: null, said: '' };
 const atmosDotListeners = new Set();
 function renderAtmosDot() {
-  const said = [atmosUpdate?.long, extensionAttention.length ? `Plugins: ${extensionAttention.join(', ')}` : null].filter(Boolean).join(' · ');
+  const said = [atmosUpdate, extensionAttention.length ? `Plugins: ${extensionAttention.join(', ')}` : null].filter(Boolean).join(' · ');
   atmosDot = { state: extensionAttention.length ? 'attention' : atmosUpdate ? 'update' : null, said };
   const brand = document.querySelector('#sidebar-footer.is-taskbar .sidebar-footer-brand');
   if (brand) {
@@ -45,10 +45,8 @@ export function onAtmosDot(fn) {
 /** A newer Atmos. */
 function describeAtmosUpdate(summary) {
   if (!summary?.atmosUpdate) return null;
-  const { version } = summary.atmosUpdate;
-  return { short: `${version} available`, long: `Atmos ${version} is available` };
+  return `Atmos ${summary.atmosUpdate.version} is available`;
 }
-
 
 function describePluginAttention(summary) {
   const lines = [];

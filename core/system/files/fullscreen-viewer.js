@@ -5,26 +5,10 @@
  * next or previous item in a flat list, and Shift+wheel zooms towards the
  * cursor on whichever image or video is showing.
  *
- * Two layers:
- * - findMedia() / applyZoom() are stateless helpers with no listener of
- *   their own. A caller that already owns navigation passes in the media
- *   element, the wheel event and its own current zoom, and gets the new
- *   zoom back. The caller keeps the zoom state.
- * - createFullscreenViewer() wraps those and its own wheel navigation into
- *   one instance bound to a container: for a caller that wants the whole
- *   open / navigate / zoom / close lifecycle in one place. A caller with its
- *   own wheel listener should use the helpers instead, so zoom isn't
- *   applied twice per wheel tick.
- *
- * Deliberately doesn't know about:
- * - what the items are (messages, library files…). Callers hand it
- *   [{ id, url, kind, alt? }] and are told which id is current through
- *   callbacks; anything outside the media slot stays in the caller's code.
- * - history or persistence; a caller that wants either does it in its own
- *   onOpen / onNavigate.
- * - the chrome around the media (backdrop, sidebar, close button, Escape).
- *   The instance only ever touches the one container it's given: it puts
- *   a single <img> or <video> there and listens for wheel events on it.
+ * One instance bound to a container (viewer.js's stage): it puts a single
+ * <img> or <video> there and listens for the wheel on it. What the items are,
+ * and everything around the media, is the caller's: it hands over
+ * [{ id, url, kind, alt? }] and is told which is current.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -52,7 +36,7 @@ export function findMedia(root) {
  * the transform is cleared rather than left as scale(1), so object-fit's
  * own centring isn't fighting a redundant transform.
  */
-export function applyZoom(media, e, currentZoom, { zoomMin, zoomMax, zoomSensitivity }) {
+function applyZoom(media, e, currentZoom, { zoomMin, zoomMax, zoomSensitivity }) {
   if (!media) return currentZoom;
 
   const rect = media.getBoundingClientRect();
@@ -78,7 +62,6 @@ export function applyZoom(media, e, currentZoom, { zoomMin, zoomMax, zoomSensiti
  * - onOpen(item): after open() shows the first item.
  * - onNavigate(item): after a wheel step shows a new item — the caller's cue
  *   to update anything outside the container that depends on it.
- * - onClose(): from close(); the caller still hides whatever wraps the container.
  */
 export function createFullscreenViewer(containerEl, options) {
   const {
@@ -88,7 +71,6 @@ export function createFullscreenViewer(containerEl, options) {
     zoomSensitivity,
     onOpen,
     onNavigate,
-    onClose,
   } = options;
 
   let items = [];
@@ -98,10 +80,6 @@ export function createFullscreenViewer(containerEl, options) {
 
   function current() {
     return items.find(i => i.id === currentId) || null;
-  }
-
-  function isOpen() {
-    return currentId !== null;
   }
 
   // Built as elements, not markup: an item's url and alt are only ever
@@ -138,11 +116,10 @@ export function createFullscreenViewer(containerEl, options) {
   function close() {
     currentId = null;
     items = [];
-    onClose?.();
   }
 
   function onWheel(e) {
-    if (!isOpen()) return;
+    if (currentId === null) return;
     if (e.ctrlKey) return; // a pinch-zoom gesture, not a scroll
 
     if (e.shiftKey) {
@@ -187,5 +164,5 @@ export function createFullscreenViewer(containerEl, options) {
     cooldownTimer = null;
   }
 
-  return { open, close, isOpen, current, destroy };
+  return { open, close, current, destroy };
 }

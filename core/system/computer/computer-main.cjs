@@ -1,7 +1,6 @@
 'use strict';
 /**
- * This computer, in the main process (moved out of main.js 25 Dec 2026, as
- * it was): Settings → System's About, Storage, Default apps
+ * This computer, in the main process: Settings → System's About, Storage, Default apps
  * (system-about.cjs) and Updates (system-updates.cjs).
  *
  *   createComputerMain({ electron, page, ROLE, runProgram, answer, appCatalog, openInFiles, runInTerminal })

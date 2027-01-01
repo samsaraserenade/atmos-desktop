@@ -68,10 +68,7 @@ export function registerPanelPlugin(id, config) {
     throw new Error(`panel-registry: '${id}' must provide a mount(surfaceEl, context) function`);
   }
   // Copy the descriptor so later changes by the caller cannot alter it.
-  const normalized = {
-    ...config,
-    panelAppearance: config.panelAppearance === true,
-  };
+  const normalized = { ...config };
   _plugins.set(id, normalized);
   // Its window's opacity and tint, its own (surfaces.js): as the others' the first time it's seen.
   seePanel(id);
@@ -154,7 +151,7 @@ export function isPanelPluginRegistered(id) { return _plugins.has(id); }
 
 /** The panels that can be shown (icon and label each): with the shell's windows, those with one. */
 export function listPanelPlugins() {
-  return [..._plugins.entries()].filter(([id]) => !_windowed || _windowed.has(id)).map(([id, { icon, label, panelAppearance, default: isDefault }]) => ({
-    id, icon, label, panelAppearance, default: !!isDefault,
+  return [..._plugins.entries()].filter(([id]) => !_windowed || _windowed.has(id)).map(([id, { icon, label, default: isDefault }]) => ({
+    id, icon, label, default: !!isDefault,
   }));
 }

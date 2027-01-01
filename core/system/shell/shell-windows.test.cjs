@@ -5,18 +5,15 @@ const { taskbarPlace, taskbarClick, checkMessage, TO_DESKTOP, TO_SHELL, SHELL_TI
 
 const SCREEN = { width: 3072, height: 1728 }; // 3840×2160 at 125%
 
-test('the taskbar: along the bottom; grown for a popover; its edge only while auto-hidden; away for fullscreen', () => {
+test('the taskbar: along the bottom; its edge only while auto-hidden; away for fullscreen', () => {
   assert.deepEqual(taskbarPlace(SCREEN), { x: 0, y: 1674, width: 3072, height: 54 });
-  assert.deepEqual(taskbarPlace(SCREEN, { grow: 360 }), { x: 0, y: 1314, width: 3072, height: 414 });
   assert.deepEqual(taskbarPlace(SCREEN, { fill: true }), { x: 0, y: 0, width: 3072, height: 1728 }, 'the shutdown animation: the whole screen');
   assert.deepEqual(taskbarPlace(SCREEN, { fill: true, autohide: true }), { x: 0, y: 0, width: 3072, height: 1728 });
   assert.ok(taskbarPlace(SCREEN, { fill: true, fullscreen: true }).y > 1728, 'a fullscreen window still wins');
-  assert.deepEqual(taskbarPlace(SCREEN, { grow: 99999 }).height, 654, 'grows at most 600');
   assert.deepEqual(taskbarPlace(SCREEN, { autohide: true }), { x: 0, y: 1726, width: 3072, height: 54 }, 'the bottom 2 points left to bring it back');
   assert.deepEqual(taskbarPlace(SCREEN, { autohide: true, revealed: true }), { x: 0, y: 1674, width: 3072, height: 54 });
-  assert.deepEqual(taskbarPlace(SCREEN, { autohide: true, grow: 300 }).y, 1374, 'a popover open: shown');
   assert.ok(taskbarPlace(SCREEN, { fullscreen: true }).y > 1728 + 1000, 'off the screen, never unmapped');
-  assert.ok(taskbarPlace(SCREEN, { fullscreen: true, revealed: true, grow: 200 }).y > 1728, 'a fullscreen window wins');
+  assert.ok(taskbarPlace(SCREEN, { fullscreen: true, revealed: true }).y > 1728, 'a fullscreen window wins');
 });
 
 test('a click on a native window\'s entry, as on Windows: focus, minimise when focused, put back when minimised', () => {

@@ -6,15 +6,12 @@
  * from discovery metadata, so Atmos never needs to import a plugin's
  * settings module merely to let the user disable that plugin.
  *
- * Plain pages (27 Oct; it had been
- * the only view since 19 Oct): a list of them on the left under a search, with
- * Atmos's name, version and updates at its foot (renderAtmos), the search
- * finds a setting on any page; Appearance, Desktop, Panels, Display, Hotkeys,
- * Plugins (the plugin manager: approvals, updates, what's available and
- * the sources at the top, then the installed plugins and services, each
- * by name) and System, each plain rows. Appearance is the look (29 Oct: the mode, the
- * accent, the font and Blur, then the three things Atmos draws -- Bars,
- * Windows -- each its opacity and tint): no board, no wires (27 Oct).
+ * Plain pages: a list of them on the left under a search that finds a
+ * setting on any page, with Atmos's name, version and updates at its foot
+ * (renderAtmos): Appearance (the mode, the accent, the font and Blur, then
+ * Bars and Windows, each its opacity and tint), Desktop, System, Keyboard &
+ * Mouse and Plugins (approvals, updates, what's available and the sources at
+ * the top, then the installed plugins by name).
  * Settings is Atmos's alone:
  * a plugin's
  * settings page is in its own window (panel-window.js: ⚙), or a window for
@@ -100,14 +97,11 @@ const _SEARCH_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 // Nav icon for the Desktop page.
 const _DESKTOP_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`;
 
-// Nav icon for the Panels page — a distinct bottom strip rather than a
-// left column, distinct from the workspace panel layout above.
-
-// Nav icon for the Appearance page -- a paint brush.
 const _SYSTEM_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10a11 11 0 0 1 15 0"/><path d="M7.5 13.2a6.6 6.6 0 0 1 9 0"/><path d="M10.5 16.4a2.2 2.2 0 0 1 3 0"/><path d="M12 19.5h.01" stroke-width="2.4"/></svg>`;
+// Nav icon for the Appearance page -- a paint brush.
 const _APPEARANCE_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.37 2.63 14 7l-1.5 4L9 13.5l-3.5 3.5 3.5 3.5L12.5 17l4-1.5 4.37-4.37a2.12 2.12 0 0 0-3-3z"/><path d="M9 13.5 3 21"/></svg>`;
 
-// ── Atmos, at the top of the page list ───────────────────────────────────
+// ── Atmos, at the foot of the page list ───────────────────────────────────
 const APP_NAME = 'ATMOS';
 
 let _versionPromise = null;
@@ -175,8 +169,7 @@ function _build() {
         </div>
       </div>
     </div>`;
-  // The search at the top of the page list, nothing over it; Atmos's name with its version and updates at its foot
-  // (11 Nov: the × and the wordmark at the top gone, the search alone there, Atmos beside the version).
+  // The search at the top of the page list, nothing over it; Atmos's name with its version and updates at its foot.
   view.atmosEl = document.createElement('section');
   view.atmosEl.className = 'sm-atmos';
   view.atmosEl.id = 'sm-atmos';
@@ -476,7 +469,6 @@ function _unmountPages() {
   _pagesEl?.replaceChildren();
 }
 
-/** The page showing: one of the pages drawn once, or the list page (drawn now). */
 function _drawSystem() {
   if (!_systemBody || !(view.searchTerm || view.page === _SYSTEM_PAGE_ID)) return;
   const body = _systemBody;
@@ -484,6 +476,7 @@ function _drawSystem() {
   void renderSystemPage(body, _pagesContext, () => { if (view.searchTerm && body.isConnected) _applySearch(); });
 }
 
+/** The page showing: one of the pages drawn once, or the list page (drawn now). */
 function _showPage() {
   if (!view.overlay) return;
   _drawSystem();
@@ -590,7 +583,7 @@ export function openPluginManager() {
 }
 
 // Settings' pages by the names the command bar uses (command-list.js: SETTINGS_PAGES), and their names before 28 Oct.
-// "atmos" (it was a page, then a card) is Atmos's block at the top of the list.
+// "atmos" (it was a page, then a card) is Atmos's block at the foot of the list.
 const _PAGES_BY_NAME = Object.freeze({
   appearance: _APPEARANCE_PAGE_ID, desktop: _DESKTOP_PAGE_ID, keyboard: _HOTKEYS_PAGE_ID,
   extensions: EXTENSIONS_PAGE_ID, display: _DESKTOP_PAGE_ID, scale: _DESKTOP_PAGE_ID, screen: _DESKTOP_PAGE_ID, cursor: _HOTKEYS_PAGE_ID, mouse: _HOTKEYS_PAGE_ID,

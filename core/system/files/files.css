@@ -57,7 +57,7 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-tab { display:flex; align-items:center; min-width:0; max-width:220px; border-radius:7px; color:rgba(var(--ink-rgb),.55); }
 .files-tab:hover { background:rgba(var(--ink-rgb),.05); color:rgba(var(--ink-rgb),.8); }
 .files-tab.active { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
-/* A tab dragged along the strip (files-app.js holdTab): the others slide aside. */
+/* A tab dragged along the strip (sdk/tab-drag.js): the others slide aside. */
 .files-tabs.is-dragging .files-tab:not(.dragging) { transition:transform .16s cubic-bezier(.2, .7, .2, 1), background .1s, color .1s; }
 .files-tab.dragging { z-index:2; background:rgba(var(--ink-rgb),.12); color:rgb(var(--ink-rgb)); box-shadow:0 4px 14px rgba(0,0,0,.35); }
 .files-tab-name { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:6px 4px 6px 11px; border:0; background:none; font-weight:500; font-size:.72rem; cursor:default; }

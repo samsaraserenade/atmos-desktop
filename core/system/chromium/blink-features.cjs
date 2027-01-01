@@ -38,4 +38,4 @@ function addToSwitch(commandLine, name, features) {
 const enableBlinkFeatures = commandLine => addToSwitch(commandLine, 'enable-blink-features', BLINK_FEATURES);
 const disableFeatures = commandLine => addToSwitch(commandLine, 'disable-features', DISABLED_FEATURES);
 
-module.exports = { BLINK_FEATURES, DISABLED_FEATURES, enableBlinkFeatures, disableFeatures };
+module.exports = { BLINK_FEATURES, enableBlinkFeatures, disableFeatures };

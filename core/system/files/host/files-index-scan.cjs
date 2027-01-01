@@ -29,7 +29,7 @@
  * inside a project or beside a manifest), one in `exclude`. A hidden name
  * (a dot name) is passed over unless `hidden` (F.skipHidden). A row whose name is gone from its folder
  * waits for the end of the pass: if its device and inode turn up elsewhere
- * first, the row moves there (its facts and everything under it with it);
+ * first, the row moves there (everything under it with it);
  * otherwise it's deleted then.
  */
 const F = require('./files-index-facts.cjs');
@@ -48,9 +48,8 @@ function createPass({ fs, store, root, rootDev, exclude = [], caps = CAPS, now =
   let entryCount = null; // rows in the index, once one is to be added
   const lstat = path => fs.lstatSync(Buffer.from(path, 'latin1'), { bigint: false });
 
-  // A folder to visit: { id, path, depth, top, repo, force }.
-  // top: the top-level folder's name under the root ('~' at the root);
-  // repo: the project it's in (or null); force: facts and repo set again
+  // A folder to visit: { id, path, depth, repo, force }.
+  // repo: the project it's in (or null); force: repo set again
   // for everything in it (it moved, or became or stopped being a project).
   const stack = [];
   const contextOf = id => {
@@ -59,18 +58,17 @@ function createPass({ fs, store, root, rootDev, exclude = [], caps = CAPS, now =
     const rel = path === root ? '' : path.slice(root === '/' ? 1 : root.length + 1);
     const parts = rel ? rel.split('/') : [];
     const row = store.get(id);
-    return { id, path, depth: parts.length, top: parts.length ? textOf(parts[0]) : '~', repo: row?.repo ?? null, force: false };
+    return { id, path, depth: parts.length, repo: row?.repo ?? null, force: false };
   };
   if (from) {
     for (const id of from) { const ctx = contextOf(id); if (ctx) { ctx.names = names?.get(id) ?? null; stack.push(ctx); } }
   } else {
     const stat = lstat(root);
     const row = store.root(root, stat);
-    stack.push({ id: row.id, path: root, depth: 0, top: '~', repo: null, force: false });
+    stack.push({ id: row.id, path: root, depth: 0, repo: null, force: false });
   }
 
   const relText = path => textOf(path === root ? '' : path.slice(root === '/' ? 1 : root.length + 1));
-  const factsFor = (name, top, stat) => F.factsOf({ name: textOf(name), top, mtime: stat.mtimeMs, size: stat.size }, now());
 
   // Whether a row's stored path no longer holds it (so it may move where its inode is now).
   function stale(row) {
@@ -83,26 +81,23 @@ function createPass({ fs, store, root, rootDev, exclude = [], caps = CAPS, now =
   /** One entry found in its folder compared with its row (`existing`, if any), and the differences written. */
   function compare(ctx, name, stat, kind, existing, repo, force) {
     counts.seen++;
-    const top = ctx.depth === 0 ? (kind === KIND.folder ? textOf(name) : '~') : ctx.top;
     if (existing && existing.ino === stat.ino && existing.dev === stat.dev && existing.kind === kind) {
       const changed = existing.size !== stat.size || existing.mtime !== Math.floor(stat.mtimeMs);
       if (kind !== KIND.folder && changed) { store.update(existing.id, { kind, size: stat.size, mtime: Math.floor(stat.mtimeMs), dev: stat.dev, ino: stat.ino }); counts.changed++; }
       if (force && existing.repo !== repo && kind !== KIND.folder) store.setRepo(existing.id, repo);
-      if (kind === KIND.file && (changed || force)) store.setFacts(existing.id, factsFor(name, top, stat));
       if (kind === KIND.folder && (recurse === 'all' || force)) push(ctx, existing.id, name, repo, force);
       return;
     }
     if (existing && existing.kind === kind) {
-      // Replaced at the same name (an editor saving through a new file, say): the same row, so its facts stay.
+      // Replaced at the same name (an editor saving through a new file, say): the same row.
       store.update(existing.id, { kind, size: kind === KIND.folder ? 0 : stat.size, mtime: kind === KIND.folder ? -1 : Math.floor(stat.mtimeMs), dev: stat.dev, ino: stat.ino });
       if (existing.repo !== repo && kind !== KIND.folder) store.setRepo(existing.id, repo);
       counts.changed++;
-      if (kind === KIND.file) store.setFacts(existing.id, factsFor(name, top, stat));
       if (kind === KIND.folder) push(ctx, existing.id, name, repo, true);
       return;
     }
     if (existing) { store.remove(existing.id); counts.removed++; } // a file became a folder, or the other way
-    // New here: a row of the same inode found gone elsewhere moves here (keeping its facts); else a new row.
+    // New here: a row of the same inode found gone elsewhere moves here; else a new row.
     const candidate = store.byInode(stat.dev, stat.ino).find(other => other.kind === kind && other.id !== ctx.id && stale(other));
     let id;
     if (candidate) {
@@ -119,7 +114,6 @@ function createPass({ fs, store, root, rootDev, exclude = [], caps = CAPS, now =
       entryCount++;
       counts.added++;
     }
-    if (kind === KIND.file) store.setFacts(id, factsFor(name, top, stat));
     if (kind === KIND.folder) { push(ctx, id, name, repo, !!candidate); if (!candidate) newFolders.push(id); }
   }
 
@@ -227,7 +221,7 @@ function createPass({ fs, store, root, rootDev, exclude = [], caps = CAPS, now =
   function push(ctx, id, name, repo, force) {
     if (ctx.depth + 1 >= caps.maxDepth) { counts.tooDeep++; return; }
     const path = ctx.path === '/' ? `/${name}` : `${ctx.path}/${name}`;
-    stack.push({ id, path, depth: ctx.depth + 1, top: ctx.depth === 0 ? textOf(name) : ctx.top, repo, force });
+    stack.push({ id, path, depth: ctx.depth + 1, repo, force });
   }
 
   function finish() {
@@ -255,7 +249,6 @@ function createPass({ fs, store, root, rootDev, exclude = [], caps = CAPS, now =
       finish();
       return true;
     },
-    elapsed: () => now() - startedAt,
   };
 }
 

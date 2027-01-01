@@ -1,7 +1,6 @@
 'use strict';
 /**
- * What Atmos's pages are told of each plugin (moved out of main.js 25 Dec
- * 2026, as it was): the lists they load from, and for Settings what it may do,
+ * What Atmos's pages are told of each plugin: the lists they load from, and for Settings what it may do,
  * what it shares with the others and who made it. And who may call whom
  * (invoke-authorizer.cjs), since both read the same declarations.
  *

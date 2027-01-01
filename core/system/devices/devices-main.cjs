@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The computer's devices in the main process (moved out of main.js 25 Dec
- * 2026, as it was): the screen's scale, the pointer, the keyboard's layout,
+ * The computer's devices in the main process: the screen's scale, the pointer, the keyboard's layout,
  * the mouse, the sound, and Settings → System's Wi-Fi, Bluetooth, power,
  * brightness, microphones and speakers. Each is read and set through the
  * system's own service (the files beside this); what's kept for the next

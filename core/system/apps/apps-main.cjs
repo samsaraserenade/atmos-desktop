@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The installed apps in the main process (moved out of main.js 29 Dec 2026,
- * as it was): the list of them, and starting one. How they're read is
+ * The installed apps in the main process: the list of them, and starting one. How they're read is
  * core/system/apps/desktop-entries.cjs.
  *
  *   createAppsMain({ page, ROLE, hyprEval })

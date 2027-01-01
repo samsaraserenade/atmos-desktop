@@ -153,10 +153,6 @@ export function managerButton(action, label, { key, primary = false, busyLabel =
   return `<button type="button" class="${primary ? 'sm-restart-button' : 'sm-trust-secondary'}" data-manager-action="${action}"${busy ? ' disabled' : ''}>${escapeHtml(busy && busyLabel ? busyLabel : label)}</button>`;
 }
 
-/**
- * Optional plugins a row's plugin can use (its optional dependencies
- * that a source has and that aren't installed), each with its own Install.
- */
 /** What a plugin waiting for a restart needs and nothing brings (status.missing): said at once. */
 export function missingHtml(key) {
   const item = (manager.latest?.status?.missing || []).find(entry => `${entry.kind}:${entry.id}` === key);
@@ -172,6 +168,10 @@ export function fileResultsHtml() {
     : `<div class="sm-trust-note">${escapeHtml(result.file)}: ${escapeHtml((result.changes || []).map(change => `${change.displayName || change.id} ${change.version}`).join(', '))}, ${(result.changes || []).every(change => change.now) ? 'installed' : 'installed at the next restart'}</div>`)).join('')}</div>`;
 }
 
+/**
+ * Optional plugins a row's plugin can use (its optional dependencies
+ * that a source has and that aren't installed), each with its own Install.
+ */
 export function optionalOffersHtml(key) {
   const offers = manager.latest?.status?.optional?.[key] || [];
   return offers.map(offer => {
@@ -188,13 +188,6 @@ export function optionalOffersHtml(key) {
 
 /** The manager's buttons, switches and forms on the page just drawn (Plugins, or Atmos's own). */
 export function wireManagerActions() {
-  view.headerActionsEl.querySelectorAll('[data-extensions-mode]').forEach(button => button.addEventListener('click', () => {
-    if (manager.mode === button.dataset.extensionsMode) return;
-    manager.mode = button.dataset.extensionsMode;
-    view.searchTerm = '';
-    view.searchEl.value = '';
-    view.renderList();
-  }));
   view.listEl.querySelector('.sm-manager-add-source')?.addEventListener('submit', event => {
     event.preventDefault();
     view.listEl.querySelector('.sm-manager-add-source [data-manager-action="add-source"]')?.click();
@@ -204,7 +197,7 @@ export function wireManagerActions() {
     .forEach(button => button.addEventListener('click', event => onManagerAction(event, button)));
 }
 
-/** A manager button pressed: on a page, or in Atmos's own block above the page list. */
+/** A manager button pressed: on a page, or in Atmos's own block below the page list. */
 export function onManagerAction(event, button) {
   event.preventDefault();
   const action = button.dataset.managerAction;

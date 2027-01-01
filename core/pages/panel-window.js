@@ -20,12 +20,12 @@
  * page all there is. Nothing of them is drawn on a panel's own window.
  */
 import { followLook } from './look.js';
+import { ICON_DATA } from '../shared/icons.js';
 import { forwardAtmosKeys } from '../keys/window-keys.js';
 import { snapLayoutsOnHover } from '../desktop/snap-layouts-hover.js';
 
 const api = window.atmosCore?.panelWindow;
 const body = document.getElementById('panel-body');
-const ICON_DATA = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/]+=*$/;
 
 followLook();
 

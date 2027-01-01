@@ -10,10 +10,11 @@
  *
  * Commands are Atmos's own (CORE_COMMANDS) and those plugins declare in
  * "contributes.commands" (SDK 1.3), all listed, by what's showing: the
- * panel the bar is for, other panels, widgets, Atmos's own, then
+ * panel the bar is for, other panels, Atmos's own, then
  * plugins with nothing showing (by name), each under a heading. Nothing
  * typed lists the apps alone; "rev/" or "/" alone, those commands.
  */
+import { ICON_DATA } from '../shared/icons.js';
 import { sumAnswer } from './sum.js';
 
 export const PREFIX = 'rev/';
@@ -60,7 +61,7 @@ const AT_REST = Object.freeze(['terminal', 'files', 'device-monitor', 'settings'
 /** rev/terminal: Atmos's Terminal panel, listed only where it is (Linux; `suggest`'s `terminal`). */
 const TERMINAL_COMMAND = Object.freeze({ name: 'terminal', label: 'Terminal', glyph: 'terminal', args: 'new', about: 'Open the terminal, or a new tab in it', optionalArgs: true });
 
-/** rev/files: Atmos Files, listed only where it is (Linux, switched on; `suggest`'s `files`); a folder's path opens a tab there. */
+/** rev/files: Atmos Files, listed only where it is (Linux; `suggest`'s `files`); a folder's path opens a tab there. */
 const FILES_COMMAND = Object.freeze({ name: 'files', label: 'Files', glyph: 'folder', args: 'folder', about: 'Open Atmos Files, or a folder in it', optionalArgs: true });
 
 /**
@@ -71,12 +72,12 @@ const FILES_COMMAND = Object.freeze({ name: 'files', label: 'Files', glyph: 'fol
  */
 const FIND_COMMAND = Object.freeze({ name: 'find', label: 'Find files', glyph: 'search', args: 'name', about: 'Find files in your home by name (ext:png, in:Music, -draft…)', takesArgs: true, aliases: ['locate'] });
 
+const INTRO_COMMAND = Object.freeze({ name: 'intro', label: 'Preview the shutdown animation', glyph: 'play', about: 'Play it, and come back' });
 /**
  * rev/restack: Atmos's windows put right (main.js shell:restack), with the
  * shell's windows (`suggest`'s `restack`): re-stacked, back on the screen,
  * nothing held, so a stuck window never needs a log-out.
  */
-const INTRO_COMMAND = Object.freeze({ name: 'intro', label: 'Preview the shutdown animation', glyph: 'play', about: 'Play it, and come back' });
 const RESTACK_COMMAND = Object.freeze({ name: 'restack', label: 'Put Atmos\u2019s windows right', glyph: 'windows', about: 'Put Atmos\u2019s windows right: on top as they should be, back on the screen, nothing stuck', aliases: ['reset-windows'] });
 
 /** sort (order until 31 Dec 2026, and still): your windows side by side, none over another, and `sort undo` back (main.js shell:order-windows), with the shell's windows. */
@@ -86,9 +87,9 @@ const ORDER_CHOICES = Object.freeze([
   { id: 'undo', label: 'Undo Sort Windows', about: 'Put them back where they were' },
 ].map(Object.freeze));
 
-/** rev/screenshot: the snipping tool, in the Atmos session on Linux (`suggest`'s `screenshot`). */
 /** rev/record: the screen recorder (linux/programs/atmos-record), in the Atmos session on Linux, as rev/screenshot is. */
 const RECORD_COMMAND = Object.freeze({ name: 'record', label: 'Record the screen', glyph: 'video', about: 'Start or stop recording the screen (Super+Shift+R)', aliases: ['recording', 'video'] });
+/** rev/screenshot: the snipping tool, in the Atmos session on Linux (`suggest`'s `screenshot`). */
 const SCREENSHOT_COMMAND = Object.freeze({ name: 'screenshot', label: 'Screenshot', glyph: 'camera', args: 'region|window|screen', about: 'Take a screenshot (Super+Shift+S)', optionalArgs: true, aliases: ['snip'] });
 const SCREENSHOT_MODES = Object.freeze([
   { id: 'region', label: 'Region', about: 'Drag an area, or click a window' },
@@ -128,7 +129,6 @@ const VOLUME_LEVELS = Object.freeze([25, 50, 75, 100]);
 export const FONT_ROWS = 12;
 /** How many installed apps a name lists at once. */
 const APP_ROWS = 8;
-const ICON_DATA = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/]+=*$/;
 
 /**
  * Installed apps (desktop-entries.cjs) for what's typed: { starts, words },
@@ -285,7 +285,7 @@ function targetMatches(query, targets) {
 /**
  * Every command in the order the bar lists them, each with `source` (the
  * plugin's "plugin:<id>", or null for Atmos's own), `sourceLabel`,
- * * `rank`. `sources` is what plugin-frame-host.js extensionCommandSources()
+ * `rank`. `sources` is what plugin-frame-host.js extensionCommandSources()
  * gives: [{ plugin, label, rank, commands }]; `power`, `terminal` and
  * `screenshot`, whether the power commands (POWER_COMMANDS), rev/terminal
  * and rev/screenshot are listed.
@@ -296,7 +296,7 @@ export function commandList(sources = [], { power = false, terminal = false, fil
   const sorted = [...sources].sort((a, b) => a.rank - b.rank || String(a.label).localeCompare(String(b.label)));
   return [
     ...sorted.filter(source => source.rank < CORE_RANK).flatMap(of),
-    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(restack ? [ORDER_COMMAND, RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power && restack ? [POWER_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, sourceCommunity: false, rank: CORE_RANK })),
+    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(restack ? [ORDER_COMMAND, RESTACK_COMMAND, INTRO_COMMAND] : []), ...(power && restack ? [POWER_COMMAND] : []), ...(power ? POWER_COMMANDS : [])].map(command => ({ ...command, source: null, sourceLabel: null, rank: CORE_RANK })),
     ...sorted.filter(source => source.rank > CORE_RANK).flatMap(of),
   ];
 }
@@ -433,35 +433,6 @@ function preferring(commands, prefer) {
 }
 
 /**
- * What the bar lists for `text`:
- *   { parsed, rows, ask, options }
- *   rows     { title, hint, sub, source, action, danger, stale, enter, tab }
- *            where enter and tab are { run: { command, target } } (Atmos's),
- *            { run: { command, source, args, value } } (a plugin's) or
- *            { complete: text, prefer? }, and tab may be null (nothing to
- *            complete: Tab moves on); stale: a plugin's row answering
- *            what was typed before (Enter waits for the answer to this);
- *            or { heading } / { note }
- *   ask      { source, name, args }: the plugin to ask what to list
- *            (its command declares "suggests"), or null
- *   options  the options that plugin offers, as it last said
- *
- *   panels        [{ id, label }] the panels there are (panel-registry.js)
- *   activePanel   the id of the one showing
- *   pages         Settings' pages (SETTINGS_PAGES)
- *   sources       plugins' commands (commandList())
- *   fetched       the plugin's last answer for its command:
- *                 { source, name, args, rows, options } (cleanSuggestions())
- *   prefer        { name, source }: which command the text means when two
- *                 plugins declare its name (the row that completed it)
- *   power         whether the power commands are listed (the Atmos session on Linux)
- *   terminal      whether rev/terminal is listed (Linux)
- *   files         whether rev/files is listed (Linux, Atmos Files switched on)
- *   screenshot    whether rev/screenshot is listed (the Atmos session on Linux)
- *   audio         { outputs, volume }: the sound as sound.cjs says, each
- *                 null until it's read; rev/output and rev/volume are listed with it
- */
-/**
  * rev/theme: every theme with nothing typed, else those whose name starts so.
  * `themes`: { list: [{ id, label }], current }.
  */
@@ -563,6 +534,35 @@ function volumeRows(args, audio) {
   return [{ note: 'Volume takes a level from 0 to 100, or mute.' }];
 }
 
+/**
+ * What the bar lists for `text`:
+ *   { parsed, rows, ask, options }
+ *   rows     { title, hint, sub, source, action, danger, stale, enter, tab }
+ *            where enter and tab are { run: { command, target } } (Atmos's),
+ *            { run: { command, source, args, value } } (a plugin's) or
+ *            { complete: text, prefer? }, and tab may be null (nothing to
+ *            complete: Tab moves on); stale: a plugin's row answering
+ *            what was typed before (Enter waits for the answer to this);
+ *            or { heading } / { note }
+ *   ask      { source, name, args }: the plugin to ask what to list
+ *            (its command declares "suggests"), or null
+ *   options  the options that plugin offers, as it last said
+ *
+ *   panels        [{ id, label }] the panels there are (panel-registry.js)
+ *   activePanel   the id of the one showing
+ *   pages         Settings' pages (SETTINGS_PAGES)
+ *   sources       plugins' commands (commandList())
+ *   fetched       the plugin's last answer for its command:
+ *                 { source, name, args, rows, options } (cleanSuggestions())
+ *   prefer        { name, source }: which command the text means when two
+ *                 plugins declare its name (the row that completed it)
+ *   power         whether the power commands are listed (the Atmos session on Linux)
+ *   terminal      whether rev/terminal is listed (Linux)
+ *   files         whether rev/files is listed (Linux, Atmos Files switched on)
+ *   screenshot    whether rev/screenshot is listed (the Atmos session on Linux)
+ *   audio         { outputs, volume }: the sound as sound.cjs says, each
+ *                 null until it's read; rev/output and rev/volume are listed with it
+ */
 export function suggest(text, { panels = [], activePanel = null, pages = SETTINGS_PAGES, sources = [], fetched = null, prefer = null, power = false, terminal = false, files = false, screenshot = false, restack = false, themes = null, colours = null, fonts = null, scale = null, apps = null, found = null, audio = null } = {}) {
   const commands = commandList(sources, { power, terminal, files, screenshot, scale: !!scale, restack, audio: !!audio });
   const parsed = parseCommand(text, preferring(commands, prefer));

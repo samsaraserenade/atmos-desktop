@@ -1,7 +1,6 @@
 'use strict';
 /**
- * Plugins switched on and off, approved, and stopped while Atmos runs
- * (moved out of main.js 25 Dec 2026, as it was). Whether one may run is the
+ * Plugins switched on and off, approved, and stopped while Atmos runs. Whether one may run is the
  * trust check's to say (plugin-trust.cjs); this acts on it.
  *
  *   createPluginRunning({ page, ROLE, catalog, frames, trust(), ... })

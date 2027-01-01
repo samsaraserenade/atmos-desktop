@@ -3,8 +3,7 @@
  * fontconfig lists them (system-fonts.cjs), grouped, searchable, each set in
  * its own face. Default is JetBrains Mono when it's installed (else the
  * system's sans-serif: the stack skips a family that isn't there), and
- * "System Sans-serif" is fontconfig's. Pure, tested on its own. Windows
- * keeps appearance.js's own list.
+ * "System Sans-serif" is fontconfig's. Pure, tested on its own.
  */
 
 const SYSTEM_PREFIX = 'system:';

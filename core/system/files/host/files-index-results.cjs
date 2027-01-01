@@ -12,7 +12,7 @@
  *   - inside the folder indexed (your home's real path), never inside one
  *     of Atmos's own (its data, caches, the thumbnail cache, the index) or
  *     /proc /sys /dev, and, unless hidden files and folders are indexed
- *     (Settings' "Include hidden folders": `hidden`, the main process's
+ *     ("Index hidden folders": `hidden`, the main process's
  *     own setting, never the window's), no hidden name on the way under it
  *     (the index then holds none: a row that does was put there by hand);
  *   - every folder on the way a real one (its parent's real path is its

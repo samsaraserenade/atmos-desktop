@@ -13,21 +13,12 @@ const path = require('path');
 const zlib = require('zlib');
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-let table = null;
-function crc32(bytes) {
-  if (typeof zlib.crc32 === 'function') return zlib.crc32(bytes) >>> 0;
-  table ??= Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) c = table[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 function chunk(type, data) {
   const head = Buffer.alloc(8);
   head.writeUInt32BE(data.length, 0);
   head.write(type, 4, 'latin1');
   const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+  crc.writeUInt32BE(zlib.crc32(Buffer.concat([head.subarray(4), data])), 0);
   return Buffer.concat([head, data, crc]);
 }
 
@@ -150,4 +141,4 @@ function cropRgb(frame, { x, y, width, height }) {
   return out;
 }
 
-module.exports = { encodePng, encodePngOnWorkers, encodeBand, cropRgb, crc32 };
+module.exports = { encodePng, encodePngOnWorkers, encodeBand, cropRgb };

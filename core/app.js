@@ -37,7 +37,7 @@ try {
 }
 
 // The system services' Appearance settings, once state is loaded, then their
-// boot hooks (the background layer: Audio and Wallpaper).
+// boot hooks (the background layer: Wallpaper).
 await loadSystemSettings();
 await loadSystemBoot();
 
@@ -69,7 +69,7 @@ ensureDefaultPanelPlugin();
 
 // The desktop as a canvas: a press on the bare desktop, held, moves the apps' windows with the pointer (in the session).
 startCanvasPan();
-// Its right-click menu's own controls (Show all windows, Show desktop, Screenshot, Lock), in the session.
+// Its right-click menu's own controls (Show all windows, Show desktop, Snap to grid), in the session.
 void startDesktopMenu();
 
 // After an upgrade, plugins are downloaded in the background; once they

@@ -4,10 +4,7 @@
  * page, a plugin's frame, a web page in Atmos Browser) opens it; Alt+\
  * or Esc closes it. Where it opens:
  *
- *   panel (the default)  over the bottom bar of the panel you're in, when
- *       the panel says where its bar is (atmos.commands.bar), else as a bar
- *       of Atmos's own along the panel's bottom. The list rises above it,
- *       as wide as the panel.
+ *   taskbar   in this page's own taskbar, when the shell's windows are off.
  *   window    with the shell's windows (the Atmos session on Hyprland), a
  *       window of its own above the taskbar (launcher/bar.js), over any
  *       app, with the keyboard while it's open (shell-host.cjs showBar,
@@ -510,7 +507,6 @@ async function runPlugin({ command, source, args, value }, index, go) {
   if (reply.done) flash(reply.done, where, back?.tagName === 'IFRAME' ? FLASH_OVER_FRAME_MS : FLASH_MS);
 }
 
-/** Do one of Atmos's commands. The bar closes first. */
 /** rev/volume's choice: 'mute' toggles; a level sets it and takes the mute off (there's no icon to say it's still on). */
 async function setVolume(target) {
   const tray = window.atmosCore?.tray;
@@ -519,6 +515,7 @@ async function setVolume(target) {
   return value?.muted ? tray.toggleMute() : value;
 }
 
+/** Do one of Atmos's commands. The bar closes first. */
 function run({ command, target }, go = false) {
   const app = command === 'switch' ? target : command === 'terminal' ? TERMINAL_PANEL_ID : command === 'files' ? FILES_PANEL_ID : null;
   if (app) {
@@ -558,7 +555,6 @@ function run({ command, target }, go = false) {
     Promise.resolve(detail.said).then(said => { if (said) flash(said, where); }, () => {});
     return;
   }
-  // Settings' own setters: saved as Settings saves them (persist.js, the main process's store).
   // An installed app: Core starts it (main.js apps:launch; Hyprland, on Hyprland).
   if (command === 'launch') {
     const where = barRect();
@@ -569,6 +565,7 @@ function run({ command, target }, go = false) {
       .catch(error => flash(error.message, where));
     return;
   }
+  // Settings' own setters: saved as Settings saves them (persist.js, the main process's store).
   // Never without a choice (an Enter on the name lists them: takesArgs).
   if (['theme', 'colour', 'font', 'scale', 'output', 'volume'].includes(command) && !target) return;
   if (command === 'theme') {
@@ -825,7 +822,7 @@ export function openCommandBar(text = '', { from = null, options: preset = null,
     fetched = null;
     userOptions = {};
     optionsFor = '';
-    // Settings covers the workspace: the bar is for going somewhere else (not its own window, 7b: that stays, as an app's).
+    // Settings covers the workspace: the bar is for going somewhere else (not its own window: that stays, as an app's).
     settingsMenu().then(menu => { if (menu.isSettingsMenuOpen() && !menu.settingsInWindow()) menu.closeSettingsMenu(); }).catch(() => {});
   }
   presetOptions = preset && Object.keys(preset).length ? cleanOptionValues(preset) : null;

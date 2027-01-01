@@ -27,6 +27,7 @@
 'use strict';
 
 const path = require('node:path');
+const { plain, usable, parseVolume } = require('./sound.cjs');
 
 const NMCLI = '/usr/bin/nmcli';
 const BLUETOOTHCTL = '/usr/bin/bluetoothctl';
@@ -44,12 +45,6 @@ const MAX_DEVICES = 60;
 const MAX_SOURCES = 32;
 const MAC = /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/;
 const PROFILES = Object.freeze(['power-saver', 'balanced', 'performance']);
-
-const plain = (value, max) => (typeof value === 'string'
-  ? value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
-  : '');
-/** A name safe to give a program as one argument: not empty, not an option, no control characters. */
-const usable = (name, max = 200) => typeof name === 'string' && name.length > 0 && name.length <= max && !name.startsWith('-') && !/[\p{Cc}]/u.test(name);
 
 /** nmcli's terse fields: "a:b\:c" → ['a', 'b:c']. */
 function terseFields(line) {
@@ -212,12 +207,6 @@ function readOutputs(json, chosen) {
     .map(sink => ({ sink: sink.name, label: plain(sink.description, 80) || plain(sink.name, 80), current: sink.name === current }));
 }
 
-/** "Volume: 0.40 [MUTED]" (wpctl) → { percent: 40, muted: true }, or null. */
-function parseVolume(text) {
-  const match = /Volume:\s*([\d.]+)(\s*\[MUTED\])?/.exec(String(text || ''));
-  return match ? { percent: Math.round(Number(match[1]) * 100), muted: !!match[2] } : null;
-}
-
 /**
  * The system's parts. `run(file, args, { input })` → { code, stdout, stderr } (never throws), `exists(file)`,
  * `list(dir)` → names (or []), `readFile(file)` → text or null.
@@ -373,7 +362,7 @@ function createSystemSettings({ run: start, exists, list, readFile }) {
         const choices = PROFILES.filter(name => new RegExp(`^\\s*\\*?\\s*${name}:`, 'm').test(listed.stdout));
         if (got.code === 0 && PROFILES.includes(got.stdout.trim())) profile = { current: got.stdout.trim(), choices };
       }
-      return { ...supply, profile, profilesMissing: !exists(POWERPROFILESCTL) };
+      return { ...supply, profile };
     },
     async setProfile(name) {
       if (!PROFILES.includes(name) || !exists(POWERPROFILESCTL)) return { error: 'Not a power mode' };

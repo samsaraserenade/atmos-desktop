@@ -59,10 +59,10 @@ function sendAppearance() {
     // A family whose name the shell's check wouldn't take (a character it
     // doesn't allow): the system's sans-serif there instead.
     font: font && font.length <= 400 && FONT.test(font) ? font : 'sans-serif',
-    // The accent (29 Oct: the bell's count, a choice on), #rrggbb, or none.
+    // The accent (a choice on), #rrggbb, or none.
     ...(/^#[0-9a-f]{6}$/i.test(value('--accent')) ? { accent: value('--accent') } : {}),
     shellOpacity: opacity('--shell-opacity', 0.88),
-    // Hyprland's one blur .
+    // Hyprland's one blur.
     shellBlur: getBlur(),
     // Every window's corners (px; the theme's): Hyprland's (window-look.cjs tellCorners) and
     // what Atmos's own windows draw (look.js --window-radius).
@@ -77,7 +77,7 @@ function sendAppearance() {
     shadow: shownShadowTargets().filter(id => id === 'taskbar' || id === 'windows'),
     shadowApps: shownShadowTargets().filter(id => id.startsWith('app:')).map(id => id.slice(4)),
     // Atmos's semantic colours (Settings → Appearance: positive, negative, neutral): an app in its own
-    // window draws with them too (Finance's candles), as the desktop's widgets do.
+    // window draws with them too (Finance's candles).
     semantic: getSemanticColors(),
   });
 }

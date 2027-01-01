@@ -28,14 +28,14 @@ test('closing: off the list; the showing one replaced by the most recent other',
   assert.deepEqual(open.close('nope', { active: 'music' }), { closed: false, next: null });
 });
 
-test('the last one open stays; removed plugins forgotten', async () => {
+test('the last one open stays', async () => {
   const { createOpenPanels } = await load();
   const open = createOpenPanels();
   open.shown('browser');
   assert.deepEqual(open.close('browser', { active: 'browser' }), { closed: false, next: null });
   assert.deepEqual(open.list(), ['browser']);
   open.shown('finance');
-  open.keep(['finance']);
+  open.close('browser', { active: 'finance' });
   assert.deepEqual(open.list(), ['finance']);
   open.shown('chat');
   assert.deepEqual(open.close('chat', { recent: [], active: 'chat' }), { closed: true, next: 'finance' }, 'no recent order known: the last open');

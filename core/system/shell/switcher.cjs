@@ -16,23 +16,21 @@ const { MINIMISED, SHELL_TITLES } = require('./shell-windows.cjs');
 
 const SHELL = new Set(Object.values(SHELL_TITLES));
 
-/**
- * The entries for `windows` (the window model's list): [{ kind: 'window', address, label, icon, minimised, community }].
- * `community`: a sandboxed plugin's panel's window (Core's record of it: main.js _withIcons), marked
- * on its tile; never a native app's window.
- */
 /** A window's width over its height, within what a tile can show (a sliver of a window as wide as the screen, or as tall). */
 function aspectOf(size) {
   if (!Array.isArray(size) || !(size[0] > 0) || !(size[1] > 0)) return null;
   return Math.round(Math.max(0.25, Math.min(4, size[0] / size[1])) * 1000) / 1000;
 }
 
+/**
+ * The entries for `windows` (the window model's list): [{ kind: 'window', address, label, icon, minimised }],
+ * most recent first, as that list is.
+ */
 function switcherEntries({ windows = [], selfPid }) {
   const ours = window => window.kind === 'atmos' && window.pid === selfPid;
-  const listed = windows.filter(window => window.mapped !== false && !(ours(window) && SHELL.has(window.title)));
-  const byRecent = [...listed].sort((a, b) => (a.focusHistoryID ?? 99) - (b.focusHistoryID ?? 99));
+  const listed = windows.filter(window => !(ours(window) && SHELL.has(window.title)));
   const entries = [];
-  for (const window of byRecent) {
+  for (const window of listed) {
     const minimised = window.workspace?.name === MINIMISED;
     // The desktop, Atmos's pop-ups and other windows of its own: not listed; a panel's window is an app's.
     if (window.kind !== 'native' && window.kind !== 'panel') continue;
@@ -43,7 +41,6 @@ function switcherEntries({ windows = [], selfPid }) {
       ...(aspectOf(window.size) ? { aspect: aspectOf(window.size) } : {}),
       // An Atmos app's window: its icon is Atmos's own, monochrome (drawn in the text colour).
       mono: window.kind === 'panel',
-      community: window.kind === 'panel' && window.community === true,
     });
   }
   return entries;
@@ -59,7 +56,7 @@ function switcherEntries({ windows = [], selfPid }) {
 function shownEntries(entries) {
   return entries.map(entry => ({
     kind: entry.kind, label: String(entry.label || '').slice(0, 120), icon: typeof entry.icon === 'string' ? entry.icon : '', mono: entry.mono === true,
-    minimised: entry.minimised === true, community: entry.community === true,
+    minimised: entry.minimised === true,
     ...(Number.isFinite(entry.aspect) ? { aspect: Math.max(0.25, Math.min(4, entry.aspect)) } : {}),
   }));
 }

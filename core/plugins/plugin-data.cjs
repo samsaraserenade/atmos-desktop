@@ -1,8 +1,7 @@
 'use strict';
 /**
  * What each plugin saves (atmos.state, a file each: plugin-state.cjs)
- * and what a removed one leaves, deleted (moved out of main.js 25 Dec 2026,
- * as it was).
+ * and what a removed one leaves, deleted.
  *
  *   createPluginData({ electron, page, ROLE, mustActFor, catalog, manager, web(), appOrigin })
  *   → { cleanUpRemoved(), clearRemovedStorage(), takeCleanup(), storageClearing() }

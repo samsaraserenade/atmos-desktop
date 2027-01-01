@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The desktop page's own child windows in the main process (moved out of
- * main.js 29 Dec 2026, as it was): Settings' window and the like, which the
+ * The desktop page's own child windows in the main process: Settings' window and the like, which the
  * desktop page opens and draws itself. Which there are, their sizes and their
  * options are core/system/shell/surface-windows.cjs.
  *

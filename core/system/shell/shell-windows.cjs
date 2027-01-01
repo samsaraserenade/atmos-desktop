@@ -33,7 +33,6 @@ const TASKBAR_HEIGHT = 54;
 const REVEAL_STRIP = 2;
 /** Where a hidden window goes: well below the screen (never unmapped). */
 const OFF_SCREEN = 4000;
-const MAX_GROW = 600;
 const MINIMISED = 'special:atmos-minimised';
 const { SNAP_ZONES } = require('../windows/hypr.cjs');
 const { isEntryKey } = require('../taskbar/taskbar-apps.cjs');
@@ -42,19 +41,17 @@ const { isToneGrid } = require('../appearance/edge-light-presets.cjs');
 
 /**
  * The taskbar's place on a screen `screen` ({ width, height }, in layout
- * points): along the bottom, 54 tall; grown upwards to `grow` while a tray
- * popover is open; only its bottom edge showing while auto-hidden and not
+ * points): along the bottom, 54 tall; only its bottom edge showing while auto-hidden and not
  * revealed; off the screen while a fullscreen window has the keyboard. `fill`:
  * the whole screen, for the shutdown animation (pages/intro.js).
  */
-function taskbarPlace(screen, { autohide = false, revealed = false, fullscreen = false, grow = 0, fill = false } = {}) {
+function taskbarPlace(screen, { autohide = false, revealed = false, fullscreen = false, fill = false } = {}) {
   const width = Math.max(1, Math.round(screen.width));
   const bottom = Math.round(screen.height);
-  const extra = Math.max(0, Math.min(MAX_GROW, Math.round(grow) || 0));
-  const height = TASKBAR_HEIGHT + extra;
+  const height = TASKBAR_HEIGHT;
   if (fullscreen) return { x: 0, y: bottom + OFF_SCREEN, width, height };
   if (fill) return { x: 0, y: 0, width, height: bottom };
-  if (autohide && !revealed && !extra) return { x: 0, y: bottom - REVEAL_STRIP, width, height };
+  if (autohide && !revealed) return { x: 0, y: bottom - REVEAL_STRIP, width, height };
   return { x: 0, y: bottom - height, width, height };
 }
 
@@ -82,8 +79,6 @@ function barPlace(screen, { shown = false, height: drawn = BAR_FIELD } = {}) {
   if (!shown) return { x: 0, y: bottom + OFF_SCREEN, width, height };
   return { x: 0, y: bottom - height, width, height };
 }
-
-/** Alt+Tab's window: in the middle of the screen, the size of its row or tiles, 1600×900 at most. */
 
 /** Alt+Tab's window on `screen`: centred while shown, `width`×`height` (what it draws); below the screen otherwise. */
 function switcherPlace(screen, { shown = false, width: drawnWidth = 160, height: drawnHeight = 160 } = {}) {
@@ -154,8 +149,7 @@ function snapRect(zone, area) {
 
 /**
  * The snap layouts flyout of an Atmos window's maximise button:
- * today's split layouts (panel-state.js PANEL_LAYOUTS, without Full and
- * Freeform), each part a zone on a 2×2 grid (column, row, and how many of
+ * split layouts, each part a zone on a 2×2 grid (column, row, and how many of
  * each it spans) that a click snaps the window to. The flyout's page draws
  * them from this; the main process takes back only a zone's name.
  */
@@ -258,7 +252,6 @@ const APP_CLASS = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 const TO_SHELL = Object.freeze({
   bar: byType(BAR),
-  // Settings' dot: an approval or failure ('attention'), a newer Atmos ('update'), or none.
   // The wallpaper's average colour (core/system/wallpaper/tone.js); none with no wallpaper.
   // …and (`grid`, optional) its colours across the screen as lights, for the ambient edge light (edge-light-presets.cjs isToneGrid).
   'wallpaper-tone': payload => (payload?.rgb === null || (Array.isArray(payload?.rgb) && payload.rgb.length === 3 && payload.rgb.every(value => Number.isInteger(value) && value >= 0 && value <= 255)))
@@ -266,6 +259,7 @@ const TO_SHELL = Object.freeze({
   // The wallpaper as the desktop window draws it, for the other screens (pages/wallpaper.js); `image`: a new one each time it changes.
   'wallpaper-look': payload => !!payload && (payload.image === null || text(payload.image, 200)) && (payload.video === null || (text(payload.video, 100) && payload.video.startsWith('atmos-wallpaper://current/')))
     && text(payload.filter, 200) && text(payload.blur, 40) && text(payload.position, 60) && typeof payload.paused === 'boolean',
+  // Settings' dot: an approval or failure ('attention'), a newer Atmos ('update'), or none.
   'settings-dot': payload => [null, 'attention', 'update'].includes(payload?.state ?? null) && (payload?.said === undefined || text(payload.said, 600)),
   // The theme as the desktop window draws it: its colours (r,g,b), light or dark, the font, the glass.
   appearance: payload => {

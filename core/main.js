@@ -132,11 +132,11 @@ protocol.registerSchemesAsPrivileged([
     privileges: { standard: true, secure: true, stream: true },
   },
   {
-    // atmos-app:// serves the app shell itself (index.html + js/ + css/ +
-    // assets/) instead of loading it over file://. This gives the
+    // atmos-app:// serves the app shell itself (index.html and the
+    // folders in core/) instead of loading it over file://. This gives the
     // renderer one origin for good: over file://, Chromium keeps localStorage and
     // IndexedDB by the path of the file. `standard: true` is required so
-    // relative paths in index.html (script src="js/...", href="css/...")
+    // relative paths in index.html (src="...", href="css/...")
     // resolve the normal way instead of erroring.
     // codeCache: Chromium keeps compiled scripts only for http(s) unless a
     // standard scheme asks; without it every window recompiled Core's
@@ -209,12 +209,7 @@ function _appPageCsp() {
   return _appPageCspValue;
 }
 
-/** Serves atmos-app://local/<path> by reading straight out of the app
- *  bundle directory (__dirname) — same files loadFile('index.html') used
- *  to read directly, just fronted by a scheme with a fixed origin instead
- *  of a file:// path that moves every portable-mode launch. See the scheme
- *  registration comment above for why this exists. Registered once, at
- *  app.whenReady() time, same pattern as the other two protocols. */
+/** Serves atmos-app://local/<path> from core/ (__dirname); why, at the scheme's registration above. */
 function _registerAtmosAppProtocol() {
   protocol.handle('atmos-app', async (request) => {
     try {
@@ -402,7 +397,7 @@ function createWindow() {
         : win.webContents.openDevTools({ mode: 'detach' });
     }
     // Ctrl+R reloads what has the keyboard: a plugin's frame (its
-    // panel, widget or settings page) by itself; Atmos Browser's panel
+    // panel or settings page) by itself; Atmos Browser's panel
     // reloads its tab (the browser takes the key); Atmos's own page, all of
     // Atmos (as rev/reload does).
     if (input.key === 'r' && input.control && !input.alt && !input.meta && input.type === 'keyDown') {
@@ -439,8 +434,7 @@ function createWindow() {
 // ── Who may call ──────────────────────────────────────────────────────────────
 // Every channel in this file answers the Atmos page and nothing else
 // (ipc-gate.cjs): each registers through _page, never ipcMain directly
-// (ipc-gate.test.cjs checks). The window controls below act on the sender's
-// window, which for one of Atmos Browser's tabs is the Atmos window too.
+// (ipc-gate.test.cjs checks).
 // Every channel names the window roles that may call it (window-roles.cjs).
 const _roles = createWindowRoles({ fromAtmosPage: event => _fromAtmosPage(event) });
 const _page = gated(ipcMain, _roles);
@@ -461,8 +455,8 @@ app.on('select-client-certificate', (event, _contents, _url, _list, callback) =>
 // Which there are, and which may run: kept here, since most of Atmos reads it. What's done with them is in that folder,
 // each file of it given what it needs below.
 const {
-  manager: _manager, sources: _sources, bundledRoot: _bundledRoot, installedRoot: _installedRoot, trustedKeys: _trustedKeys,
-  isBuiltIn: _isBuiltIn, seedSources: _seedSources, builtInSourcesFile: _BUILT_IN_SOURCES_FILE, activationTimeoutMs: _activationTimeoutMs,
+  manager: _manager, bundledRoot: _bundledRoot, installedRoot: _installedRoot, trustedKeys: _trustedKeys,
+  isBuiltIn: _isBuiltIn, seedSources: _seedSources, activationTimeoutMs: _activationTimeoutMs,
 } = createPluginSources({ electron: { app, net }, coreDir: __dirname, catalog: () => _catalog, trust: () => _trust, isActive: entry => _isActive(entry) });
 
 // The system services (Wallpaper) are part of Atmos itself:
@@ -474,8 +468,7 @@ const _SYSTEM_ROOT = path.join(__dirname, 'system');
 // when their files change (plugin-developer.cjs). Packaged builds accept
 // them too: they grant nothing a folder in ~/.config/atmos/plugins and an
 // approval wouldn't.
-function _developerFolders(kind) {
-  if (kind !== 'plugins') return [];
+function _developerFolders() {
   const flag = '--dev-plugin=';
   return process.argv.filter(arg => arg.startsWith(flag)).map(arg => path.resolve(arg.slice(flag.length)));
 }
@@ -592,7 +585,7 @@ const _installs = createPluginInstalls({
   // The installer the package carries, not the website's: an update trusts Atmos's key alone.
   updateAtmos: () => _runInTerminal('bash /usr/lib/atmos/install.sh'),
 });
-/** Settings and the footer icon told what's installed, waiting and wrong. */
+/** Settings and the Atmos button's dot told what's installed, waiting and wrong. */
 function _broadcastManager(status) { return _installs.broadcastManager(status); }
 const _pluginData = createPluginData({
   electron: { app, session, WebContentsView }, page: _page, ROLE, mustActFor: _mustActFor,
@@ -622,8 +615,8 @@ let _started = false;           // the window is up (a second instance quits bef
 // session starts Atmos again when it exits with this code; quitting with 0
 // ends the session.
 const SESSION_RESTART_CODE = 75;
-// The shell's windows (shell-host.cjs): the taskbar
-// (and later the command bar and Alt+Tab) as windows of their own, in the
+// The shell's windows (shell-host.cjs): the taskbar,
+// the command bar and Alt+Tab as windows of their own, in the
 // Atmos session on Hyprland, unless Settings → Desktop turned them off
 // ("shell-windows 0" in display.conf). Decided as Atmos starts.
 let _shellMode = false;
@@ -868,7 +861,7 @@ const _command = createCommandMain({
 
 // ── The window model (windows.cjs) ────────────────────────────────────────────
 // Every window Hyprland manages, Atmos's and native apps', mirrored from its
-// event socket: what the shell's taskbar and Alt+Tab will read. In the Atmos
+// event socket: what the shell's taskbar and Alt+Tab read. In the Atmos
 // session on Hyprland only.
 let _windows = null;
 let _windowEvents = null;
@@ -1124,10 +1117,9 @@ _page.handle('taskbar:close-windows', [ROLE.shell], (_event, key) => {
   for (const window of _taskbarNativeWindows(typeof key === 'string' ? key : '')) if (_shell?.closeApp(window.address)) asked += 1;
   return asked;
 });
-// The taskbar: the pointer at its edge (auto-hide), a popover's height.
+// The taskbar: the pointer at its edge (auto-hide).
 _page.handle('taskbar:place', [ROLE.shell], (_event, patch) => _shell?.taskbar({
   ...(typeof patch?.revealed === 'boolean' ? { revealed: patch.revealed } : {}),
-  ...(Number.isFinite(patch?.grow) ? { grow: patch.grow } : {}),
 }, _event.sender) ?? null);
 
 // ── The background window and the relay (plugins/background-main.cjs) ──
@@ -1307,11 +1299,11 @@ function _usedBefore(userData) {
 
 
 // A second start hands its developer folders to the running Atmos (plugin-developer.cjs).
-const _startFolders = { plugins: _developerFolders('plugins'), services: _developerFolders('services') };
+const _startFolders = { plugins: _developerFolders(), services: [] };
 const hasInstanceLock = app.requestSingleInstanceLock({ developerFolders: _startFolders });
 if (!hasInstanceLock) {
   // Said where it was started (npm start's terminal): the running Atmos does the rest.
-  const count = _startFolders.plugins.length + _startFolders.services.length;
+  const count = _startFolders.plugins.length;
   console.log(count
     ? `Atmos is already running: it asks you there to load ${count === 1 ? 'that folder' : `those ${count} folders`} for this session.`
     : 'Atmos is already running (one per profile): brought to the front.');

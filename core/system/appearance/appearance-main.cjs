@@ -1,7 +1,6 @@
 'use strict';
 /**
- * How Atmos looks, in the main process (moved out of main.js 25 Dec 2026, as
- * it was): the windows' blur, shadow, corners, title bars and edge light, told
+ * How Atmos looks, in the main process: the windows' blur, shadow, corners, title bars and edge light, told
  * to the compositor (window-look.cjs, edge-light-presets.cjs), the window
  * grid, the installed fonts (system-fonts.cjs), and light or dark for every
  * other app (app-look.cjs). The theme itself is the page's

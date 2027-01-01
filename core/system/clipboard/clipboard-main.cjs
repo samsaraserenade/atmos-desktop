@@ -1,7 +1,6 @@
 'use strict';
 /**
- * Clipboard history (Super+V) in the main process (moved out of main.js 29 Dec
- * 2026, as it was): its flyout opened and closed, one chosen pasted, and what
+ * Clipboard history (Super+V) in the main process: its flyout opened and closed, one chosen pasted, and what
  * its page and Settings ask. What it keeps, and for how long, is
  * core/system/clipboard/clipboard-history.cjs; the page that draws it is
  * core/pages/flyout.js.

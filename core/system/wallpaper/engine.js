@@ -6,7 +6,6 @@ import { applyWallpaperPresentation } from './interaction.js';
 import { ADJUSTMENTS } from './adjustments.js';
 
 const events = createEventScope('wallpaper');
-const temporary = new Map();
 const ASSET_KEY = 'wallpaper:image';
 // The image a plugin replaced, kept so it can be put back (restorePrevious).
 const PREVIOUS_KEY = 'wallpaper:previous';
@@ -33,14 +32,9 @@ const isVideoFile = file => file instanceof Blob && (String(file.type).startsWit
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
-/**
- * What shows: yours, saved, then what a plugin
- * shows for a while (setTemporaryEffects) over it; `forAWhile` false leaves that out (your own).
- */
-function effective({ forAWhile = true } = {}) {
-  const value = { ...wallpaperState, image: persistentVideo ? '' : persistentImage, video: persistentVideo ? persistentVideo.name : null };
-  if (forAWhile) for (const override of temporary.values()) Object.assign(value, override);
-  return value;
+/** What shows: your wallpaper and its adjustments, as saved. */
+function effective() {
+  return { ...wallpaperState, image: persistentVideo ? '' : persistentImage, video: persistentVideo ? persistentVideo.name : null };
 }
 
 // The colour adjustments as a CSS filter; a filter that changes nothing is none.
@@ -100,8 +94,7 @@ function showVideo(video) {
 /** The <video> as the wallpaper says: made, given its address and place, or taken away. */
 function syncVideo(value) {
   if (!imageEl) return;
-  // A temporary image (a plugin's preview) shows instead, while it's set.
-  const url = persistentVideo && !temporaryImage() ? persistentVideo.url : null;
+  const url = persistentVideo ? persistentVideo.url : null;
   if (!url) {
     if (videoEl) { videoEl.pause(); videoEl.removeAttribute('src'); videoEl.load(); videoEl.remove(); videoEl = null; }
     return;
@@ -134,11 +127,9 @@ function playIfSeen() {
   else if (!seen && !videoEl.paused) videoEl.pause();
 }
 
-/** Whether a video wallpaper is playing now (false with none). */
-function videoPlaying() { return !!videoEl && !videoEl.paused; }
 /** Your wallpaper as it's drawn, for the other screens (pages/wallpaper.js): the image is read there from where it's saved. */
 export function screenLook() {
-  const value = effective({ forAWhile: false });
+  const value = effective();
   return { image: persistentImage || null, video: persistentVideo?.url ?? null, filter: filterOf(value), blur: value.glassBlur > 0 ? `blur(${value.glassBlur}px)` : 'none',
     position: `${value.positionX}% ${value.positionY}%`, paused: !!hiddenWhy };
 }
@@ -376,16 +367,6 @@ export function imageKind() {
   return persistentVideo || persistentImage ? 'own' : 'none';
 }
 
-export function setTemporaryEffects(owner, effects = {}) {
-  if (!owner) throw new TypeError('wallpaper: temporary effect owner is required');
-  temporary.set(owner, { ...(temporary.get(owner) || {}), ...effects });
-  paint();
-}
-
-function clearTemporaryEffects(owner) {
-  if (temporary.delete(owner)) paint();
-}
-
 export function subscribe(listener, options = {}) {
   const off = events.on('changed', listener, options);
   listener(getState());
@@ -397,7 +378,7 @@ export function subscribe(listener, options = {}) {
 const thumbnails = new Map(); // image URL -> Promise<data URL | null>
 export function getThumbnail(width = 320) {
   const size = Math.max(16, Math.min(640, Math.round(Number(width) || 320)));
-  if (persistentVideo && !temporaryImage()) return videoThumbnail(size);
+  if (persistentVideo) return videoThumbnail(size);
   const image = effective().image;
   if (!image) return Promise.resolve(null);
   const cacheKey = `${size}|${image}`;
@@ -420,12 +401,6 @@ export function getThumbnail(width = 320) {
     }));
   }
   return thumbnails.get(cacheKey);
-}
-
-/** An image a temporary override shows instead of the wallpaper, or null. */
-function temporaryImage() {
-  for (const override of temporary.values()) if (override.image) return override.image;
-  return null;
 }
 
 /** A video wallpaper's thumbnail: its frame now (the first one it has, once loaded), as a JPEG data: URL; cached per video. */
@@ -460,21 +435,20 @@ function videoThumbnail(size) {
 }
 
 /**
- * What the lock screen's still is drawn from (lock-look.js), as text: drawn again only when this changes. Your own
- * wallpaper, not what a plugin shows over it for a while.
+ * What the lock screen's still is drawn from (lock-look.js), as text: drawn again only when this changes.
  */
 export function stillKey() {
-  const value = effective({ forAWhile: false });
+  const value = effective();
   return JSON.stringify([value.image, value.video, value.positionX, value.positionY, filterOf(value)]);
 }
 
 /**
  * Your own wallpaper as it shows, for the lock screen (lock-look.js): drawn `width`×`height` as the page draws it
  * (covering, at its position, and its colour adjustments), a JPEG Blob. null with none (removed), or
- * when it can't be drawn (a video with no frame yet). Not its glass blur, or anything shown for a while.
+ * when it can't be drawn (a video with no frame yet). Not its glass blur.
  */
 async function drawStill(width, height) {
-  const value = effective({ forAWhile: false });
+  const value = effective();
   let source = null;
   if (persistentVideo) {
     if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return null;
@@ -536,7 +510,7 @@ export async function renderStill(width, height) {
 }
 
 export const wallpaperApi = Object.freeze({
-  getState, getPersistentState, setState, setWallpaper, setWallpaperFor, restorePrevious, removeWallpaper, imageKind, videoName, videoPlaying,
-  setTemporaryEffects, clearTemporaryEffects, subscribe, getThumbnail,
+  getState, getPersistentState, setState, setWallpaper, setWallpaperFor, restorePrevious, removeWallpaper, imageKind, videoName,
+  subscribe, getThumbnail,
 });
 

@@ -8,7 +8,7 @@
  * When inotify can't watch (out of watches: ENOSPC; a file system without
  * it), the folder's own modification time is checked every POLL_MS instead.
  * Network and FUSE drives that don't tell inotify are checked again when
- * the window is focused (the window asks: files:refresh).
+ * the window is focused (the window lists them anew).
  */
 const { fsPath, fromBuffer } = require('./files-paths.cjs');
 

@@ -1,7 +1,6 @@
 'use strict';
 /**
- * Notifications in the main process (moved out of main.js 29 Dec 2026, as it
- * was): one shown on the taskbar, or taken away, and other apps' (heard by
+ * Notifications in the main process: one shown on the taskbar, or taken away, and other apps' (heard by
  * app-notifications.cjs, beside this). Which is shown, and for how long, is
  * the queue's (core/plugins/plugin-asks.cjs).
  *

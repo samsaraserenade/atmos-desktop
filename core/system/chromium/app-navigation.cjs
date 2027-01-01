@@ -112,4 +112,4 @@ function guardContents(contents, { openExternally, attachWebview, openChild = ()
   });
 }
 
-module.exports = { APP_ORIGIN, APP_PAGES, EXTERNAL_PROTOCOLS, isAppUrl, isAppPageUrl, originOf, mayOpenExternally, frameNavigationAllowed, guardContents };
+module.exports = { APP_ORIGIN, EXTERNAL_PROTOCOLS, isAppUrl, isAppPageUrl, originOf, mayOpenExternally, frameNavigationAllowed, guardContents };

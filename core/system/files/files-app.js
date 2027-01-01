@@ -2332,7 +2332,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     let status;
     try { status = await api.setIndex(change); } catch (error) { notice(M.errorText(error.code)); return; }
     if (!status) return;
-    if (status.error) notice(status.error === 'EINVAL' ? 'Switch Atmos Files on first (Settings \u2192 Files)' : 'The file index didn\u2019t change: try again');
+    if (status.error) notice('The file index didn\u2019t change: try again');
     else if (change.on === true) notice('Indexing your files\u2026');
     else if (change.on === false) notice('File index off and deleted');
     gotIndex(status);

@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The lock screen in the main process (moved out of main.js 25 Dec 2026, as
- * it was): its look, kept for it (lock-look.cjs, sent by lock-look.js), and
+ * The lock screen in the main process: its look, kept for it (lock-look.cjs, sent by lock-look.js), and
  * whether the screen is locked. The lock itself is a program of its own,
  * linux/programs/atmos-lock, so nothing here can open it.
  *

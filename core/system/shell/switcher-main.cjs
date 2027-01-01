@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Alt+Tab in the main process (moved out of main.js 25 Dec 2026, as it was):
+ * Alt+Tab in the main process:
  * its list, each window's picture, and what its keys and its page ask. What
  * it does at each step is switcher.cjs, the pictures window-previews.cjs, both
  * beside this; the page that draws it is core/pages/switcher.js.
@@ -25,7 +25,6 @@ function createSwitcherMain({ page: _page, roles: _roles, ROLE, shell: _shell, w
   const _windowPictures = new Map();
   const _livePicture = createLivePicture({ kept: _windowPictures });
   let _switcherOpenedAt = 0;
-  const _ARROWS = { 'switcher-left': 'ArrowLeft', 'switcher-right': 'ArrowRight', 'switcher-up': 'ArrowUp', 'switcher-down': 'ArrowDown' };
   /**
    * Alt+Tab's page only (18 Nov): it alone takes 'switcher' messages (pages/switcher.js), and each
    * window's picture is a full-size JPEG (window-previews.cjs, hundreds of KB): sent to every shell window, it was

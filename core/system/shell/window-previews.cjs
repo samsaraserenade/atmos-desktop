@@ -115,4 +115,4 @@ function createLivePicture({ capture = grimCapture, kept = new Map(), restMs = 5
   };
 }
 
-module.exports = { grimCapture, createWindowPreviews, createLivePicture, STABLE_ID };
+module.exports = { grimCapture, createWindowPreviews, createLivePicture };

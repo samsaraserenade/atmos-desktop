@@ -18,7 +18,7 @@ function applyLook(look) {
     if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) root.style.setProperty(`--color-${role}`, value);
   }
   if (Number.isFinite(look.shellOpacity)) root.style.setProperty('--shell-opacity', String(look.shellOpacity));
-  // The accent (the bell's count, a choice on).
+  // The accent (a choice on).
   if (typeof look.accent === 'string' && /^#[0-9a-f]{6}$/i.test(look.accent)) root.style.setProperty('--accent', look.accent);
   else root.style.removeProperty('--accent');
   // Panels' blur is the one Blur, as the desktop window has it (appearance.js applyAppearance, which a panel's window doesn't run).

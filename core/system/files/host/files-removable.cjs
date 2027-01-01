@@ -13,7 +13,7 @@
  * A drive you ejected, or one that wouldn't mount, isn't tried again until it's plugged in again.
  *
  * Mounts made or undone anywhere else (a terminal, another app, udisks' own automount) are watched too:
- * findmnt --poll, run as long as Files is on (started again if it ends), Files' windows told each time.
+ * findmnt --poll, run as long as Atmos is (started again if it ends), Files' windows told each time.
  *
  * What can be mounted from the sidebar (offers()): a partition (or a whole disk) with a filesystem Files
  * reads, not mounted, of 100 MiB or more, not on the disk the system runs from (whatever is mounted at /,

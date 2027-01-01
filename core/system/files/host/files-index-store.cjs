@@ -2,24 +2,20 @@
 /**
  * Atmos Files' index (docs/ATMOS_FILES.md), its storage: one
  * SQLite file (node:sqlite, built into Electron's Node: no native module),
- * opened only by the index's own process (files-index-worker.cjs). Three
- * layers, each usable alone:
+ * opened only by the index's own process (files-index-worker.cjs):
  *
- *   names    entries: every file, folder and link under the root, by its
- *            parent and its name's exact bytes, with kind, size, mtime,
- *            device and inode (a rename or move keeps the row, and so its
- *            facts), and the project it's in (repo)
- *   facts    (file, key, value, source): vals holds each key:value once,
- *            facts links a file to it
+ *   entries  every file, folder and link under the root, by its parent and
+ *            its name's exact bytes, with kind, size, mtime, device and
+ *            inode (a rename or move keeps the row), and the project it's
+ *            in (repo)
+ *   repos    the folders holding .git, each with its path under the root
  *
  * Nothing here reads a file's contents.
  */
 const { DatabaseSync } = require('node:sqlite');
-const F = require('./files-index-facts.cjs');
 
 const SCHEMA_VERSION = 1;
 const KIND = Object.freeze({ file: 0, folder: 1, link: 2 });
-const SOURCE_ID = Object.freeze(Object.fromEntries(F.SOURCES.map((name, id) => [name, id])));
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
@@ -42,19 +38,6 @@ CREATE TABLE IF NOT EXISTS repos (
   rel TEXT NOT NULL,
   worktree INTEGER NOT NULL DEFAULT 0
 );
-CREATE TABLE IF NOT EXISTS vals (
-  id INTEGER PRIMARY KEY,
-  key TEXT NOT NULL,
-  value TEXT NOT NULL,
-  UNIQUE(key, value)
-);
-CREATE TABLE IF NOT EXISTS facts (
-  val INTEGER NOT NULL REFERENCES vals(id),
-  entry INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
-  source INTEGER NOT NULL,
-  PRIMARY KEY (val, entry)
-) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS facts_entry ON facts(entry);
 `;
 
 const utf8 = new TextDecoder('utf-8');
@@ -79,9 +62,9 @@ function openStore(file) {
   }
   db.exec(SCHEMA);
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-  // An index from before 2.0.28 may have a second list of its names in it, which nothing read: gone, its space given back.
-  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'names_fts'").get()) {
-    db.exec('DROP TRIGGER IF EXISTS names_fts_add; DROP TRIGGER IF EXISTS names_fts_drop; DROP TRIGGER IF EXISTS names_fts_rename; DROP TABLE names_fts;');
+  // An index from an older Atmos may have tables nothing reads (a second list of its names, facts about each file): gone, their space given back.
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name IN ('names_fts', 'facts')").get()) {
+    db.exec('DROP TRIGGER IF EXISTS names_fts_add; DROP TRIGGER IF EXISTS names_fts_drop; DROP TRIGGER IF EXISTS names_fts_rename; DROP TABLE IF EXISTS names_fts; DROP TABLE IF EXISTS facts; DROP TABLE IF EXISTS vals;');
     db.exec('VACUUM');
   }
 
@@ -101,27 +84,10 @@ function openStore(file) {
     move: db.prepare('UPDATE entries SET parent = ?, name = ? WHERE id = ?'),
     remove: db.prepare('DELETE FROM entries WHERE id = ?'),
     count: db.prepare('SELECT count(*) AS n FROM entries'),
-    val: db.prepare('SELECT id FROM vals WHERE key = ? AND value = ?'),
-    addVal: db.prepare('INSERT INTO vals(key, value) VALUES (?, ?)'),
-    dropFacts: db.prepare('DELETE FROM facts WHERE entry = ?'),
-    addFact: db.prepare('INSERT OR REPLACE INTO facts(val, entry, source) VALUES (?, ?, ?)'),
-    factsOf: db.prepare('SELECT v.key, v.value, f.source FROM facts f JOIN vals v ON v.id = f.val WHERE f.entry = ? ORDER BY v.key, v.value'),
     repo: db.prepare('SELECT * FROM repos WHERE id = ?'),
     addRepo: db.prepare('INSERT INTO repos(id, rel, worktree) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET rel = excluded.rel, worktree = excluded.worktree'),
     dropRepo: db.prepare('DELETE FROM repos WHERE id = ?'),
   };
-  const valIds = new Map(); // `${key}\0${value}` -> id
-
-  function valId(key, value) {
-    const cacheKey = `${key}\0${value}`;
-    let id = valIds.get(cacheKey);
-    if (id !== undefined) return id;
-    id = q.val.get(key, value)?.id;
-    if (id === undefined) id = Number(q.addVal.run(key, value).lastInsertRowid);
-    valIds.set(cacheKey, id);
-    return id;
-  }
-
   let inTransaction = false;
   const store = {
     db,
@@ -162,9 +128,9 @@ function openStore(file) {
     update: (id, { kind, size, mtime, dev, ino }) => { q.update.run(kind, size, mtime, dev, ino, id); },
     setMtime: (id, mtime) => { q.setMtime.run(mtime, id); },
     setRepo: (id, repo) => { q.setRepo.run(repo, id); },
-    /** A row moved or renamed: the same row (its facts, its subtree), somewhere else. */
+    /** A row moved or renamed: the same row (and its subtree), somewhere else. */
     move: (id, parent, name) => { q.move.run(parent, blobOf(name), id); },
-    /** A row gone, and everything under it, and their facts. */
+    /** A row gone, and everything under it. */
     remove: id => { q.remove.run(id); },
     count: () => q.count.get().n,
 
@@ -179,76 +145,24 @@ function openStore(file) {
       return null;
     },
 
-    /** A file's facts replaced by `facts` ([[key, value, source]]). */
-    setFacts(entry, facts) {
-      q.dropFacts.run(entry);
-      for (const [key, value, source] of facts) q.addFact.run(valId(key, value), entry, SOURCE_ID[source]);
-    },
-    /** One fact added (the tests'). */
-    addFact: (entry, key, value, source) => { q.addFact.run(valId(key, value), entry, SOURCE_ID[source]); },
-    dropFacts: entry => { q.dropFacts.run(entry); },
-    factsOf: entry => q.factsOf.all(entry).map(row => [row.key, row.value, F.SOURCES[row.source]]),
-
-    /** A folder holding .git: a project (its fact project:<rel>, source folder). */
+    /** A folder holding .git: a project. */
     setProject(id, rel, worktree) {
       q.addRepo.run(id, rel, worktree ? 1 : 0);
       q.setRepo.run(id, id);
-      q.dropFacts.run(id);
-      q.addFact.run(valId('project', rel), id, SOURCE_ID.folder);
     },
-    clearProject(id) { q.dropRepo.run(id); q.dropFacts.run(id); },
+    clearProject(id) { q.dropRepo.run(id); },
     project: id => q.repo.get(id) ?? null,
 
-    /**
-     * The age facts brought up to `now`: each file whose mtime is now in
-     * another range than its fact says moves to that one (ages only grow
-     * older, so few move at a time). Returns how many moved.
-     */
-    refreshAges(now) {
-      let moved = 0;
-      const ids = F.AGES.map(age => valId('age', age));
-      // Prepared once, not once a file (18 Nov: a day's files all move on after midnight, thousands of them).
-      const dropAge = db.prepare(`DELETE FROM facts WHERE entry = ? AND val IN (${ids.join(',')})`);
-      for (const [age, from, to] of F.ageRanges(now)) {
-        const want = valId('age', age);
-        const others = ids.filter(id => id !== want);
-        const stale = db.prepare(`SELECT f.entry FROM facts f JOIN entries e ON e.id = f.entry WHERE f.val IN (${others.join(',')}) AND e.mtime >= ? AND e.mtime < ?`)
-          .all(Number.isFinite(from) ? from : -8.64e15, Number.isFinite(to) ? to : 8.64e15);
-        for (const { entry } of stale) {
-          dropAge.run(entry);
-          q.addFact.run(want, entry, SOURCE_ID.names);
-          moved++;
-        }
-      }
-      return moved;
-    },
-    /** Values no fact points at any more, gone. */
-    pruneVals() {
-      db.exec('DELETE FROM vals WHERE id NOT IN (SELECT DISTINCT val FROM facts)');
-      valIds.clear();
-    },
-
-    /**
-     * Totals: entries by kind, files in projects and not, projects (and
-     * how many are git worktrees), and (`counts`) the facts' counts for
-     * files not in a project (or all files, `includeRepos`): those carry
-     * values (folder and project names), so the status leaves them out.
-     */
-    stats({ includeRepos = false, counts: withCounts = true } = {}) {
+    /** Totals: entries by kind, files in projects and not, and how many projects. */
+    stats() {
       const kinds = Object.fromEntries(db.prepare('SELECT kind, count(*) AS n FROM entries GROUP BY kind').all().map(row => [row.kind, row.n]));
-      const inRepo = db.prepare('SELECT count(*) AS n, coalesce(sum(size), 0) AS bytes FROM entries WHERE kind = 0 AND repo IS NOT NULL').get();
-      const all = db.prepare('SELECT count(*) AS n, coalesce(sum(size), 0) AS bytes FROM entries WHERE kind = 0').get();
-      const repos = db.prepare('SELECT count(*) AS n, coalesce(sum(worktree), 0) AS worktrees FROM repos').get();
-      const counts = withCounts ? {} : undefined;
-      if (withCounts) for (const row of db.prepare(`SELECT v.key, v.value, count(*) AS n FROM facts f JOIN vals v ON v.id = f.val JOIN entries e ON e.id = f.entry
-          WHERE e.kind = 0 ${includeRepos ? '' : 'AND e.repo IS NULL'} GROUP BY f.val`).all()) {
-        (counts[row.key] ??= {})[row.value] = row.n;
-      }
+      const { n: inRepos } = db.prepare('SELECT count(*) AS n FROM entries WHERE kind = 0 AND repo IS NOT NULL').get();
+      const outside = db.prepare('SELECT count(*) AS n, coalesce(sum(size), 0) AS bytes FROM entries WHERE kind = 0 AND repo IS NULL').get();
       return {
         entries: (kinds[0] || 0) + (kinds[1] || 0) + (kinds[2] || 0),
         files: kinds[0] || 0, folders: kinds[1] || 0, links: kinds[2] || 0,
-        filesInRepos: inRepo.n, bytesInRepos: inRepo.bytes, filesOutside: all.n - inRepo.n, bytesOutside: all.bytes - inRepo.bytes,
-        projects: repos.n, worktrees: repos.worktrees, ...(withCounts ? { counts } : {}),
+        filesInRepos: inRepos, filesOutside: outside.n, bytesOutside: outside.bytes,
+        projects: db.prepare('SELECT count(*) AS n FROM repos').get().n,
       };
     },
     close() { try { store.rollback(); } catch { /* none */ } db.close(); },

@@ -120,4 +120,4 @@ function watchRecording(dir, onChange, { fsImpl = fs, everyMs = 2000, alive } = 
   return { state: () => last, stop() { clearInterval(timer); try { watcher?.close(); } catch { /* gone */ } } };
 }
 
-module.exports = { SIZES, LIMITS, BITRATES, DEFAULTS, NOT_INSTALLED, readRecordingConf, recordingConfText, createRecording, readRecordingState, watchRecording };
+module.exports = { SIZES, LIMITS, DEFAULTS, NOT_INSTALLED, readRecordingConf, recordingConfText, createRecording, readRecordingState, watchRecording };

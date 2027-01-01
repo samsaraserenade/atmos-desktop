@@ -22,7 +22,6 @@
   /* Grows on large screens (settings-menu.js settingsScale()); the vw/vh
      limits are divided by it because zoom scales them too. */
   zoom: var(--settings-scale, 1);
-  /* A board to pan and zoom (19 Oct: the only view): as much of the screen as it can have. */
   width: min(1480px, calc(94vw / var(--settings-scale, 1))); height: min(900px, calc(90vh / var(--settings-scale, 1)));
   display: flex; flex-direction: row;
   /* Clear: the page list is the interface's glass, the pages the panels' (.sm-sidebar, .sm-main); the blur behind both. */
@@ -117,7 +116,7 @@ html:not([data-glass="off"]) .sm-main { background: color-mix(in srgb, rgb(var(-
   scrollbar-gutter: stable;
   /* From the top left, as wide as its window.
  Rows never run across the screen (12 Oct): a wider window gets more columns of
-     the same size (.sm-columns below), not wider rows; the headings stretch. */
+     the same size, not wider rows; the headings stretch. */
   padding-left: 28px; padding-right: 28px;
 }
 #settings-menu-list { padding: 4px 0 0; }

@@ -18,7 +18,6 @@
 .sm-look-column > .sa-section { margin: 0 0 22px; }
 @container (min-width: 760px) { .sm-look { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 #sm-main[data-searching] .sm-look { display: block; }
-/* Appearance → Theme → Accent: Atmos's few, then your own (a colour picker, drawn in it and marked when it's none of them). */
 /* Appearance → Theme → Accent, Positive, Negative: the colour (a picker, square as the accents), its hex as the
    sliders' values, and back to the mode's once changed. */
 .sa-colour {
@@ -49,8 +48,7 @@
 .sm-scale-row .sa-control { flex-wrap: wrap; }
 .sa-input.sm-display-custom-value { width: 64px; }
 
-/* ── Atmos in the page list (settings-menu.js): its name in full at the top; its version and updates at the foot,
-   always shown (29 Oct; until then a fold under a small wordmark). ── */
+/* ── Atmos at the foot of the page list (settings-menu.js): its name, version and updates. ── */
 /* One line: the version, then the check and the switch, each said by its tooltip. What needs reading (an update, no sandbox) takes a line of its own. */
 .sm-atmos {
   margin-top: auto; padding: 10px 4px 0 10px; border-top: 1px solid rgba(var(--ink-rgb),.08);
@@ -107,7 +105,7 @@
 }
 /* A row said only sometimes ("Needs a restart"): its display: grid outweighed [hidden] until 29 Oct. */
 .sa-row[hidden] { display: none; }
-/* A row's own icon only where it tells rows apart (the widgets, from their plugins). */
+/* A row's own icon only where it tells rows apart. */
 .sa-label { font-size: .74rem; color: rgba(var(--ink-rgb),.9); letter-spacing: .01em; min-width: 0; }
 .sa-label small {
   display: block; margin-top: 3px; font-size: .6rem; line-height: 1.45; letter-spacing: .01em;
@@ -399,16 +397,11 @@ html[data-app-scheme="light"] .sm-toggle-thumb { box-shadow: 0 1px 3px rgba(0,0,
 .sa-label { font-size: .8rem; }
 .sa-label small { font-size: .64rem; }
 .sm-keys kbd { font-size: .66rem; }
-/* A panel's drop-down (Panels → Workspace) as tall and wide as the others, its text level. */
 @container sm-page (max-width: 700px) {
   .sm-page-body .sa-section, #settings-menu-list .sa-section, .sm-look-column > .sa-section { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .sa-section > .sm-display-note { grid-column: 1; }
 }
 @container sm-page (max-width: 460px) { .sa-row { --sm-wide: 170px; } }
-/* ── Panels page (plugin workspace switcher) ───────────────────────────── */
 .sm-display-note { margin:8px 6px 0; font-size:.62rem; color:rgba(var(--ink-rgb),.55); }
 .sm-display-note.is-error { color:var(--color-negative, #f87171); }
 
-/* ── Settings panel design system ──────────────────────────────────────── */
-
-/* Single-button cycle control — click to advance through modes */

@@ -1,6 +1,6 @@
 /**
  * The fonts installed on Linux, from fontconfig, for Settings → Appearance
- * → Font (font-list.js draws them). Windows keeps Atmos's own list.
+ * → Font (font-list.js draws them).
  *
  *   fc-list --format '%{family[0]}\t%{spacing}\n'   every family, and whether it's fixed-width
  *   fc-list :lang=en --format '%{family[0]}\n'      the ones that write English

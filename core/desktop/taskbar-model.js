@@ -38,7 +38,6 @@ export function groupWindows(windows, order = [], minimised = 'special:atmos-min
         // An Atmos app's windows (Music's, say): its icon is Atmos's own, monochrome, drawn in the text colour.
         kind: first.kind,
         // A sandboxed plugin's panel's window (main.js's record of it): its entry marked. Never another program's.
-        community: first.kind === 'panel' && members.some(window => window.community === true),
         // One window: its title, as Windows shows it; several: the app, and how many.
         label: members.length === 1 ? (first.title || name) : `${name} · ${members.length} windows`,
       };

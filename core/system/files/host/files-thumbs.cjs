@@ -355,7 +355,7 @@ const PRUNE_RULE = 'regular file, not a link, directly in normal/, large/, x-lar
 
 function createThumbCache({ fsp, cacheHome, now = Date.now }) {
   const root = posix.join(cacheHome, 'thumbnails');
-  const dirs = { normal: posix.join(root, 'normal'), large: posix.join(root, 'large'), 'x-large': posix.join(root, 'x-large'), 'xx-large': posix.join(root, 'xx-large'), fail: posix.join(root, 'fail', FAIL_DIR) };
+  const dirs = { normal: posix.join(root, 'normal'), large: posix.join(root, 'large'), 'x-large': posix.join(root, 'x-large'), fail: posix.join(root, 'fail', FAIL_DIR) };
   let ready = null;
 
   // The folders, 0700 as the spec says (made so; tightened when they're looser).

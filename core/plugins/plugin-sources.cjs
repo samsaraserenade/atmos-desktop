@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Where plugins come from (moved out of main.js 25 Dec 2026, as it was):
+ * Where plugins come from:
  * the folders they're bundled and installed in, the keys trusted, the sources
  * asked, and the manager over them all (plugin-manager.cjs), which installs,
  * updates and removes. The flags for tests count only unpackaged.

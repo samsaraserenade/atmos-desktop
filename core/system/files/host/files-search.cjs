@@ -10,7 +10,7 @@
  *     ask: { path (the folder to search under, as the window names it),
  *     query (1–200 characters of text), type (null | images | videos |
  *     audio | documents | folders), since (ms or null), hidden }
- *   cancel(owner, id), cancelTab(owner, tab), cancelOwner(owner)
+ *   cancel(owner, id), cancelOwner(owner)
  *
  * Never searched: Atmos's own data and caches, the thumbnail cache, /proc,
  * /sys and /dev (`exclude`), nor a folder on another drive than the one
@@ -93,7 +93,6 @@ function createSearches({ fsp, paths, policy, exclude, fork, caps = CAPS, setTim
   return {
     start,
     cancel: (owner, id) => (running.get(id)?.owner === owner.key ? stop(id) : false),
-    cancelTab(owner, tab) { for (const [id, job] of running) if (job.owner === owner.key && job.tab === tab) stop(id); },
     cancelOwner(owner) { for (const [id, job] of running) if (job.owner === owner.key) stop(id); },
     running: () => [...running.values()].map(job => job.child.pid ?? null),
   };

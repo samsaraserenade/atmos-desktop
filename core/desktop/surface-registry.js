@@ -5,7 +5,6 @@ import { createLifecycleScope } from '../shared/lifecycle.js';
 const entries = new Map();
 const LAYERS = Object.freeze({
   'workspace-background': { zIndex: 0, pointerEvents: 'none' },
-  'workspace-overlay':    { zIndex: 900, pointerEvents: 'none' },
 });
 
 function mount(id, def) {

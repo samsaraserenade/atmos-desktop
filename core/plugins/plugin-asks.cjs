@@ -1,7 +1,6 @@
 'use strict';
 /**
- * What a framed plugin asks Atmos to do for it, since its frame can't
- * (moved out of main.js 25 Dec 2026, as it was): save a file you name, open
+ * What a framed plugin asks Atmos to do for it, since its frame can't: save a file you name, open
  * one you pick, reach the folders you chose for it, open a link, show a
  * notification, fetch from the hosts it declares. Each channel checks who
  * asks, that it runs, what it declares and, where it opens a dialog, that you

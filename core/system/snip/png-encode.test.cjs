@@ -2,7 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');
-const { encodePng, encodePngOnWorkers, cropRgb, crc32 } = require('./png-encode.cjs');
+const { encodePng, encodePngOnWorkers, cropRgb } = require('./png-encode.cjs');
+const { crc32 } = require('node:zlib');
 
 /** A PNG's chunks read back, CRCs checked; its rows unfiltered: { width, height, rgb }. */
 function decode(png) {

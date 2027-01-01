@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { SYSTEM_DIRS, OWN_DIRS, createSystemBin, findSystemBin, systemBin } = require('./system-bin.cjs');
+const { SYSTEM_DIRS, createSystemBin, findSystemBin, systemBin } = require('./system-bin.cjs');
 
 /** Folders standing in for the system's, and a program put in one. */
 function folders(t) {
@@ -17,15 +17,14 @@ function folders(t) {
   return { root, dirs, put };
 }
 
-test('the system\'s folders, in order; Atmos\'s own helpers in the same (the package\'s /usr/bin first)', () => {
+test('the system\'s folders, in order (the package\'s /usr/bin first)', () => {
   assert.deepEqual(SYSTEM_DIRS, ['/usr/bin', '/bin', '/usr/local/bin', '/run/current-system/sw/bin', '/usr/sbin']);
-  assert.deepEqual(OWN_DIRS, SYSTEM_DIRS);
   assert.match(findSystemBin('sh'), /^\/(usr\/)?bin\/sh$/, 'a real one');
 });
 
 test('found in the first folder that has it as an executable file; never through PATH', t => {
   const { root, dirs: [usrBin, bin, localBin], put } = folders(t);
-  const bins = createSystemBin({ dirs: [usrBin, bin, localBin], ownDirs: [localBin, usrBin, bin] });
+  const bins = createSystemBin({ dirs: [usrBin, bin, localBin] });
   const yours = path.join(root, 'yours');
   fs.mkdirSync(yours);
   put(yours, 'gio');
@@ -39,11 +38,9 @@ test('found in the first folder that has it as an executable file; never through
   const local = put(localBin, 'gio');
   assert.equal(bins.find('gio'), local);
   assert.equal(bins.bin('systemctl'), path.join(usrBin, 'systemctl'), 'missing: the first folder\'s path, which fails to start');
-  // Atmos's own: /usr/local/bin first.
   put(usrBin, 'atmos-control');
-  const own = put(localBin, 'atmos-control');
-  assert.equal(bins.find('atmos-control', { own: true }), own);
-  assert.equal(bins.find('atmos-control'), path.join(usrBin, 'atmos-control'));
+  put(localBin, 'atmos-control');
+  assert.equal(bins.find('atmos-control'), path.join(usrBin, 'atmos-control'), 'in both: the first folder\'s');
 });
 
 test('looked for once: where it was found is kept; one not found is looked for again', t => {

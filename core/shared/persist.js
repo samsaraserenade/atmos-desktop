@@ -109,7 +109,7 @@ export function registerStateNamespace(id, {
 // Snapshot of the last blob load() actually parsed (or {} if there was
 // nothing saved), so a plugin that registers AFTER load() has already run
 // still gets hydrate() called against real data instead of silently
-// missing its turn. app.js calls loadPluginPersist() before load() so this
+// missing its turn. app.js calls loadSystemState() before load() so this
 // is normally just a defensive fallback, not the common path — same
 // "late subscriber still gets called" reasoning onStateLoaded() below
 // already relies on, for the same underlying cause (dynamic import()
@@ -211,11 +211,6 @@ function _hydrateCoreStateNamespaces(blob) {
 let _stateLoaded = false;
 
 /**
- * A copy of what was last saved for a plugin state namespace, whether
- * or not anything has registered it this session (null if never saved).
- * Used to hand a namespace to a plugin that moved into frames.
- */
-/**
  * Forget saved state namespaces for good (a plugin removed with its
  * data). Only namespaces nothing has registered this session.
  */
@@ -231,6 +226,11 @@ export function forgetStateNamespaces(ids) {
   return changed;
 }
 
+/**
+ * A copy of what was last saved for a plugin state namespace, whether
+ * or not anything has registered it this session (null if never saved).
+ * Used to hand a namespace to a plugin that moved into frames.
+ */
 export function readSavedNamespace(id) {
   if (_stateNamespaces.has(id)) return _namespaceSnapshot(_stateNamespaces.get(id)).data ?? null;
   const saved = _lastLoadedBlob?.extensionState?.[id]?.data;

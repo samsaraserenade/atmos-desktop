@@ -1,5 +1,5 @@
 /**
- * Settings → Extensions: the page itself (Discover, Installed, Updates, and one plugin's own page).
+ * Settings → Plugins: the page itself (Discover, Installed, Updates, and one plugin's own page).
  */
 import { manager, view, matchesSearch } from './state.js';
 import {

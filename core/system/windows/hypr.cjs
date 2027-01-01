@@ -172,6 +172,7 @@ const canvasZoom = steps => `if atmosCanvas and atmosCanvas.zoom then atmosCanva
  * windows put away and back (Super+D), as their keys in hyprland.lua do. Fixed text.
  */
 const canvasFit = () => 'if atmosCanvas and atmosCanvas.fit then atmosCanvas.fit() end';
+const showDesktop = () => 'if atmosSnap and atmosSnap.showDesktop then atmosSnap.showDesktop() end';
 /**
  * Sort Windows (core/system/shell/order-windows.cjs; hyprland.lua atmosOrder): the windows read, raised as an error so
  * the answer comes back (as luaReport), glided to `places`, and put back. Checked addresses and whole numbers only.
@@ -180,7 +181,6 @@ const orderRead = () => 'if atmosOrder then error(atmosOrder.windows(), 0) end';
 const orderGo = (places, { again = false } = {}) => `if atmosOrder then atmosOrder.go({ ${places.map(({ address: addr, x, y, width, height }) =>
   `{ '${address(addr)}', ${integer(x, -65535, 65535, 'a position')}, ${integer(y, -65535, 65535, 'a position')}, ${integer(width, 1, 65535, 'a width')}, ${integer(height, 1, 65535, 'a height')} }`).join(', ')} }, ${again === true}) end`;
 const orderUndo = () => 'if atmosOrder then error(atmosOrder.undo(), 0) end';
-const showDesktop = () => 'if atmosSnap and atmosSnap.showDesktop then atmosSnap.showDesktop() end';
 /**
  * What the launcher shows above the taskbar (its rail or list), in points, for the edge light along it and the taskbar
  * as one shape (the compositor's src/atmos/rim.cpp: hl.atmos.launcher); `join` null (closed): nothing. Whole
@@ -226,15 +226,6 @@ function blur(px) {
 function corners(px) {
   return `if atmosCorners and atmosCorners.set then atmosCorners.set(${integer(px, 0, 24, 'a corner radius')}) end`;
 }
-/**
- * Atmos's look for the title bars its compositor puts on apps' windows
- * (compositor/hyprland/src/atmos, hl.atmos.style), from the appearance the
- * desktop window sends (shell-windows.cjs TO_SHELL.appearance): the ink and
- * the surface as integers, the interface's opacity in thousandths, whether
- * Glass Windows is off (solid) or the theme black (AMOLED), and the font's
- * families, each letters, digits, spaces and . _ - only (CSS's quotes
- * dropped; a family with anything else is left out).
- */
 const FONT_FAMILY = /^[A-Za-z0-9 ._-]{1,80}$/;
 /**
  * Edge light's style (edge-light-presets.cjs edgeLightLook: { mode, colour "r,g,b", strength, reach, width, outer }) as
@@ -255,6 +246,15 @@ function lightFields(look, colour) {
     `light_width = ${within(look.width, 0.5, 8, 'a width')}`, `light_outer = ${within(look.outer, 0, 64, 'an outer')}`,
     `light_tones = { ${tones.map(colour).join(', ')} }`];
 }
+/**
+ * Atmos's look for the title bars its compositor puts on apps' windows
+ * (compositor/hyprland/src/atmos, hl.atmos.style), from the appearance the
+ * desktop window sends (shell-windows.cjs TO_SHELL.appearance): the ink and
+ * the surface as integers, the interface's opacity in thousandths, whether
+ * Glass Windows is off (solid) or the theme black (AMOLED), and the font's
+ * families, each letters, digits, spaces and . _ - only (CSS's quotes
+ * dropped; a family with anything else is left out).
+ */
 function barStyle({ ink, surface, opacity, solid = false, black = false, light = false, lightLook = null, font = '', still = false } = {}) {
   const colour = value => {
     const parts = /^(\d{1,3}),(\d{1,3}),(\d{1,3})$/.exec(typeof value === 'string' ? value : '');

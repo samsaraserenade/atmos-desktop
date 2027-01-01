@@ -126,7 +126,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   orderWindows: undo => ipcRenderer.invoke('shell:order-windows', undo === true),
   // rev/intro: a preview of the shutdown animation (pages/intro.js), which comes back.
   playIntro: () => ipcRenderer.invoke('shell:intro'),
-  // Its own child windows (surface-window.js; the sidebar's, Settings'): the
+  // Its own child windows (surface-window.js: Settings'): the
   // name the main process allows each by this run (the desktop window only).
   surfaceWindow: {
     name: kind => { try { return ipcRenderer.sendSync('surface-window:name', String(kind)); } catch { return null; } },
@@ -376,15 +376,15 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // The taskbar hiding itself (display.conf; Hyprland's kept space).
     setAutohide: on  => ipcRenderer.invoke('display:set-autohide', on === true),
     taskbar:     ()  => ipcRenderer.invoke('display:taskbar'),
-    // Edge light (Settings → Desktop → Glass): windows' edges catch the pointer's light (the same).
     setWindowGrid: points => ipcRenderer.invoke('display:set-window-grid', Number(points)),
+    // Edge light (Settings → Desktop → Glass): windows' edges catch the pointer's light (the same).
     setEdgeLight: on => ipcRenderer.invoke('display:set-edge-light', on === true),
     // Edge light's style: one of its presets, by id (edge-light-presets.cjs).
     setEdgeLightStyle: id => ipcRenderer.invoke('display:set-edge-light-style', String(id)),
-    // The taskbar (and later the command bar and Alt+Tab) as windows of their own; from the next start.
+    // The taskbar, the command bar and Alt+Tab as windows of their own; from the next start.
     setShellWindows: on => ipcRenderer.invoke('display:set-shell-windows', on === true),
   },
-  // Settings → Appearance → Cursor (cursor-theme.cjs), in the Atmos session on Hyprland: the themes, and one chosen.
+  // Settings → Keyboard & Mouse → Cursor (cursor-theme.cjs), in the Atmos session on Hyprland: the themes, and one chosen.
   cursor: {
     get: ()     => ipcRenderer.invoke('cursor:get'),
     set: choice => ipcRenderer.invoke('cursor:set', { theme: choice?.theme === undefined ? undefined : String(choice.theme), size: choice?.size === undefined ? undefined : Number(choice.size) }),
@@ -456,7 +456,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return ipcRenderer.invoke('mouse:set', sent);
     },
   },
-  // The snipping tool (snip.cjs), in the Atmos session on Linux: rev/screenshot, and what was taken.
   // The screen recorder (Settings → Desktop → Recording, `record` in the launcher), in the Atmos session.
   recording: {
     get:    ()     => ipcRenderer.invoke('recording:get'),
@@ -470,6 +469,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('recording:changed', listener);
     },
   },
+  // The snipping tool (snip.cjs), in the Atmos session on Linux: rev/screenshot, and what was taken.
   snip: {
     run:     mode     => ipcRenderer.invoke('snip:run', String(mode || 'region')),
     image:   id       => ipcRenderer.invoke('snip:image', Number(id)),

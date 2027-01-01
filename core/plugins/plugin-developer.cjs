@@ -1,7 +1,6 @@
 'use strict';
 /**
- * Developer folders in the main process (moved out of main.js 25 Dec 2026,
- * as it was): watched while Atmos runs, a change reloading the plugin's
+ * Developer folders in the main process: watched while Atmos runs, a change reloading the plugin's
  * frames, and folders handed over by a second start, or chosen in Settings,
  * loaded for this session. What they may do is the catalog's and the trust
  * check's to say (plugin-catalog.cjs, plugin-trust.cjs), never this.

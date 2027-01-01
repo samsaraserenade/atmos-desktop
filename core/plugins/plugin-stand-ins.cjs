@@ -1,7 +1,6 @@
 'use strict';
 /**
- * A developer folder running in a plugin's place (moved out of main.js 25 Dec
- * 2026, as it was): who may have one, choosing it and clearing it. Loading it
+ * A developer folder running in a plugin's place: who may have one, choosing it and clearing it. Loading it
  * is the catalog's (plugin-catalog.cjs).
  *
  *   createPluginStandIns({ electron, page, ROLE, catalog, trust(), extensionPreferences(), ... })

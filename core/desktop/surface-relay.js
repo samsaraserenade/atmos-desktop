@@ -1,6 +1,5 @@
 /*
- * Loaded into the desktop page's own child windows (the sidebar's,
- * Settings': desktop/surface-window.js), the one script of their own: a
+ * Loaded into the desktop page's own child windows (Settings': desktop/surface-window.js), the one script of their own: a
  * frame's "connect" goes to it from its parent, as its SDK requires
  * (atmos-sdk.js __connect: event.source is window.parent). A message's
  * source is the window whose code sends it, so the desktop page, which runs

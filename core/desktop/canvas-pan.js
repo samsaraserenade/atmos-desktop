@@ -2,7 +2,7 @@
  * The desktop as a canvas:
  * the left button
  * pressed on the bare desktop (nothing of Atmos's over it: no panel, menu or Settings), held and moved, moves every
- * app's window on this workspace with the pointer, as if the view moved over them. Atmos's main process passes it on
+ * app's window with the pointer, as if the view moved over them. Atmos's main process passes it on
  * (canvas:grab); hyprland.lua says which windows, and Atmos's compositor moves them until the button is let go. The wallpaper,
  * the taskbar and Atmos's own windows stay. The pointer shows a closed hand meanwhile. The wheel there zooms out (down)
  * and back in (up) around the pointer.

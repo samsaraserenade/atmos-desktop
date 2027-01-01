@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Atmos Files' index (docs/ATMOS_FILES.md), the main process's
- * side: Settings' "Index my files" switch (off by default), the index's
+ * side: the "Index my files" switch on the drive's page in Files (off by default), the index's
  * process (files-index-worker.cjs) started and stopped, its progress passed
  * on to Files' windows, and, switched off, the index deleted.
  *
@@ -61,7 +61,7 @@ function createFileIndex({ fs, fork, lowerIo = () => {}, dir, root, exclude = ()
   function start() {
     if (child || !prefs.get().on) return false;
     ensureDir();
-    const { includeRepos, hidden } = prefs.get();
+    const { hidden } = prefs.get();
     const made = fork();
     child = made;
     startedAt = now();
@@ -88,7 +88,7 @@ function createFileIndex({ fs, fork, lowerIo = () => {}, dir, root, exclude = ()
     });
     if (made.pid) lowerIo(made.pid);
     last = { state: 'starting' };
-    made.post({ type: 'start', spec: { ...extra, root, file: path.join(dir, FILE), exclude: [...exclude(), Buffer.from(dir, 'utf8').toString('latin1')], includeRepos: includeRepos === true, hidden: hidden === true } });
+    made.post({ type: 'start', spec: { ...extra, root, file: path.join(dir, FILE), exclude: [...exclude(), Buffer.from(dir, 'utf8').toString('latin1')], hidden: hidden === true } });
     onStatus(status());
     return true;
   }
@@ -151,24 +151,23 @@ function createFileIndex({ fs, fork, lowerIo = () => {}, dir, root, exclude = ()
     /** As Atmos starts: the index running if it's on; if it's off, anything left of one deleted. */
     boot() { if (prefs.get().on) return start(); remove(); return false; },
     status,
-    /** Settings' switch. Off: the process stopped and the index deleted. Resolves the status. */
+    /** The switch. Off: the process stopped and the index deleted. Resolves the status. */
     async setOn(on) {
       prefs.set({ index: { ...prefs.get(), on: on === true } });
       if (on === true) start();
       else { await stop(); remove(); last = null; onStatus(status()); }
       return status();
     },
-    /** Count files in projects; hidden files and folders indexed too. */
+    /** Files in projects found by a search too; hidden files and folders indexed too. */
     setOptions(change) {
       const now = prefs.get();
       const next = { ...now };
       if (typeof change?.includeRepos === 'boolean') next.includeRepos = change.includeRepos;
       if (typeof change?.hidden === 'boolean') next.hidden = change.hidden;
       prefs.set({ index: next });
-      child?.post({ type: 'options', includeRepos: next.includeRepos, hidden: next.hidden === true });
+      child?.post({ type: 'options', hidden: next.hidden === true });
       return status();
     },
-    rescan() { child?.post({ type: 'rescan' }); },
     /** A question for the index: { ok, value | code }. */
     request(op, args = {}) {
       if (!child) return Promise.resolve({ ok: false, code: 'ENOINDEX' });

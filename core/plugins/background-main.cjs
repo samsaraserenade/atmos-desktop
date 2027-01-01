@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The hidden window that runs plugins' boot frames, and the relay between
- * Atmos's windows (moved out of main.js 29 Dec 2026, as it was). What the
+ * Atmos's windows. What the
  * relay lets through is decided in frame-relay.cjs.
  *
  *   createBackgroundMain({ electron, page, roles, ROLE, coreDir, frames, ... })

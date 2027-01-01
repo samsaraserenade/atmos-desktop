@@ -13,7 +13,7 @@
  *            with several, a list of them above it (a flyout), each
  *            clicked the same way. A middle click closes it.
  *            An app's own window (Atmos Browser's, a panel's):
- *            right-click for its menu (Quit; what closing it does); closed
+ *            right-click for its menu (Quit, or Close window); closed
  *            but kept running, its entry stays, marked as running in the
  *            background, and a click shows it again.
  *            Yours, as on Windows (taskbar-apps.cjs): drag an app's icon
@@ -239,7 +239,7 @@ function takeTaskbarApps(payload) {
   if (said !== savedOrder) { savedOrder = said; yours = payload.order.filter(key => typeof key === 'string'); }
   render();
 }
-// ── The shutdown animation (intro.js; main.js _outBeforePower, shell:intro) ───
+// ── The shutdown animation (intro.js; intro-main.cjs _outBeforePower, shell:intro) ───
 // Every screen's taskbar draws its part of it; the main one's alone says how it goes.
 let introMade = null;
 let wallpaperTone = null; // the wallpaper's average colour (core/system/wallpaper/tone.js)

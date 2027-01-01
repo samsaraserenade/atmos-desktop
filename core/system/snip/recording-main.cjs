@@ -1,7 +1,6 @@
 'use strict';
 /**
- * The screen recorder in the main process (moved out of main.js 29 Dec 2026,
- * as it was): its settings, starting and stopping it, and one running told to
+ * The screen recorder in the main process: its settings, starting and stopping it, and one running told to
  * the pages. What it reads and runs is core/system/snip/recording.cjs.
  *
  *   createRecordingMain({ electron, page, roles, ROLE, runProgram, onRunning })

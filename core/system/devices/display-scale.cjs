@@ -103,11 +103,10 @@ const WINDOW_GRIDS = Object.freeze([0, 16, 32, 64, 128]);
 /** Until you choose; off is "window-grid-last" alone, the size to go back to. */
 const WINDOW_GRID_DEFAULT = 64;
 /**
- * display.conf read: { scale (a number or null), autohide, shellWindows }.
+ * display.conf read: every setting it holds, or its default.
  * shellWindows: the taskbar, command bar and Alt+Tab as windows of their own;
  * on unless "shell-windows 0" turns them off. linux/hyprland.lua reads the
- * scale and auto-hide; the taskbar's centring is Atmos's alone (hyprland.lua
- * passes over lines it doesn't know).
+ * scale and auto-hide, and passes over lines it doesn't know.
  */
 function readDisplayConf(text) {
   const saved = { scale: null, mainScreen: null, autohide: false, shellWindows: true, edgeLight: true, edgeLightStyle: DEFAULT_EDGE_LIGHT_PRESET, cursorTheme: null, cursorSize: null, keyboardLayout: null, keyboardVariant: null,
@@ -148,7 +147,7 @@ function readDisplayConf(text) {
     // Edge light (Settings → Desktop → Glass): the same (src/atmos/rim.cpp), and on the same way.
     const light = /^\s*edge-light\s+([01])\s*$/.exec(line);
     if (light) saved.edgeLight = light[1] === '1';
-    // …and its style, one of edge-light-presets.cjs's (anything else: the first, a line).
+    // …and its style, one of edge-light-presets.cjs's (anything else: Ambient).
     const style = /^\s*edge-light-style\s+(\S+)\s*$/.exec(line);
     if (style && isPresetId(style[1])) saved.edgeLightStyle = style[1];
   }

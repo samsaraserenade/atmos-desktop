@@ -16,6 +16,8 @@ async function loadBridge(t) {
   fs.mkdirSync(path.join(dir, 'launcher'));
   fs.mkdirSync(path.join(dir, 'sdk'));
   fs.copyFileSync(path.join(__dirname, 'plugin-bridge.js'), path.join(dir, 'plugins', 'plugin-bridge.js'));
+  fs.mkdirSync(path.join(dir, 'shared'), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '../shared/icons.js'), path.join(dir, 'shared', 'icons.js'));
   fs.copyFileSync(path.join(__dirname, '../launcher/command-list.js'), path.join(dir, 'launcher', 'command-list.js'));
   fs.copyFileSync(path.join(__dirname, '../launcher/sum.js'), path.join(dir, 'launcher', 'sum.js'));
   fs.copyFileSync(path.join(__dirname, '..', 'sdk', 'plugin-access.mjs'), path.join(dir, 'sdk', 'plugin-access.mjs'));

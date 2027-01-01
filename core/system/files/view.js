@@ -6,7 +6,7 @@
  * fixed markup.
  *
  * One list with sortable columns (name, modified, size, type; a search's
- * folder). (3 Dec 2026: the sections view, its albums and its sizes gone.)
+ * folder).
  *
  *   createView(host, handlers)  handlers: onItemClick(index, event),
  *     onItemOpen(index, event), onItemMiddle(index, event), onRange(first, last)

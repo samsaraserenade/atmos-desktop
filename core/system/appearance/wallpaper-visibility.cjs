@@ -34,7 +34,7 @@ function wallpaperHidden({ list = [], active = null, desktopTitle = 'ATMOS', sel
     for (const window of windows) {
       if (ours(window) && (window.title === desktopTitle || !window.title)) continue;
       if (window.kind === 'atmos') continue; // the shell's own windows (taskbar, overlays)
-      if (window.workspace?.name === MINIMISED || window.workspace?.id !== (desktop?.workspace?.id ?? shown) || window.hidden === true || window.mapped === false) continue;
+      if (window.workspace?.name === MINIMISED || window.workspace?.id !== (desktop?.workspace?.id ?? shown) || window.hidden === true) continue;
       const [x, y] = Array.isArray(window.at) ? window.at : [NaN, NaN];
       const [width, height] = Array.isArray(window.size) ? window.size : [NaN, NaN];
       if (![x, y, width, height].every(Number.isFinite)) continue;
