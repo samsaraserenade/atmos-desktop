@@ -250,7 +250,8 @@ test('every command is listed, by what\'s showing: the panel\'s, widgets\', Atmo
   assert.ok(all.rows.filter(row => row.title).every(row => row.source === ''), 'under its heading, a row doesn\'t repeat whose it is');
   const away = { extension: 'plugin:abacus', label: 'Abacus', rank: 4, commands: [{ name: 'count', about: 'Count' }] };
   assert.deepEqual(suggest('', { sources: [AWAY, away] }).rows.filter(row => row.heading).map(row => row.heading), ['Atmos', 'Abacus', 'Dice'], 'those with nothing showing by name');
-  assert.deepEqual(titles(suggest('r', { sources: SOURCES })), ['Roll some dice'], 'typed, it\'s there');
+  assert.deepEqual(titles(suggest('r', { sources: SOURCES })), [], 'typed in part, it\'s inside its app');
+  assert.deepEqual(titles(suggest('rev/r', { sources: SOURCES })), ['Roll some dice'], 'after rev/, at hand');
   assert.equal(titles(suggest('rev/ro', { sources: SOURCES }))[0], 'Roll some dice', 'by its name, before what only says the word (rooms)');
 });
 
@@ -369,12 +370,43 @@ test('a name: Atmos\'s commands, panels and pages that start so, a plugin\'s cal
     { name: 'appearance', about: 'Not Settings', takesArgs: false, suggests: false },
     { name: 'finance-tips', about: 'Tips', takesArgs: false, suggests: false },
   ] };
-  assert.deepEqual(titles(suggest('play', { panels: PANELS, sources: [PLAYER] })), ['Play or pause', 'Music'], 'its own name before a panel matched by a word ("audio-player")');
-  assert.deepEqual(titles(suggest('pl', { panels: PANELS, sources: [PLAYER] })), ['Plugins', 'Settings → Plugins', 'Music', 'Play or pause']);
-  assert.deepEqual(titles(suggest('finance', { panels: PANELS, sources: [SQUATTER] })), ['Finance', 'Not Finance', 'Tips'], 'a panel by its name can\'t be pushed down');
+  assert.deepEqual(titles(suggest('play', { panels: PANELS, sources: [PLAYER] })), ['Play or pause', 'Audio Player', 'Music'], 'its own name before what\'s matched by a word ("audio-player")');
+  assert.deepEqual(titles(suggest('pl', { panels: PANELS, sources: [PLAYER] })), ['Plugins', 'Settings → Plugins', 'Audio Player', 'Music']);
+  assert.deepEqual(titles(suggest('finance', { panels: PANELS, sources: [SQUATTER] })), ['Finance', 'Not Finance'], 'a panel by its name can\'t be pushed down');
   assert.deepEqual(titles(suggest('appearance', { panels: PANELS, sources: [SQUATTER] })), ['Settings → Appearance', 'Not Settings'], 'nor a page of Settings');
   const alone = titles(suggest('se', { panels: PANELS }));
   assert.deepEqual(titles(suggest('se', { panels: PANELS, sources: [SQUATTER] })).slice(0, alone.length), alone, 'what it doesn\'t start like, it comes after');
+});
+
+test('a plugin\'s commands are inside its app: its name, a space, then them', async () => {
+  const { suggest } = await load();
+  const panels = [{ id: 'weather', label: 'Weather', ref: 'plugin:weather', icon: '' }, { id: 'chat', label: 'Chat', ref: 'plugin:chat', icon: '' }];
+  const sources = [
+    { extension: 'plugin:weather', label: 'Weather', rank: 4, commands: [{ name: 'weather', about: 'The weather now, here or somewhere else', takesArgs: true, suggests: true }] },
+    { extension: 'plugin:chat', label: 'Chat', rank: 4, commands: [{ name: 'go', about: 'Open a room', takesArgs: true, suggests: true }, { name: 'mute', about: 'Mute this room' }] },
+  ];
+  const at = (text, extra = {}) => suggest(text, { panels, sources, ...extra });
+  assert.deepEqual(titles(at('w')), ['Weather', 'Wallpaper'], 'the app alone, not its command beside it');
+  assert.deepEqual(titles(at('weather')), ['Weather']);
+  const [row] = at('w').rows;
+  assert.equal(row.more, true, 'marked: something inside');
+  assert.equal(row.tab.complete, 'Weather ', 'Tab goes in');
+  assert.equal(row.enter.run.target, 'weather', 'Enter opens it');
+  assert.equal(titles(at('mut')).length, 0, 'not found outside by a part');
+  assert.deepEqual(titles(at('mute')), ['Mute this room'], 'its whole name still works');
+  // Weather's weather: the app's name is the command.
+  assert.deepEqual(at('Weather paris').ask, { source: 'plugin:weather', name: 'weather', args: 'paris' });
+  assert.equal(at('weather ').ask.args, '');
+  const places = at('weather par', { fetched: { source: 'plugin:weather', name: 'weather', args: 'par', rows: [{ title: 'Paris', value: 'p', complete: 'Paris' }], options: [] } }).rows;
+  assert.equal(places[0].tab.complete, 'weather Paris', 'what it completes to stays inside');
+  assert.deepEqual(places[0].enter.run, { command: 'weather', source: 'plugin:weather', args: 'par', value: 'p' });
+  // Chat's: listed, narrowed by typing, then what the one named offers.
+  assert.deepEqual(titles(at('chat ')), ['Chat', 'Open a room', 'Mute this room']);
+  assert.deepEqual(titles(at('chat mu')), ['Mute this room']);
+  assert.equal(at('chat go').rows[0].enter.complete, 'Chat go ');
+  assert.deepEqual(at('chat go general').ask, { source: 'plugin:chat', name: 'go', args: 'general' });
+  assert.equal(at('chat zzz').rows[0].note, 'Chat has nothing called \u201czzz\u201d.');
+  assert.equal(at('wallpaper ').rows[0].title.startsWith('Wallpaper'), true, 'Atmos\'s own as they were');
 });
 
 test('two plugins with one name: the text means the one whose row completed it', async () => {

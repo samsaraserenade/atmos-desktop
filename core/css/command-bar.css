@@ -48,6 +48,8 @@
 .command-bar-item-title { flex:0 1 auto; min-width:0; overflow:hidden; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
 .command-bar-item-hint, .command-bar-item-sub { color:rgba(var(--ink-rgb),.4); }
 .command-bar-item-hint { font-size:11px; }
+/* Something inside: Tab goes in. */
+.command-bar-item-more { width:12px; height:12px; margin-left:8px; vertical-align:-1px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; opacity:.45; }
 .command-bar-item-sub { flex:1 1 0; min-width:0; overflow:hidden; font-size:11.5px; text-overflow:ellipsis; white-space:nowrap; }
 .command-bar-item-action {
   flex:0 0 auto; padding:2px 8px; border:1px solid rgba(var(--ink-rgb),.16); border-radius:5px;

@@ -366,7 +366,8 @@ export function openedNow(recent, id) {
   return [id, ...(Array.isArray(recent) ? recent : []).filter(other => other !== id)].slice(0, RECENT_APPS);
 }
 
-function panelRow(panel, activePanel) {
+/** `inside`: it has commands of its own, after its name and a space (insideApp). */
+function panelRow(panel, activePanel, inside = false) {
   return {
     app: true,
     title: panel.label || panel.id,
@@ -374,7 +375,8 @@ function panelRow(panel, activePanel) {
     ...(panel.icon ? { mark: panel.icon } : { glyph: 'window' }),
     action: 'Open',
     enter: runs('switch', panel.id),
-    tab: completes(panel.label || panel.id),
+    tab: completes(`${panel.label || panel.id}${inside ? ' ' : ''}`),
+    ...(inside ? { more: true } : {}),
   };
 }
 
@@ -427,7 +429,26 @@ function commandRow(item, typed = '') {
     source: item.sourceLabel || '',
     enter: more ? completes(`${name} `, ownedBy(item)) : item.source ? runsPlugin(item, item.source) : runs(item.name),
     tab: completes(`${name}${more || item.optionalArgs ? ' ' : ''}`, ownedBy(item)),
+    ...(more || item.optionalArgs ? { more: true } : {}),
   };
+}
+
+/** Rows inside an app: what they'd write in the bar, after the app's name (`chat go general`). */
+const after = (label, rows) => rows.map(row => ({
+  ...row,
+  ...(row.enter?.complete !== undefined ? { enter: { ...row.enter, complete: `${label} ${row.enter.complete}` } } : {}),
+  ...(row.tab?.complete !== undefined ? { tab: { ...row.tab, complete: `${label} ${row.tab.complete}` } } : {}),
+}));
+
+/**
+ * The plugins with commands, by the name you see: [{ ref, label, panel, commands }] (`panel`: its app, or null).
+ * A plugin's commands are inside its app (31 Dec 2026: "Sub-Commands"), not beside it: `weather `, `chat go general`.
+ */
+function appsWithCommands(sources, panels) {
+  return sources.filter(source => source.commands?.length).map(source => {
+    const panel = panels.find(each => each.ref === source.extension) || null;
+    return { ref: source.extension, label: panel?.label || source.label || '', panel, commands: source.commands.map(item => ({ ...item, source: source.extension, sourceLabel: source.label })) };
+  }).filter(app => app.label);
 }
 
 /** The list with `prefer` (a name and its plugin) first among those of its name, so the text resolves to it. */
@@ -590,10 +611,38 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
   };
   const panelEntry = panel => {
     const item = ownCommandOf(panel);
-    if (!item) return panelRow(panel, activePanel);
+    if (!item) return appRowOf(panel);
     const { glyph, ...row } = commandRow(item);
     return { ...row, app: true, ...(panel.icon ? { mark: panel.icon } : { glyph }) };
   };
+  // Typed by its name in the launcher, a plugin's commands are inside its app; after rev/ or / (a plugin's own field) all are at hand.
+  const plain = !/^\s*(rev\/|\/)/i.test(String(text || ''));
+  const withCommands = plain ? appsWithCommands(sources, panels) : [];
+  const appRowOf = panel => panelRow(panel, activePanel, withCommands.some(app => app.panel === panel));
+  const inside = insideApp(text);
+  if (inside) return inside;
+
+  /** What's typed after an app's name and a space, or null: its commands, or what the one named offers. */
+  function insideApp(typed) {
+    const body = String(typed || '').trimStart();
+    const app = withCommands.find(each => lower(body).startsWith(`${lower(each.label)} `));
+    // Atmos's own command by that word keeps it, and so does an installed app whose name starts with all of it.
+    if (!app || commands.some(item => !item.source && (item.name === parsed.name || item.aliases?.includes(parsed.name)))) return null;
+    const rest = body.slice(app.label.length + 1).trimStart();
+    if (rest.trim() && appMatches(body, apps).starts.length) return null;
+    const isCalled = (item, name) => item.name === name || !!item.aliases?.includes(name);
+    const ask = (item, args) => suggest(`rev/${item.name} ${args}`, { panels, activePanel, pages, sources, fetched, power, terminal, files, screenshot, prefer: { name: item.name, source: item.source } });
+    const [, word, more] = /^(\S+)\s+([\s\S]*)$/.exec(rest) || [];
+    const chosen = word && app.commands.find(item => isCalled(item, lower(word)));
+    if (chosen) { const answer = ask(chosen, more); return { ...answer, rows: after(app.label, answer.rows) }; }
+    // One called what the app is (Weather's weather): the app's name is the command.
+    const own = app.commands.find(item => isCalled(item, lower(app.label)));
+    const listed = app.commands.filter(item => item !== own && (!rest.trim() || item.name.startsWith(lower(rest.trim())) || wordsMatch(rest, commandWords(item))));
+    const rows = after(app.label, listed.map(item => ({ ...commandRow(item), source: '' })));
+    if (own) { const answer = ask(own, rest); return { ...answer, rows: [...answer.rows, ...rows] }; }
+    if (!rest.trim() && app.panel) rows.unshift({ ...panelRow(app.panel, activePanel), tab: null });
+    return result(rows.length ? rows : [{ note: `${app.label} has nothing called \u201c${rest.trim()}\u201d.` }]);
+  }
   // A sum: its answer alone, which Enter copies (sum.js).
   const answer = sumAnswer(text);
   if (answer) return railed([{ title: answer.shown, glyph: 'equal', action: 'Copy', enter: runs('copy', answer.copy), tab: null, loose: true }]);
@@ -608,7 +657,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
           const item = commands.find(each => !each.source && each.name === name);
           if (item) return ownRow(item);
           const panel = panels.find(each => each.id === name);
-          return panel ? panelRow(panel, activePanel) : null;
+          return panel ? appRowOf(panel) : null;
         }).filter(Boolean);
         if (first.length) return railed(first);
       }
@@ -622,8 +671,13 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     // many words (install: Plugins). A plugin can't take Enter from
     // Atmos's command of that name by naming a panel after it, nor push Atmos's
     // own places down by naming a command after one.
-    const found = matchCommands(parsed.name, commands);
     const isNamed = item => item.name === parsed.name || !!item.aliases?.includes(parsed.name);
+    // A plugin's: by its whole name alone, and not when that's its app's.
+    const listed = plain ? commands.filter(item => !item.source || (isNamed(item) && !withCommands.some(app => app.ref === item.source && lower(app.label) === parsed.name))) : commands;
+    const found = matchCommands(parsed.name, listed);
+    // A plugin with commands and no app of its own: its name, to go inside.
+    const bare = withCommands.filter(app => !app.panel && (lower(app.label).startsWith(parsed.name) || (parsed.name.length >= 2 && wordsMatch(parsed.name, [app.label]))))
+      .map(app => ({ title: app.label, glyph: 'command', enter: completes(`${app.label} `), tab: completes(`${app.label} `), more: true }));
     const named = parsed.name.length >= 2;
     // An app from its first letter.
     const panelHits = named ? targetMatches(parsed.name, panels)
@@ -634,7 +688,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const appHits = appMatches(parsed.name, apps);
     const appRows = [...appHits.starts, ...appHits.words].slice(0, APP_ROWS).map(appRow);
     const appStarts = appRows.slice(0, appHits.starts.length);
-    const said = named ? commands.filter(item => !found.includes(item) && (wordsMatch(parsed.name, [item.label, item.name]) || commandWords(item).flatMap(words).some(saysSo(parsed.name)))) : [];
+    const said = named ? listed.filter(item => !found.includes(item) && (wordsMatch(parsed.name, [item.label, item.name]) || commandWords(item).flatMap(words).some(saysSo(parsed.name)))) : [];
     const rows = uniqueRows([
       ...found.filter(item => !item.source && isNamed(item)).map(item => ownRow(item, parsed.name)),
       ...panelHits.starts.map(panelEntry),
@@ -642,6 +696,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
       ...pageHits.starts.map(pageRow),
       ...found.filter(item => item.source && isNamed(item)).map(item => commandRow(item, parsed.name)),
       ...appStarts,
+      ...bare,
       ...panelHits.wordStarts.map(panelEntry),
       ...pageHits.wordStarts.map(pageRow),
       ...found.filter(item => item.source && !isNamed(item)).map(item => commandRow(item, parsed.name)),
@@ -660,7 +715,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const hits = appMatches(whole, apps);
     const found = uniqueRows([
       ...panels.filter(panel => wordsMatch(whole, [panel.label, panel.id])).map(panelEntry),
-      ...commands.filter(item => wordsMatch(whole, commandWords(item))).map(item => commandRow(item)),
+      ...commands.filter(item => (!plain || !item.source) && wordsMatch(whole, commandWords(item))).map(item => commandRow(item)),
       ...pages.filter(page => wordsMatch(whole, ['settings', page.label, page.about])).map(pageRow),
       ...[...hits.starts, ...hits.words].slice(0, APP_ROWS).map(appRow),
     ]).map(row => ({ ...row, loose: true }));

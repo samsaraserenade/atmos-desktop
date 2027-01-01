@@ -32,7 +32,7 @@ function machine(name, drivers, installed = true) {
 }
 
 function dry(extra) {
-  const env = { PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, 'state'), ATMOS_RUN_DRY: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', ...extra };
+  const env = { PATH: process.env.PATH, ATMOS_DEV_APP: '/nonexistent', HOME: home, XDG_STATE_HOME: path.join(home, 'state'), ATMOS_RUN_DRY: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', ...extra };
   const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env });
   assert.equal(result.status, 0, result.stderr);
   const lines = result.stdout.trim().split('\n');
@@ -109,7 +109,7 @@ test('session.log kept under its cap while Atmos runs: past it, its last part se
   // A stand-in Atmos: 3000 bytes, a pause for the watcher to look, another line, then quit (0: the session ends).
   fs.writeFileSync(app, '#!/usr/bin/env bash\nhead -c 3000 /dev/zero | tr "\\0" x; echo\nsleep 2.5\necho after\nexit 0\n', { mode: 0o755 });
   const state = path.join(where, 'state');
-  const env = { PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: state, ATMOS_APP: app, ATMOS_LOG_CAP: '1000', ATMOS_LOG_KEEP: '100', ATMOS_LOG_EVERY: '1' };
+  const env = { PATH: process.env.PATH, ATMOS_DEV_APP: '/nonexistent', HOME: where, XDG_STATE_HOME: state, ATMOS_APP: app, ATMOS_LOG_CAP: '1000', ATMOS_LOG_KEEP: '100', ATMOS_LOG_EVERY: '1' };
   const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env, timeout: 20000 });
   assert.equal(result.status, 0, result.stderr);
   const log = fs.readFileSync(path.join(state, 'atmos', 'session.log'), 'utf8');
@@ -136,7 +136,7 @@ exit "\${CODES%% *}"
 }
 function runSession(where, app, extra = {}) {
   const state = path.join(where, 'state');
-  const env = { PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: state, ATMOS_APP: app, ATMOS_INHIBIT: '/nonexistent', RUNLOG: path.join(where, 'runs'), ...extra };
+  const env = { PATH: process.env.PATH, ATMOS_DEV_APP: '/nonexistent', HOME: where, XDG_STATE_HOME: state, ATMOS_APP: app, ATMOS_INHIBIT: '/nonexistent', RUNLOG: path.join(where, 'runs'), ...extra };
   const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env, timeout: 30000 });
   return { result, runs: fs.readFileSync(path.join(where, 'runs'), 'utf8').trim().split('\n'), log: fs.readFileSync(path.join(state, 'atmos', 'session.log'), 'utf8') };
 }
@@ -148,7 +148,7 @@ test('Atmos is the package\'s; what an older one kept in your home goes, your se
   const yours = ['.local/share/atmos/files-index/index.sqlite', '.config/atmos/display.conf'];
   [...old, ...yours].forEach(put);
   // No Atmos where the package puts it: nothing is taken away.
-  spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: path.join(where, 'state'), ATMOS_APP: path.join(where, 'none') }, timeout: 30000 });
+  spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { PATH: process.env.PATH, ATMOS_DEV_APP: '/nonexistent', HOME: where, XDG_STATE_HOME: path.join(where, 'state'), ATMOS_APP: path.join(where, 'none') }, timeout: 30000 });
   for (const file of [...old, ...yours]) assert.ok(fs.existsSync(path.join(where, file)), file);
   const { result, runs } = runSession(where, fakeAtmos(where));
   assert.equal(result.status, 0, result.stderr);
@@ -183,7 +183,7 @@ test('at boot (atmos-session --locked): the lock screen first, Atmos once it\'s 
     fs.writeFileSync(app, `#!/usr/bin/env bash\necho "atmos started, told locked: \${ATMOS_START_LOCKED:-no}" >> "${said}"\nexit 0\n`, { mode: 0o755 });
     const state = path.join(where, 'state');
     const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', timeout: 20000,
-      env: { PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: state, ATMOS_APP: app, ATMOS_LOCK: lock, ATMOS_START_LOCKED: '1' } });
+      env: { PATH: process.env.PATH, ATMOS_DEV_APP: '/nonexistent', HOME: where, XDG_STATE_HOME: state, ATMOS_APP: app, ATMOS_LOCK: lock, ATMOS_START_LOCKED: '1' } });
     assert.equal(result.status, 0, result.stderr);
     return { said: fs.readFileSync(said, 'utf8'), log: fs.readFileSync(path.join(state, 'atmos', 'session.log'), 'utf8') };
   };
@@ -203,7 +203,7 @@ test('quitting Atmos ends the session in the compositor\'s own words (Lua: hl.ds
 });
 
 test('DISPLAY is held back from Atmos (its GPU process would wake XWayland)', () => {
-  const lines = env => spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: home, XDG_STATE_HOME: path.join(home, 'state'), ATMOS_RUN_DRY: '1', ...env } })
+  const lines = env => spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { PATH: process.env.PATH, ATMOS_DEV_APP: '/nonexistent', HOME: home, XDG_STATE_HOME: path.join(home, 'state'), ATMOS_RUN_DRY: '1', ...env } })
     .stdout.trim().split('\n');
   const pick = (env, key) => lines(env).find(line => line.startsWith(`${key} `))?.slice(key.length + 1);
   assert.equal(pick({ DISPLAY: ':0' }, 'display'), 'held', 'Wayland: held back');

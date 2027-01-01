@@ -1598,6 +1598,7 @@ function _registerContribution(extension, surface) {
   const icon = _iconHtml(extension, surface.icon);
   if (surface.surface === 'panel') {
     registerPanelPlugin(surface.id, {
+      extension: key(extension),
       label: surface.label,
       icon,
       default: surface.default,

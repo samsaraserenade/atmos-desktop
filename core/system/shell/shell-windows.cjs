@@ -216,7 +216,7 @@ const BAR_INPUT = Object.freeze({
 // plugin's field before the window had the keyboard, close, a flash.
 const BAR_ROW = row => !!row && typeof row === 'object'
   && ['heading', 'note', 'title', 'hint', 'sub', 'source', 'action', 'glyph'].every(key => row[key] === undefined || row[key] === null || text(row[key], 600))
-  && (row.icon === undefined || row.icon === null || text(row.icon, 300 * 1024)) && (row.mark === undefined || row.mark === null || text(row.mark, 64 * 1024)) && bool(row.danger) && bool(row.stale) && bool(row.community);
+  && (row.icon === undefined || row.icon === null || text(row.icon, 300 * 1024)) && (row.mark === undefined || row.mark === null || text(row.mark, 64 * 1024)) && bool(row.danger) && bool(row.stale) && (row.more === undefined || bool(row.more)) && bool(row.community);
 const BAR_STATE = state => !!state && typeof state === 'object'
   && Array.isArray(state.rows) && state.rows.length <= 400 && state.rows.every(BAR_ROW)
   && Number.isInteger(state.activeIndex) && state.activeIndex >= -1

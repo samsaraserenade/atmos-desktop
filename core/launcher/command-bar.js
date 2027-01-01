@@ -180,7 +180,7 @@ function sendValue() {
 const launcherState = registerCoreStateNamespace('launcher', { version: 1, defaults: { recentApps: [] } });
 
 function panels() {
-  return appsByUse(listPanelPlugins().map(panel => ({ id: panel.id, label: panel.label || panel.id, icon: panel.icon || '' })), launcherState.recentApps);
+  return appsByUse(listPanelPlugins().map(panel => ({ id: panel.id, label: panel.label || panel.id, icon: panel.icon || '', ref: panel.extension || null })), launcherState.recentApps);
 }
 
 function wire(element) {
@@ -287,7 +287,7 @@ function listState() {
     rail: onRail(),
     rows: rows.map(row => ({
       heading: row.heading, note: row.note, title: row.title, hint: row.hint, sub: row.sub, source: row.source,
-      action: row.action, icon: row.icon, glyph: row.glyph, mark: row.mark, app: !!row.app, danger: !!row.danger, stale: !!row.stale,
+      action: row.action, icon: row.icon, glyph: row.glyph, mark: row.mark, app: !!row.app, more: !!row.more, danger: !!row.danger, stale: !!row.stale,
     })),
     activeIndex, status: status ? { text: status.text, error: !!status.error } : null, busy,
     options, userOptions,
