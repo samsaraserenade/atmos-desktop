@@ -58,6 +58,9 @@ test('the outputs: one per usable port of a card with several, one per other dev
     ['WH-1000XM4', '', null, false],
   ]);
   assert.equal(readOutputs(SINKS, 'alsa_output.pci-0000_01_00.1.hdmi-stereo').find(o => o.current).sink, 'alsa_output.pci-0000_01_00.1.hdmi-stereo');
+  // A monitor that gives its name is called by it, not by the graphics card's.
+  const named = readOutputs(SINKS.replace('Digital Stereo (HDMI)', 'Digital Stereo (HDMI) [M28U]'), '');
+  assert.equal(named.find(o => o.label === 'HDMI / DisplayPort').detail, 'M28U');
   assert.deepEqual(readOutputs('not json', ''), []);
   assert.deepEqual(readOutputs('{"name":"x"}', ''), []);
 });

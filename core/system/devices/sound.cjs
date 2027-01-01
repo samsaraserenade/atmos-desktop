@@ -39,7 +39,9 @@ function readOutputs(sinksJson, defaultSink) {
     const name = typeof sink?.name === 'string' ? sink.name : '';
     // Any program can make a sink and name it: one pactl could take for an option ("-…") is left out.
     if (!usable(name) || name.endsWith('.monitor')) continue;
-    const description = plain(sink.description, 80) || plain(name, 80);
+    // A monitor or a TV gives its own name, last, in brackets ("AD104 High Definition … (HDMI) [M28U]"): that alone.
+    const own = /\[([^[\]]+)\]\s*$/.exec(String(sink.description || ''));
+    const description = plain(own?.[1], 80) || plain(sink.description, 80) || plain(name, 80);
     const ports = (Array.isArray(sink.ports) ? sink.ports : [])
       .filter(port => usable(port?.name) && port.availability !== 'not available')
       .slice(0, MAX_PORTS);

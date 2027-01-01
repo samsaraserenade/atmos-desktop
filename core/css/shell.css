@@ -431,4 +431,4 @@ html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shado
 /* Standing on the taskbar, whose top edge is one bare device pixel (is-taskbar's border): the name covers it too, or the
    wallpaper is a dark line under it. A border, so it's that same whole pixel at any scale. */
 .bar-window[data-rail][data-on-taskbar] .command-bar-item:first-child .command-bar-item-text { bottom:auto; box-sizing:content-box; height:100%; border-bottom:1px solid transparent; }
-.bar-window[data-rail] .command-bar-item-sub { flex:0 1 auto; }
+.bar-window[data-rail] .command-bar-item-sub { flex:0 1000 auto; } /* short of room, what's beside the name gives way, not the name */
