@@ -142,9 +142,10 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 #sidebar-footer.is-taskbar .sidebar-footer-brand:is(.has-update, .has-attention)::after { content:''; position:absolute; top:10px; right:8px; width:7px; height:7px; border-radius:50%; box-shadow:0 0 0 2px rgba(var(--surface-rgb),.9); pointer-events:none; }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-update::after { background:rgb(129,140,248); }
 #sidebar-footer.is-taskbar .sidebar-footer-brand.has-attention::after { background:#f87171; }
-/* A slot (taskbar-slots.cjs): the clock, or a plugin's. A line and a smaller one under it, after its icon if it has one. */
+/* A slot (taskbar-slots.cjs): the clock, or a plugin's. A line and a smaller one under it, after its icon if it has one;
+   the two as tall as Atmos's mark, 27 pixels at 125 %, their tops and feet level with it. */
 #sidebar-footer.is-taskbar .taskbar-slot { width:auto; max-width:300px; padding:0 10px; display:flex; align-items:center; gap:8px; }
-.taskbar-slot-lines { min-width:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:2px; line-height:1.15; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.taskbar-slot-lines { min-width:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-end; gap:1.2px; line-height:1.15; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .taskbar-slot-lines > span { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 .taskbar-slot-lines > :empty { display:none; }
 .taskbar-slot-image { flex:none; width:32px; height:32px; border-radius:4px; object-fit:cover; }
