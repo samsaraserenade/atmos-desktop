@@ -18,6 +18,22 @@ const pageWithStyles = () => {
   return [html, ...[...html.matchAll(/<link rel="stylesheet" href="\.\/([^"]+)">/g)].map(match => fs.readFileSync(path.resolve(appDir, match[1]), 'utf8'))].join('\n');
 };
 
+test('what a page takes from a module it loads later is there (import(…).then): a name gone shows only once it\'s clicked', () => {
+  const files = fs.readdirSync(appDir, { recursive: true }).filter(file => /\.m?js$/.test(file) && !file.includes('node_modules'));
+  let seen = 0;
+  for (const file of files) {
+    const text = fs.readFileSync(path.join(appDir, file), 'utf8');
+    for (const [, from, name, body] of text.matchAll(/import\('(\.[^']+)'\)\.then\(\(?(\w+)\)? => ([^\n]*)/g)) {
+      const source = fs.readFileSync(path.resolve(appDir, path.dirname(file), from), 'utf8');
+      for (const [, taken] of body.matchAll(new RegExp(`\\b${name}\\.(\\w+)`, 'g'))) {
+        seen += 1;
+        assert.match(source, new RegExp(`export (?:async )?(?:function|const|let|class)\\*? ?${taken}\\b|export \\{[^}]*\\b${taken}\\b`), `${file}: ${from} has no ${taken}`);
+      }
+    }
+  }
+  assert.ok(seen >= 5, `${seen} found`);
+});
+
 function tempModules(files) {
   const dir = tempDir(path.join(os.tmpdir(), 'atmos-core-test-'));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');

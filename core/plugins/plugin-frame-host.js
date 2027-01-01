@@ -1889,6 +1889,9 @@ function _showPanel(extension) {
   return true;
 }
 
+/** The same for a click on its box on the taskbar (shell-link.js, taskbar-tray.js). */
+export function showPluginPanel(ref) { return _showPanel(_framed.get(ref)); }
+
 /** For tests and diagnostics: the frames currently open, by extension. */
 export function listPluginFrames() {
   return [..._frames].map(([extensionKey, records]) => ({ extension: extensionKey, frames: records.size }));
