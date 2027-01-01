@@ -184,7 +184,7 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   assert.equal(second.disk.writeRate, 2000 * 512);
   assert.equal(second.disk.utilPercent, 50);
   assert.deepEqual(second.processes, [
-    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', count: 1, pss: 1000 * KB, cpu: 0, gpu: 0 },
+    { id: '1:50', pid: 1, name: 'Atmos', group: 'atmos', count: 1, pss: 1000 * KB, cpu: 0, gpu: 0 },
     { id: '2:51', pid: 2, name: 'firefox', group: 'app', count: 1, pss: 5000 * KB, cpu: 25, gpu: 7 },
     { id: '10:52', pid: 10, name: 'electron', group: 'app', count: 1, pss: 2000 * KB, cpu: 0, gpu: 0 },
   ]);
@@ -209,10 +209,10 @@ function world(list, { say = () => { throw new Error('no'); }, clock = () => 100
   return { collector, killed, rows: async () => (await collector.snapshot()).processes.map(row => [row.name, row.group, row.count]) };
 }
 
-test('Atmos\'s own processes go by the name Atmos gives them, asked every 5 s', async () => {
+test('Atmos\'s own processes are one row, known by what Atmos says, asked every 5 s', async () => {
   let clock = 1000, asked = 0, answer = 'Atmos: 90 MiB in 2 processes\n      7     60 MiB  Graphics\n      8     30 MiB  Terminal\n';
   const { rows } = world([[7, 1, 7, 'atmos', 300], [8, 7, 7, 'atmos', 200], [9, 7, 9, 'gimp', 100]], { clock: () => clock, say: () => { asked += 1; if (!answer) throw new Error('no'); return answer; } });
-  const expected = [['Graphics', 'atmos', 1], ['Terminal', 'atmos', 1], ['gimp', 'app', 1]];
+  const expected = [['Atmos', 'atmos', 2], ['gimp', 'app', 1]];
   assert.deepEqual(await rows(), expected);
   await rows();
   assert.equal(asked, 1);
@@ -232,7 +232,7 @@ const DESK = [
 
 test('an app is one row, its helpers another, and a game beside the shop that started it', async () => {
   assert.deepEqual(await world(DESK).rows(), [
-    ['Hyprland', 'atmos', 1], ['busctl', 'atmos', 1], ['steam', 'app', 1], ['steamwebhelper', 'app', 2], ['momentum', 'app', 1],
+    ['Atmos', 'atmos', 2], ['steam', 'app', 1], ['steamwebhelper', 'app', 2], ['momentum', 'app', 1],
     ['bash', 'app', 1], ['vim', 'app', 1], ['pipewire', 'background', 1],
   ]);
 });
@@ -302,9 +302,9 @@ test('a helper left running after what started it ended is Atmos\'s, by the scop
     [11, 10, 900, 'atmos', 80, '/usr/lib/atmos/app/atmos', undefined, session], [12, 1, 900, 'left-behind', 70, undefined, undefined, scope],
     [13, 1, 900, 'opened', 60, undefined, undefined, session], [14, 10, 14, 'shell', 50, undefined, undefined, scope],
   ];
-  const group = async (scope, name) => (await world(list(scope), { say }).rows()).find(row => row[0] === name)[1];
-  assert.deepEqual([await group(own, 'left-behind'), await group(own, 'opened'), await group(own, 'shell')], ['atmos', 'app', 'app']);
-  assert.equal(await group(session, 'opened'), 'app', 'no scope of its own: an app opened is still an app');
+  const rows = async scope => (await world(list(scope), { say }).rows()).map(([name, group, count]) => `${name} ${group} ${count}`).sort();
+  assert.deepEqual(await rows(own), ['Atmos atmos 4', 'opened app 1', 'shell app 1']);
+  assert.ok((await rows(session)).includes('opened app 1'), 'no scope of its own: an app opened is still an app');
 });
 
 test('a script goes by its own name, and a name cut at 15 letters is shown in full', () => {

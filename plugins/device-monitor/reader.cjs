@@ -5,8 +5,8 @@
  *
  *   createCollector() → { snapshot(), end(id, force) }
  *
- * The processes come in four groups: `app`, `extension`, `atmos` and `background`. An app or a
- * plugin is one row however many processes it runs, and only an app can be ended: the rest is the desktop, or what systemd would start again.
+ * A process is one of four kinds: `app`, `extension`, `atmos` or `background`. An app, a plugin
+ * and Atmos are one row each however many processes they run, and only an app can be ended: the rest is the desktop, or what systemd would start again.
  */
 
 const fs = require('fs');
@@ -386,7 +386,8 @@ function createCollector({
     return { all, parents };
   }
 
-  /** The rows: an app's processes together (the same program, started from the same place), a plugin's too, every other by itself. */
+  /** The rows: an app's processes together (the same program, started from the same place), a plugin's too, all of Atmos's own,
+   *  and a background program's however often it runs. */
   function rowsOf({ all, parents }) {
     // Where an app's tree starts: the last above it that's still an app (or not ours to read), under Atmos or systemd.
     const rootOf = pid => {
@@ -400,7 +401,7 @@ function createCollector({
     };
     const rows = new Map();
     for (const item of all.values()) {
-      const key = item.group === 'app' ? `${rootOf(item.pid)} ${item.program}` : item.group === 'extension' ? `plugin ${item.name}` : String(item.pid);
+      const key = item.group === 'app' ? `${rootOf(item.pid)} ${item.program}` : item.group === 'extension' ? `plugin ${item.name}` : item.group === 'atmos' ? 'atmos' : `background ${item.program}`;
       if (!rows.has(key)) rows.set(key, []);
       rows.get(key).push(item);
     }
@@ -409,7 +410,7 @@ function createCollector({
       const own = new Set(items.map(item => item.pid));
       const tops = items.filter(item => !own.has(item.parent)).sort((a, b) => a.started - b.started || a.pid - b.pid);
       const top = tops[0] || items[0];
-      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
+      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.group === 'atmos' ? 'Atmos' : top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
     });
   }
 
@@ -440,7 +441,7 @@ function createCollector({
     previous = current;
     const dt = Math.max(0.001, (current.at - before.at) / 1000);
     const memory = parseMeminfo(readFile(`${proc}/meminfo`) || '');
-    const gpu = await readGpu();
+    let gpu = await readGpu();
     const [names, gpuUse] = await Promise.all([readAtmosNames(), gpu ? readGpuUse() : new Map()]);
     const seen = scan(names);
     // Each one's share of the whole processor since the last reading, so they add up to the number at the top.
@@ -452,6 +453,9 @@ function createCollector({
       item.gpu = gpuUse.get(item.pid) || 0;
     }
     ticksBefore = ticks;
+    // The card's own number is of another moment: what its processes add up to, where they say.
+    const used = [...gpuUse.values()].reduce((sum, percent) => sum + percent, 0);
+    if (gpu && gpuUse.size) gpu = { ...gpu, utilPercent: clampPercent(used) };
     const processes = rowsOf(seen).map(({ items, tops, ...row }) => row);
 
     return {
