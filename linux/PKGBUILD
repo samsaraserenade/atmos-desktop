@@ -10,7 +10,7 @@
 #     the repo's root and ATMOS_APP_DIR the app built there (npm run
 #     build:linux: dist/linux-unpacked); without it, none is carried.
 #   - The package a release carries (scripts/build/build-package.sh, in the public
-#     checkout): the same. People install it with `sudo pacman -U <its address>`.
+#     checkout): the same. install.sh installs it (or `sudo pacman -U <its address>`).
 #   - The AUR's: the public repo's tagged source, and the app out of the
 #     release's package, both checked against the sums below, filled in at release; until then
 #     the build fails, as it should.

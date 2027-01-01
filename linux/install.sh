@@ -13,10 +13,9 @@
 #   1. Builds the atmos-desktop package from this folder (PKGBUILD, with
 #      makepkg; it needs base-devel) and installs it with pacman, which
 #      brings what it depends on: what Atmos's compositor needs, greetd,
-#      gnome-keyring, the screen lockers, the desktop portals, and
+#      gnome-keyring, the lock screen, the desktop portals, and
 #      fonts. The package puts Atmos in /usr/lib/atmos/app and the session in place
-#      (atmos-session, atmos-run, atmos-lock, atmos-control, atmos-portal and
-#      atmos-setup in /usr/bin; hyprland.lua and hyprlock.conf in
+#      (its programs, atmos-session and the rest, in /usr/bin; hyprland.lua and hyprlock.conf in
 #      /usr/share/atmos; Atmos's compositor in /usr/lib/atmos/compositor,
 #      built from ../compositor unless ATMOS_COMPOSITOR_PREFIX names one
 #      built already; "Atmos" at the login screen; the
@@ -84,4 +83,4 @@ say "Done."
 note "Restart the computer: it starts on Atmos's lock screen; your password opens Atmos (atmos-setup --login-screen: the login screen instead)."
 note "Your keyboard layout is the system's (localectl); Settings → Keyboard & Mouse changes it."
 note "Escape hatch: Ctrl+Alt+F2 is a text console."
-note "To undo: sudo systemctl disable greetd, sudo pacman -R atmos-desktop, your old login screen back on (sudo systemctl enable sddm, or gdm…), and each <file>.atmos-backup put back."
+note "To undo: atmos-remove"

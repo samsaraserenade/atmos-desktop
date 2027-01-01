@@ -1,7 +1,7 @@
 -- Atmos's compositor's config (/usr/share/atmos/hyprland.lua; the compositor
 -- is Hyprland forked at 0.57.2, compositor/): one fullscreen Atmos, nothing
 -- of Hyprland's own to see. No gaps, borders, rounding (but every window's
--- corners as Atmos says: atmosCorners), blur, animations, bar or wallpaper;
+-- corners as Atmos says: atmosCorners), animations, bar or wallpaper;
 -- Atmos's keys left to Atmos.
 -- Every window floats (the fork has no tiling) and is resized from its
 -- edges, as on Windows; Steam is an app like any other; its games have workspace 3.
@@ -477,9 +477,7 @@ hl.config({
         -- window under it (hover, scrolling an unfocused window) but only a
         -- click moves the keyboard; 0 would also keep hover and scrolling
         -- from any window but the focused one (InputManager.cpp). And no
-        -- keyboard moved on crossing between a floating window and a tiled
-        -- one: Atmos's desktop window is under every floating app, so
-        -- with 1 the pointer crossing onto the desktop took the keyboard.
+        -- keyboard moved by the pointer crossing onto the desktop.
         follow_mouse  = 2,
         float_switch_override_focus = 0,
         -- Raw mouse movement, like Windows with "Enhance pointer precision"
@@ -519,7 +517,6 @@ hl.config({
 -- placed by Atmos itself (shell-host.cjs). Its startup splash, "Atmos",
 -- fills the screen.
 local ATMOS_CLASS = "^(atmos)$"
-local ATMOS_TITLE = "^(Atmos|ATMOS)$"
 -- The shell's own windows (shell-windows.cjs SHELL_TITLES).
 -- (The snipping tool's overlay, "Atmos Snip": the frozen screen to choose from, Atmos's own.)
 -- (Another screen's taskbar and wallpaper open with its name after theirs.)
@@ -593,7 +590,7 @@ local function roleOf(window)
 end
 
 -- Backdrop Shadow (Settings → Appearance; Atmos's surfaces.js): Hyprland's
--- shadow where Atmos wired it (main.js _tellShadow: atmosShadow.set): the
+-- shadow where Atmos wired it (window-look.cjs tellShadow: atmosShadow.set): the
 -- shell's windows by role, on or off; every other window -- Atmos's own
 -- (its panels', Settings') and apps' -- while Windows has it (29 Oct), else
 -- apps' by class, on while their app is wired; put back once neither, and
@@ -877,10 +874,10 @@ function atmosMax.tick()
 end
 -- Every window's corners (27 October; every window):
 -- Settings → Appearance → Style's Corners, the
--- theme's, which Atmos says (main.js _tellCorners, hypr.cjs corners), 10
--- until it does. Square while maximised, snapped, tiled (edge to edge with
--- the others) or fullscreen, as Windows 11 draws them; Atmos's own pages
--- square their drawn corners too (main.js _tellSquare). Atmos's menus (the
+-- theme's, which Atmos says (window-look.cjs tellCorners, hypr.cjs corners), 10
+-- until it does. Square while maximised, snapped
+-- or fullscreen, as Windows 11 draws them; Atmos's own pages
+-- square their drawn corners too (window-look.cjs tellSquare). Atmos's menus (the
 -- command bar, Alt+Tab, the taskbar's flyouts) are round
 -- as they draw themselves (css/shell.css: --window-radius); the taskbar,
 -- the snip and the desktop square always.
@@ -900,7 +897,7 @@ function atmosCorners.set(px)
     atmosCorners.px = math.max(0, math.min(24, math.floor(px + 0.5)))
     if atmosSnap and atmosSnap.state and atmosMax.squareCorners then atmosMax.squareCorners() end
 end
--- Each app's window square now (maximised, snapped, tiled, fullscreen), for
+-- Each app's window square now (maximised, snapped, fullscreen), for
 -- what tells Atmos of a change (hypr.cjs squareSignal).
 atmosMax.square = {}
 atmosMax.said = {}
@@ -1416,8 +1413,7 @@ end
 -- refocuses but with follow_mouse 3), and the popup closes on that.
 -- Only what would move it is changed, from the values you have: follow_mouse
 -- 1 to 0 (2 and 0 move it only on a click already), and
--- float_switch_override_focus to 0 (crossing between a floating window and a
--- tiled one, the desktop). Put back exactly as they were once none is open;
+-- float_switch_override_focus to 0 (crossing onto the desktop). Put back exactly as they were once none is open;
 -- a value Hyprland doesn't give is left alone. Not stay_focused: a window with
 -- it gets the pointer too (clicks elsewhere went to it), and the bar's
 -- window, mapped while closed, would keep it.
@@ -1467,8 +1463,8 @@ function atmosGrid.step(scale)
 end
 local function onGrid(value, origin, step) return origin + math.floor((value - origin) / step + 0.5) * step end
 -- The window grid (23 Dec; Settings → Desktop →
--- Windows): a window you drag or resize comes to the nearest line as you let go, not while you drag. Off (size 0) unless
--- chosen. Every app's windows, but only what you moved yourself: one that opens, or is snapped, isn't touched. Only the
+-- Windows): a window you drag or resize comes to the nearest line as you let go, not while you drag. 64 unless
+-- chosen (0: off). Every app's windows, but only what you moved yourself: one that opens, or is snapped, isn't touched. Only the
 -- edges you moved go to a line; an app's size is left as it is by a drag. Beside another window, the gap from it instead. Alt held as you let go: left where it is.
 -- The lines stand from the screen's corner: the desktop dragged comes back to them as you let go of it (atmosGrid.pan).
 -- With Alt held it's left there and they go with it (atmosGrid.off, how far). Never worked out from where the windows
@@ -1974,7 +1970,7 @@ function atmosTaskbar.place(onlyNew)
                 local tall = pair(window.size, 2, 54)
                 if tall < 1 then tall = 54 end -- just opened, not sized yet
                 hl.dispatch(hl.dsp.window.move({ x = 0, y = height - tall, window = window }))
-                -- Kept there, as Atmos would have it (atmosShell, below), not put back: the place only (its size is Atmos's).
+                -- Kept there, as Atmos would have it (atmosShell, above), not put back: the place only (its size is Atmos's).
                 if atmosShell then atmosShell.keep(window, 0, height - tall) end
             end
         elseif onlyNew and role == nil and window.class == "atmos" and window.title == TASKBAR_TITLE then
@@ -2145,7 +2141,7 @@ hl.window_rule({
 -- linux/tests/hyprland.test.cjs can reach it.)
 atmosBars = { told = {} }
 -- hl.atmos, the compositor's functions for the bars, glass, canvas and zoom; nil where there are none.
-function atmosBars.plugin()
+function atmosBars.compositor()
     local bars = hl.atmos
     if type(bars) == "table" then return bars end
     return nil
@@ -2153,7 +2149,7 @@ end
 -- The bar's height on a window, in points: 0 for none (always for Atmos's own, which draw theirs).
 function atmosBars.height(window)
     if window == nil or window.address == nil or window.class == "atmos" then return 0 end
-    local bars = atmosBars.plugin()
+    local bars = atmosBars.compositor()
     if bars == nil or type(bars.height) ~= "function" then return 0 end
     local found, height = pcall(bars.height, window.address)
     return (found and type(height) == "number" and height > 0) and height or 0
@@ -2162,7 +2158,7 @@ end
 function atmosBars.say(window, state)
     if atmosBars.told[window.address] == state then return end
     atmosBars.told[window.address] = state
-    local bars = atmosBars.plugin()
+    local bars = atmosBars.compositor()
     if bars and type(bars.state) == "function" then pcall(bars.state, window.address, state) end
 end
 
@@ -2194,14 +2190,19 @@ function atmosCanvas.windows(every)
     end
     return list
 end
--- A press on the bare desktop, still held: the compositor moves them with the pointer until it's let go.
-function atmosCanvas.grab()
-    local bars = atmosBars.plugin()
-    if bars == nil or type(bars.follow) ~= "function" then return false end
+-- Their addresses, as the compositor takes them (64 at most).
+local function canvasAddresses()
     local addresses = {}
     for _, window in ipairs(atmosCanvas.windows(true)) do
         if #addresses < 64 then addresses[#addresses + 1] = window.address end
     end
+    return addresses
+end
+-- A press on the bare desktop, still held: the compositor moves them with the pointer until it's let go.
+function atmosCanvas.grab()
+    local bars = atmosBars.compositor()
+    if bars == nil or type(bars.follow) ~= "function" then return false end
+    local addresses = canvasAddresses()
     if #addresses == 0 then return false end
     local found, following = pcall(bars.follow, table.unpack(addresses))
     atmosCanvas.grabbed = found and following == true
@@ -2229,12 +2230,9 @@ end
 -- (src/atmos/zoom.cpp, which has the pointer while it's zoomed out: the wheel, a drag, a click on a window to come
 -- back in to it, the right button or Esc to come back in where it is). Down the wheel is out, up is back in.
 function atmosCanvas.zoom(steps)
-    local bars = atmosBars.plugin()
+    local bars = atmosBars.compositor()
     if bars == nil or type(bars.zoom) ~= "function" or type(steps) ~= "number" then return false end
-    local addresses = {}
-    for _, window in ipairs(atmosCanvas.windows(true)) do
-        if #addresses < 64 then addresses[#addresses + 1] = window.address end
-    end
+    local addresses = canvasAddresses()
     atmosCanvas.tellLines(bars)
     local found, done = pcall(bars.zoom, steps, table.unpack(addresses))
     return found and done == true
@@ -2257,13 +2255,6 @@ hl.bind("SUPER + mouse_up", function() superUsed() atmosCanvas.zoom(-1) end)
 --   Super + 0         100 %, the view where it was before it was zoomed out
 --   Super + - / =     out and back in a notch, as the wheel
 -- Zoomed out, a window dragged is moved among the others; a click on it still comes back in to it (zoom.cpp).
-local function canvasAddresses()
-    local addresses = {}
-    for _, window in ipairs(atmosCanvas.windows(true)) do
-        if #addresses < 64 then addresses[#addresses + 1] = window.address end
-    end
-    return addresses
-end
 -- The window grid's step, for the compositor: a click on a window comes back in to it by whole steps of it (zoom.cpp into).
 function atmosCanvas.tellLines(bars)
     if type(bars.lines) ~= "function" then return end
@@ -2272,14 +2263,14 @@ end
 function atmosCanvas.fit()
     -- A fullscreen window covers the canvas: zoomed out under it, there'd be nothing to see.
     if atmosTaskbar.fullscreenShown() then return false end
-    local bars = atmosBars.plugin()
+    local bars = atmosBars.compositor()
     if bars == nil or type(bars.fit) ~= "function" then return false end
     atmosCanvas.tellLines(bars)
     local found, done = pcall(bars.fit, table.unpack(canvasAddresses()))
     return found and done == true
 end
 function atmosCanvas.home()
-    local bars = atmosBars.plugin()
+    local bars = atmosBars.compositor()
     if bars == nil or type(bars.home) ~= "function" then return false end
     local found, done = pcall(bars.home)
     return found and done == true
@@ -2324,7 +2315,7 @@ end
 -- Let go while Atmos brings it forward: said as the desktop gets the keyboard (above), before
 -- Atmos raises it. The timer below stays as well (keep_under held back: ATMOS_BARS_WITHOUT=keep).
 function atmosCanvas.syncKeepUnder()
-    local bars = atmosBars.plugin()
+    local bars = atmosBars.compositor()
     if bars == nil or type(bars.keep_under) ~= "function" then return end
     local address = ""
     if not atmosCanvas.desktopForward then
@@ -2589,7 +2580,6 @@ hl.bind("XF86AudioPrev",  function() atmosTell("previous") end,   { locked = tru
 -- coming up hides it "for typing", and Hyprland shows such a pointer the
 -- moment the mouse moves (your own setting back once Atmos has its frame).
 -- (atmosSnip is a global so linux/tests/hyprland.test.cjs can drive it.)
-local SNIP = "/usr/bin/atmos-control "
 atmosSnip = { pending = nil, token = 0 }
 local SNIP_FRAME_MS = 25   -- a frame drawn without the pointer before the capture
 local SNIP_TICK_MS = 520   -- past Hyprland's cursor ticker, with no key event
@@ -2619,7 +2609,7 @@ function atmosSnip.fire(token)
     atmosSnip.pending = nil
     atmosSnip.log(string.format("%s: pointer hidden in the bind; %s; Atmos told (%s-ready)", word,
         held and string.format("the key came up %d ms after it went down, applied then", held) or "no key came up: after Hyprland's cursor tick", word))
-    hl.exec_cmd(SNIP .. word .. "-ready")
+    hl.exec_cmd(CONTROL .. word .. "-ready")
     -- Shown again if Atmos never does (an Atmos that ended meanwhile).
     snipTimer(SNIP_SAFETY_MS, function()
         if atmosSnip.hiddenBy == token then
@@ -2702,7 +2692,7 @@ hl.bind("SUPER + Super_L", superTap.released, { release = true, non_consuming = 
 -- reaches Lua before Hyprland's binds: a release bind on Alt alone isn't
 -- enough, as Hyprland "shadows" every bind on a key still held once a bind
 -- fires (Alt+Tab, with Alt held), so it never fires on its own (read in its
--- source: KeybindManager.cpp, shadowKeybinds). The release binds stay as
+-- source: src/keybinds/Manager.cpp, m_shadowed). The release binds stay as
 -- well, transparent (never shadowed); whichever comes first chooses.
 -- (atmosSwitcher is a global so linux/tests/hyprland.test.cjs can drive it.)
 atmosSwitcher = { active = false, binds = {} }
@@ -2815,21 +2805,16 @@ end
 hl.bind("SUPER + D", atmosSnap.showDesktop)
 
 local PASS_CLICK = { non_consuming = true, ignore_mods = true, dont_inhibit = true, transparent = true }
-atmosSnap.binds = {
-    press = hl.bind("mouse:272", atmosSnap.press, PASS_CLICK),
-    release = hl.bind("mouse:272", atmosSnap.release, { release = true, non_consuming = true, ignore_mods = true, dont_inhibit = true, transparent = true }),
-}
+hl.bind("mouse:272", atmosSnap.press, PASS_CLICK)
+hl.bind("mouse:272", atmosSnap.release, { release = true, non_consuming = true, ignore_mods = true, dont_inhibit = true, transparent = true })
 
 -- Super+Shift+Q closes the window you're in (a pop-up, say), but never
 -- Atmos's own: that would quit Atmos, and atmos-run would end the session.
 -- Atmos's own are those it said are (atmosWindows), never a title: an app
 -- titled as one of them closes like any other.
-local function isAtmos(window)
-    return roleOf(window) ~= nil
-end
 hl.bind("SUPER + SHIFT + Q", function()
     local window = hl.get_active_window()
-    if window == nil or isAtmos(window) then return end
+    if window == nil or atmosOwn(window) then return end
     hl.dispatch(hl.dsp.window.close({ window = window }))
 end)
 -- Alt+F4, as Windows': the same, and with no window left (the desktop or the

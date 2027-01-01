@@ -23,13 +23,13 @@
 #   atmos-control switcher-left | switcher-right | switcher-up | switcher-down
 #        the arrows while Alt+Tab is open (hyprland.lua)
 #   atmos-control screen-locked | screen-unlocked
+#        atmos-lock: the screen locked, and unlocked again (a video
+#        wallpaper is paused meanwhile)
 #   atmos-control screens           the main screen has another size (hyprland.lua atmosScreens)
 #   atmos-control square            a window's corners went square or round (Hyprland's
 #                                     own maximising and snapping: hypr.cjs squareSignal)
 #   atmos-control moved             windows moved or resized, and still again (hyprland.lua atmosMoved)
 #   atmos-control grabbed           a window taken hold of by its title (the snap layouts go)
-#        atmos-lock: the screen locked, and unlocked again (a video
-#        wallpaper is paused meanwhile)
 #   atmos-control open-folder <file:// URI or absolute path>...
 #        a folder another app opens (atmos-viewer.desktop, the session's
 #        default: system/mimeapps.list): one line each, checked again by Atmos before Files goes there;

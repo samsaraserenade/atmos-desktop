@@ -152,7 +152,6 @@ hyprlock_config() {
 \$atmos_font = $look_font
 \$atmos_text = rgba(${look_ink}ff)
 \$atmos_text_dim = rgba(${look_ink}b3)
-\$atmos_text_faint = rgba(${look_ink}66)
 \$atmos_workspace = rgba(${look_workspace}ff)
 \$atmos_veil = rgba(${look_workspace}66)
 \$atmos_glass = rgba(${look_surface}8c)

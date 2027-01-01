@@ -146,7 +146,7 @@ test('the session is Atmos\'s compositor ("Atmos", and greetd\'s --locked login)
     const standIn = (dir, name, label) => fs.writeFileSync(path.join(dir, name),
       `#!/usr/bin/env bash\necho "${label} $* | PATH=$PATH | CONFIG=$XDG_CONFIG_DIRS | QT=$QT_QPA_PLATFORMTHEME | XDG=$XDG_CURRENT_DESKTOP" >> "${said}"\n`, { mode: 0o755 });
     // Anything else first on PATH as the session finds it: a stock Hyprland's never run.
-    for (const name of ['start-hyprland', 'Hyprland', 'sway']) standIn(bin, name, `path-${name}`);
+    for (const name of ['start-hyprland', 'Hyprland']) standIn(bin, name, `path-${name}`);
     const fails = () => spawnSync('bash', [SCRIPT], { encoding: 'utf8', timeout: 20000,
       env: { PATH: `${bin}:${process.env.PATH}`, HOME: root, ATMOS_ETC: path.join(root, 'etc'), ATMOS_KBD_MODEL_MAP: path.join(root, 'none'), ATMOS_OWN_COMPOSITOR: own } });
     for (const name of ['start-hyprland', 'Hyprland']) standIn(path.join(own, 'bin'), name, `own-${name}`);
@@ -167,9 +167,7 @@ test('the session is Atmos\'s compositor ("Atmos", and greetd\'s --locked login)
     assert.ok(start({ QT_QPA_PLATFORMTHEME: '' }).includes('| QT=xdgdesktopportal |'), 'Qt apps ask the desktop for their file windows');
     assert.ok(start({ QT_QPA_PLATFORMTHEME: 'qt6ct' }).includes('| QT=qt6ct |'), 'yours stays');
     assert.match(start({}, ['--locked']), /^own-start-hyprland --path /, 'greetd\'s first login at boot: the same');
-    assert.match(start({ ATMOS_COMPOSITOR: 'atmos' }), /^own-start-hyprland --path /, 'asked for by name: the same');
     assert.match(start({ ATMOS_HYPRLAND_CONFIG: '/x/y.lua' }), /^own-start-hyprland --path \S+ -- --config \/x\/y\.lua /);
-    assert.match(start({ ATMOS_COMPOSITOR: 'sway' }), /^own-start-hyprland --path /, 'no sway session any more: the same');
     fs.rmSync(path.join(own, 'bin', 'start-hyprland'));
     assert.match(start({}), /^own-Hyprland --config \/usr\/share\/atmos\/hyprland\.lua /, 'no start-hyprland of its own: its Hyprland itself');
     for (const broken of [() => fs.chmodSync(path.join(own, 'bin', 'Hyprland'), 0o644), () => fs.rmSync(own, { recursive: true })]) {

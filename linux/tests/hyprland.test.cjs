@@ -100,14 +100,7 @@ print(recorded.monitor and recorded.monitor.scale or 'none')
 print(recorded.monitor and recorded.monitor.reserved_area and recorded.monitor.reserved_area.bottom or 'none')
 local input = recorded.config and recorded.config.input or {}
 print(tostring(input.accel_profile) .. ' ' .. tostring(input.sensitivity))
--- The workspace binds' targets, the rules (name: class match; what they set), the edge resizing.
-local targets = {}
-for _, b in ipairs(recorded.binds) do
-  if type(b.action) == 'table' and b.action.dispatcher == 'focus' and b.action.arg and b.action.arg.workspace then
-    table.insert(targets, b.keys .. '=' .. tostring(b.action.arg.workspace))
-  end
-end
-print(table.concat(targets, '|'))
+-- The rules (name: class match; what they set), the edge resizing.
 local rules = {}
 for _, r in ipairs(recorded.rules or {}) do
   table.insert(rules, table.concat({ r.name, tostring(r.match and r.match.class), tostring(r.float), tostring(r.tile), tostring(r.workspace), tostring(r.fullscreen), tostring(r.match and r.match.title), tostring(r.pin), tostring(r.no_initial_focus), tostring(r.move), tostring(r.no_blur), tostring(r.center), tostring(r.rounding) }, '~'))
@@ -144,10 +137,9 @@ function run(steps, { displayConf = null, cursorThemes = [], keyboard = {}, loca
   const result = spawnSync('lua', [harness, CONFIG, steps], { encoding: 'utf8', env });
   fs.rmSync(config, { recursive: true, force: true });
   assert.equal(result.status, 0, result.stderr);
-  const [opened, binds, scale, reserved, mouse, targets, rules, edges, cursor, report, keys] = result.stdout.trim().split('\n');
+  const [opened, binds, scale, reserved, mouse, rules, edges, cursor, report, keys] = result.stdout.trim().split('\n');
   return {
     opened: Number(opened), binds: binds.split('|'), scale: Number(scale), reserved: Number(reserved), mouse, edges, cursor, report, keyboard: keys,
-    targets: targets.split('|'),
     rules: Object.fromEntries(rules.split('\t').map(line => {
       const [name, cls, float, tile, workspace, fullscreen, title, pin, noFocus, move, noBlur, center, rounding] = line.split('~');
       return [name, { class: cls, float: float === 'true', tile: tile === 'true', workspace, fullscreen: fullscreen === 'true', title, pin: pin === 'true', noInitialFocus: noFocus === 'true', move, noBlur: noBlur === 'true', center: center === 'true', rounding: rounding === 'nil' ? null : Number(rounding) }];
@@ -384,8 +376,8 @@ local function bindFor(keys, release)
 end
 -- A step: a bind by its keys ("^": a release bind; one switched off does
 -- nothing), "key:+64"/"key:-64" a key's press/release by xkb keycode as
--- every key reaches Lua, or Atmos turning Alt+Tab's keys on (held, or Task
--- View) and off (hypr.cjs switcherKeys).
+-- every key reaches Lua, or Atmos turning Alt+Tab's keys on (held, or opened
+-- to stay) and off (hypr.cjs switcherKeys).
 for step in string.gmatch(arg[2], '[^,]+') do
   local sign, code = step:match('^key:([+-])(%d+)$')
   if code then recorded.events['input.keyboard.key'](tonumber(code), 0, sign == '+' and 1 or 0)
@@ -401,7 +393,6 @@ end
 local said = {}
 for _, cmd in ipairs(recorded.execs) do table.insert(said, (cmd:gsub('^/usr/bin/atmos%-control ', ''))) end
 print('said:' .. table.concat(said, ','))
-print(TASK_VIEW_MOUSE)
 local transparent = true
 for _, keys in ipairs({ 'ALT + Alt_L', 'ALT + Alt_R', 'ALT + SHIFT + Alt_L', 'ALT + SHIFT + Alt_R' }) do
   transparent = transparent and bindFor(keys, true).options.transparent == true
@@ -413,9 +404,9 @@ fs.writeFileSync(switcherHarness, SWITCHER_HARNESS);
 const keysSay = steps => {
   const result = spawnSync('lua', [switcherHarness, CONFIG, steps], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
-  const [line, mouse, transparent] = result.stdout.trim().split('\n');
+  const [line, transparent] = result.stdout.trim().split('\n');
   const said = line.replace(/^said:/, '');
-  return { said: said ? said.split(',') : [], mouse, transparent: transparent === 'true' };
+  return { said: said ? said.split(',') : [], transparent: transparent === 'true' };
 };
 
 test('Alt+Tab: Tab on, Shift+Tab back, Alt up chooses (seen as a key, the release binds shadowed), Esc lets go; Alt up alone says nothing', options, () => {
@@ -1053,7 +1044,7 @@ print('restack:' .. said(mark))
 
 test('click to focus, as on Windows: only a click moves the keyboard; hover and scrolling still reach the window under the pointer', options, () => {
   // Click to focus, as on Windows: follow_mouse 2 (0 would keep hover and scrolling from unfocused windows too), and no
-  // keyboard moved on crossing between floating and tiled (the desktop window is tiled under every app).
+  // keyboard moved by crossing onto the desktop.
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
 for _, c in ipairs(recorded.configs) do
@@ -1087,7 +1078,7 @@ test('the taskbar\'s corners are square, the overlays\' and panels\' round: no l
 
 // Snapping (atmosSnap), run on stand-in windows that follow what's
 // dispatched: the keys, a drag to the screen's edges seen through the left
-// button's pass-through binds and the 20 ms tick, the layouts flyout's
+// button's pass-through binds and the compositor's drag calls, the layouts flyout's
 // zones (hypr.cjs snapWindow), Super+D.
 test('snapping: Super and the arrows, a drag to the screen\'s edges with the preview said as it changes, back to its size when dragged off; Super+D', options, () => {
   const { lua: built } = require('../../core/system/windows/hypr.cjs');

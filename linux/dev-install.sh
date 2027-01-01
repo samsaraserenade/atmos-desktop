@@ -127,13 +127,6 @@ fi
 # (ATMOS_COMPOSITOR_PREFIX); pacman then puts each of its files in place as a
 # new file (the old one unlinked, never written over), so a session running
 # the old compositor keeps what it has open.
-# What it's made from, summed (a few thousand files, under a second): what git
-# lists there, so not what building writes into its source (Hyprland's
-# .gitignore: src/version.h, which names this checkout's commit, and the
-# shaders' includes), which would have it built again every time.
-compositor_sum() {
-  "$ROOT/compositor/build.sh" --source-sum # the compositor's identity, as it's built with it
-}
 ATMOS_COMPOSITOR_PREFIX=none
 built=0
 if [ ! -x "$ROOT/compositor/build.sh" ]; then
@@ -146,14 +139,13 @@ elif ! command -v cmake >/dev/null || ! command -v ninja >/dev/null; then
     die "Atmos's compositor needs cmake and ninja to build (sudo pacman -S --needed cmake ninja)"
   fi
 else
-  sum=$(compositor_sum)
+  sum=$("$ROOT/compositor/build.sh" --source-sum)
   if [ -x "$COMPOSITOR_PREFIX/bin/Hyprland" ] && [ "$(cat "$COMPOSITOR_PREFIX/.atmos-source" 2>/dev/null)" = "$sum" ]; then
     row Compositor "no changes"
   else
     now Compositor "building: a few minutes the first time…"
     logged "Atmos's compositor didn't build." "$ROOT/compositor/build.sh" "$COMPOSITOR_PREFIX"
     row Compositor built
-    printf '%s\n' "$sum" >"$COMPOSITOR_PREFIX/.atmos-source"
     built=1
   fi
   ATMOS_COMPOSITOR_PREFIX=$COMPOSITOR_PREFIX

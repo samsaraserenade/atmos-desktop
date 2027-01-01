@@ -228,7 +228,7 @@ choose() {
 # There from before Atmos goes in until atmos-setup is through (which deletes it).
 SETUP_DUE="$HOME/.local/state/atmos/setup-due"
 
-# ── 1. Check ─────────────────────────────────────────────────────────────
+# ── Check ─────────────────────────────────────────────────────────────
 BLOCKED=0 WARNED=0
 VERSION= SIZE_BYTES=0 OLD_DM= HAS_BROWSER= UPDATING= KEEP=0 NVIDIA=0 SOUND_FIRMWARE=
 checking() { [ "$PLAIN" = 1 ] || printf '%s%s%s%s%s  %s' "$WIPE" "$IN" "$C_ACCENT" "${SPIN[0]}" "$C_RESET" "$1"; pause 0.12; }
@@ -370,7 +370,7 @@ demo_checks() {
   VERSION=2.0.0 SIZE_BYTES=137363456 OLD_DM=sddm NVIDIA=1
 }
 
-# ── 4. Install: the steps ────────────────────────────────────────────────
+# ── Install: the steps ────────────────────────────────────────────────
 LOG=
 FAILED_AT=
 # Where pacman has got to, from what it has written to the log since byte $1: ": 43 of 212, mesa".

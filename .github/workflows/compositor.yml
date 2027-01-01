@@ -37,8 +37,8 @@ jobs:
           abseil-cpp cairo file gdk-pixbuf2 glib2 glslang spirv-tools harfbuzz
           lcms2 libcanberra libdisplay-info libdrm libei libffi libglvnd libheif
           libinput libjpeg-turbo libjxl libpng librsvg libwebp libxcb libxcursor
-          libxkbcommon libzip lua mesa muparser pango pixman pugixml re2
-          readline seatd systemd-libs tomlplusplus util-linux-libs wayland
+          libxkbcommon lua mesa muparser pango pixman pugixml re2
+          readline seatd systemd-libs util-linux-libs wayland
           xcb-util-errors xcb-util-wm
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # As a user of its own, as tests.yml: Hyprland refuses to run as root,

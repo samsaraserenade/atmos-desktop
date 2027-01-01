@@ -42,7 +42,7 @@ function config({ conf = null, files = {}, pam = false, monitors = '' } = {}) {
 }
 
 const DARK = {
-  atmos_wallpaper: '', atmos_font: 'Noto Sans', atmos_text: 'rgba(ffffffff)', atmos_text_dim: 'rgba(ffffffb3)', atmos_text_faint: 'rgba(ffffff66)',
+  atmos_wallpaper: '', atmos_font: 'Noto Sans', atmos_text: 'rgba(ffffffff)', atmos_text_dim: 'rgba(ffffffb3)',
   atmos_workspace: 'rgba(050506ff)', atmos_veil: 'rgba(05050666)', atmos_glass: 'rgba(1616188c)', atmos_edge: 'rgba(ffffff2e)',
   atmos_tint: 'rgba(8b7cf6ff)', atmos_fail: 'rgba(f87171ff)', atmos_shadow: 'rgba(00000040)', atmos_corners: '10', atmos_pam: 'hyprlock',
   atmos_time_size: '176', atmos_time_y: '96', atmos_date_size: '24', atmos_date_y: '-46', atmos_field_size: '400, 56', atmos_field_y: '-150',
@@ -79,7 +79,7 @@ test('your theme and wallpaper: its colours as hyprlock\'s, its font and corners
   });
   assert.deepEqual(look.variables, {
     ...DARK, atmos_wallpaper: path.join(look.dir, 'wallpaper.jpg'), atmos_font: 'JetBrainsMono Nerd Font',
-    atmos_text: 'rgba(0f0f12ff)', atmos_text_dim: 'rgba(0f0f12b3)', atmos_text_faint: 'rgba(0f0f1266)', atmos_workspace: 'rgba(e4e5e9ff)',
+    atmos_text: 'rgba(0f0f12ff)', atmos_text_dim: 'rgba(0f0f12b3)', atmos_workspace: 'rgba(e4e5e9ff)',
     atmos_veil: 'rgba(e4e5e966)', atmos_glass: 'rgba(ffffff8c)', atmos_edge: 'rgba(0f0f122e)', atmos_tint: 'rgba(6d5bd0ff)',
     atmos_shadow: 'rgba(ffffff33)', atmos_corners: '16',
   });

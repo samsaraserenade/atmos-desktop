@@ -34,7 +34,6 @@ test('the session\'s files point at the package\'s places, never /usr/local', ()
     assert.doesNotMatch(text, /\/usr\/local\//, path.relative(ROOT, file));
   }
   assert.match(fs.readFileSync(path.join(HERE, 'system', 'atmos.desktop'), 'utf8'), /^Exec=\/usr\/bin\/atmos-session$/m, '"Atmos": the session, on Atmos\'s compositor');
-  assert.ok(!fs.existsSync(path.join(HERE, 'atmos-sway.desktop')), 'no "Atmos (sway)" session');
   // The compositor where the package puts it, by the session and by Atmos (its hyprctl).
   assert.match(fs.readFileSync(path.join(HERE, 'programs', 'atmos-session'), 'utf8'), /^OWN=\$\{ATMOS_OWN_COMPOSITOR:-\/usr\/lib\/atmos\/compositor\}$/m);
   assert.equal(require('../../core/system/windows/hypr.cjs').OWN_HYPRCTL, '/usr/lib/atmos/compositor/bin/hyprctl');

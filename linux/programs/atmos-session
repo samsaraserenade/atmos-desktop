@@ -50,8 +50,7 @@ if nvidia_screens; then
   export NVD_BACKEND=direct
 fi
 
-# Electron (Atmos) as a Wayland client; atmos-run falls back to XWayland
-# with ATMOS_X11=1 (see /usr/share/atmos/README).
+# Other Electron apps as Wayland clients (Atmos itself: atmos-run).
 export ELECTRON_OZONE_PLATFORM_HINT=wayland
 
 # Qt apps ask the desktop (its portal) for their Open and Save windows, so
