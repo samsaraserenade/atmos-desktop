@@ -220,7 +220,7 @@ select[data-picker] { display: none !important; }
 .sm-extension-card > .sm-card-main:focus-visible { outline: 1px solid rgba(var(--ink-rgb),.35); outline-offset: -1px; border-radius: 8px; }
 .sm-extension-card .sm-permissions:not([open]) { margin: 0; }
 .sm-extension-card .sm-permissions[open] { margin: -4px 0 10px; }
-.sm-nav-item:focus-visible { outline: 2px solid rgba(129,140,248,.6); outline-offset: -2px; }
+.sm-nav-item:focus-visible { outline: 2px solid rgba(var(--ink-rgb),.45); outline-offset: -2px; }
 .sm-toggle {
   position: relative;
   width: 32px; height: 18px; flex-shrink: 0;

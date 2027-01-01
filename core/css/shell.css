@@ -9,6 +9,8 @@ html {
   --ink-rgb:255,255,255; --surface-rgb:22,22,24; --workspace-rgb:5,5,6; --panel-tint-rgb:0,0,0;
   --taskbar-height:54px; color-scheme:dark;
 }
+/* The keyboard's ring in the ink: Chromium's own is orange on Linux. */
+:where(:focus-visible) { outline-color:rgba(var(--ink-rgb),.5); }
 body { margin:0; height:100%; width:100%; overflow:hidden; background:transparent; color:rgb(var(--ink-rgb)); user-select:none; }
 button { font:inherit; }
 

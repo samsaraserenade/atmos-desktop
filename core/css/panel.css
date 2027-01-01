@@ -4,6 +4,8 @@
    The Terminal's rules are terminal.css's; the frames' are as plugin-frames.css has them. */
 * { margin:0; padding:0; box-sizing:border-box; }
 html { height:100%; width:100%; overflow:hidden; background:transparent; font-family:var(--app-font-family, 'Segoe UI',Roboto,Helvetica,sans-serif); --ink-rgb:255,255,255; --surface-rgb:22,22,24; --workspace-rgb:5,5,6; --panel-tint-rgb:0,0,0; color:rgb(var(--ink-rgb)); }
+/* The keyboard's ring in the ink: Chromium's own is orange on Linux. */
+:where(:focus-visible) { outline-color:rgba(var(--ink-rgb),.5); }
 /* The window is glass, Hyprland's blur behind it (the one Blur, main.js tells Hyprland): its title bar at the
    interface opacity, as the taskbar and Settings' page list are; what the panel shows under it at Panel Opacity
    (the panel's own, if it has one: look.js), as the desktop's panels are. Glass Windows off: solid. */

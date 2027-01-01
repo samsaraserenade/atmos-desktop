@@ -78,21 +78,25 @@ async function loadXterm() {
 const inOwnWindow = location.pathname === '/panel.html';
 const seeThrough = () => inOwnWindow && document.documentElement.dataset.glass !== 'off' && document.documentElement.dataset.appTheme !== 'amoled';
 
+// A panel's window draws with the theme the desktop window sends (pages/look.js): light or dark by its colour
+// scheme (a theme of your own too).
+const isLight = () => document.documentElement.style.colorScheme === 'light' || (document.documentElement.dataset.appTheme || getAppTheme()) === 'atmos-light';
+/** On Light, a program's colours made for a dark terminal (pale grey, yellow) darkened until they read; on dark, as they are. */
+const contrast = () => (isLight() ? 4.5 : 1);
+
 /** Atmos's colours, as the theme is now (its CSS variables). */
 function currentTheme() {
   const style = getComputedStyle(document.documentElement);
-  // A panel's window draws with the theme the desktop window sends (pages/look.js): light or dark by its colour
-  // scheme (a theme of your own too).
   const theme = document.documentElement.dataset.appTheme || getAppTheme();
   const colours = terminalTheme({
-    light: document.documentElement.style.colorScheme === 'light' || theme === 'atmos-light',
+    light: isLight(),
     ink: style.getPropertyValue('--ink-rgb'),
     // On AMOLED the window's own colour (black with its tint): 18 Dec, the text drawn black inside a tinted window
     // read as a frame round it.
     background: (theme === 'amoled' && style.getPropertyValue('--panel-tint-rgb').trim()) || style.getPropertyValue('--workspace-rgb'),
   });
-  // Its own window's glass (panel.html): nothing drawn behind the text.
-  if (seeThrough()) colours.background = 'rgba(0, 0, 0, 0)';
+  // Its own window's glass (panel.html): nothing drawn behind the text, which is still held to that colour (contrast).
+  if (seeThrough()) colours.background = colours.background.replace('rgb(', 'rgba(').replace(')', ', 0)');
   return colours;
 }
 
@@ -334,7 +338,7 @@ export async function newTab() {
   const el = document.createElement('div');
   el.className = 'terminal-view';
   viewEl.append(el);
-  const term = new Terminal({ fontFamily: FONT, fontSize, lineHeight: 1.15, cursorBlink: true, scrollback: 5000, theme: currentTheme(), allowProposedApi: false, allowTransparency: inOwnWindow });
+  const term = new Terminal({ fontFamily: FONT, fontSize, lineHeight: 1.15, cursorBlink: true, scrollback: 5000, theme: currentTheme(), minimumContrastRatio: contrast(), allowProposedApi: false, allowTransparency: inOwnWindow });
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.open(el);
@@ -453,7 +457,7 @@ function follow() {
     else early.set(id, (early.get(id) || '') + data);
   });
   api.onExit(id => { early.delete(id); removeTab(id); });
-  const retheme = () => { const theme = currentTheme(); for (const tab of tabs) tab.term.options.theme = theme; };
+  const retheme = () => { const theme = currentTheme(); for (const tab of tabs) { tab.term.options.theme = theme; tab.term.options.minimumContrastRatio = contrast(); } };
   onAppearanceChange(retheme);
   window.addEventListener('atmos:look-changed', retheme);
 }

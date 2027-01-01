@@ -87,7 +87,7 @@ const APP_THEMES = Object.freeze([
   // workspace: what's behind everything with no wallpaper (removed, or not
   // loaded yet); panelTint: what a panel's glass is over the wallpaper.
   { id: 'atmos-dark',  label: 'Dark',  ink: '255,255,255', surface: '22,22,24',   workspace: '5,5,6',       panelTint: '0,0,0', ...SEMANTIC, tint: '#080807' },
-  { id: 'atmos-light', label: 'Light', ink: '15,15,18',    surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252', ...SEMANTIC, tint: '#6d5bd0' },
+  { id: 'atmos-light', label: 'Light', ink: '15,15,18',    surface: '255,255,255', workspace: '228,229,233', panelTint: '250,250,252', ...SEMANTIC, tint: '#f7f7f8' },
   { id: 'amoled',      label: 'AMOLED', ink: '255,255,255', surface: '0,0,0',      workspace: '0,0,0',       panelTint: '0,0,0', ...SEMANTIC, tint: '#080807' },
 ]);
 const DEFAULT_APP_THEME_ID = 'atmos-dark';

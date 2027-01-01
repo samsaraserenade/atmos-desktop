@@ -405,7 +405,7 @@ test('your colours are over the theme (25 Dec), for as long as you\'re on it; on
   appearance.setAppTheme('atmos-dark');
   assert.equal(properties.get('--color-positive'), '#22c55e', 'the theme you\'re on, chosen again: nothing lost');
   appearance.setMode('light');
-  assert.deepEqual(['--ink-rgb', '--color-positive', '--accent'].map(name => properties.get(name)), ['15,15,18', '#34d399', '#6d5bd0'], 'another theme: its own');
+  assert.deepEqual(['--ink-rgb', '--color-positive', '--accent'].map(name => properties.get(name)), ['15,15,18', '#34d399', '#f7f7f8'], 'another theme: its own');
   assert.throws(() => appearance.setThemeColour('tint', 'blue'), TypeError);
   appearance.setMode('amoled');
   appearance.setThemeColour('text', '#555555'); // yours to change until 25 Dec
@@ -431,7 +431,7 @@ test('the font and the corners are yours on every theme; --window-radius', async
 test('a save from before 25 Dec: the copy you\'re on becomes its theme and your changes, the rest go', async () => {
   const copy = (id, more) => ({ id, label: 'x', ink: '255,255,255', surface: '22,22,24', workspace: '5,5,6', panelTint: '0,0,0', positive: '#34d399', negative: '#f87171', neutral: '#9ca3af', tint: '#080807', font: 'default', corners: 6, glass: {}, custom: true, ...more });
   const load = (theme, customThemes) => loadAppearance({ appearance: { version: 4, data: { customFonts: [], theme, customThemes } } });
-  const changed = copy('custom-theme-2', { ink: '20,20,20', surface: '255,255,255', positive: '#00AA00', tint: '#6d5bd0', font: 'system:Georgia', corners: 14, glass: { glass: { blur: 30 } } });
+  const changed = copy('custom-theme-2', { ink: '20,20,20', surface: '255,255,255', positive: '#00AA00', tint: '#f7f7f8', font: 'system:Georgia', corners: 14, glass: { glass: { blur: 30 } } });
   let { appearance, properties, savedNow } = await load('custom-theme-2', [copy('custom-theme-1'), changed]);
   assert.equal(appearance.getAppTheme(), 'atmos-light');
   assert.deepEqual(['--ink-rgb', '--color-positive', '--window-radius', '--taskbar-blur'].map(name => properties.get(name)), ['15,15,18', '#00aa00', '14px', '30px']);

@@ -6,6 +6,8 @@
   --surface-rgb: 22, 22, 24;
   --app-font-family: system-ui, sans-serif;
 }
+/* The keyboard's ring in the ink: Chromium's own is orange on Linux. */
+:where(:focus-visible) { outline-color:rgba(var(--ink-rgb),.5); }
 html, body {
   margin: 0;
   background: transparent;

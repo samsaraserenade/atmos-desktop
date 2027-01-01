@@ -389,6 +389,29 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     await page.waitForFunction(() => document.querySelectorAll('.terminal-tab').length === 2, null, { timeout: 10000 }).catch(() => {});
     check('terminal new opens a tab', (await tabCount(page)) === 2);
 
+    // ── Light: colours made for a dark terminal still read ──
+    {
+      const theme = id => page.evaluate(async value => (await import('atmos-core/theme/appearance.js')).setAppTheme(value), id);
+      const colourOf = word => page.evaluate(text => {
+        const spans = [...document.querySelectorAll('.terminal-view:not([hidden]) .xterm-rows span')].filter(span => span.textContent.trim() === text);
+        return spans.length ? getComputedStyle(spans.at(-1)).color.match(/\d+/g).slice(0, 3).map(Number) : null;
+      }, word);
+      const lum = rgb => rgb.map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const against = (rgb, back) => { const [a, b] = [lum(rgb), lum(back)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05); };
+      await page.keyboard.type("clear; printf '\\e[38;2;190;190;190mPALEGREY\\e[0m \\e[38;2;255;255;255;48;2;48;48;48mONDARK\\e[0m\\n'\n");
+      await waitForText(page, /^PALEGREY ONDARK/m);
+      const dark = await colourOf('PALEGREY');
+      await theme('atmos-light');
+      await sleep(600);
+      const light = await colourOf('PALEGREY'), onDark = await colourOf('ONDARK');
+      await page.screenshot({ path: path.join(out, 'terminal-light.png') });
+      await theme('atmos-dark');
+      await sleep(600);
+      const back = await colourOf('PALEGREY');
+      check('Light: pale grey is darkened until it reads, white on its own dark strip is left; on Dark, as the program made it',
+        String(dark) === '190,190,190' && light && against(light, [228, 229, 233]) >= 4.4 && String(onDark) === '255,255,255' && String(back) === '190,190,190', { dark, light, onDark, back });
+    }
+
     // ── A reload ends the page's shells ──
     const running = shells(mainPid);
     await page.evaluate(() => window.atmosCore.reloadAtmos());

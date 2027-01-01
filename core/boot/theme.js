@@ -41,7 +41,7 @@
     var hexOf = function (triplet) { return '#' + triplet.split(',').map(function (part) { return ('0' + Number(part).toString(16)).slice(-2); }).join(''); };
     var themeHex = function (name) {
       if (name === 'surface' || name === 'panelTint') return hexOf(current[name]);
-      return (hexOk(yours[name]) ? yours[name] : null) || semantic[name] || (current.scheme === 'light' ? '#6d5bd0' : '#080807');
+      return (hexOk(yours[name]) ? yours[name] : null) || semantic[name] || (current.scheme === 'light' ? '#f7f7f8' : '#080807');
     };
     var percentOf = function (kind, target, start) {
       var own = surfaces[kind] && surfaces[kind][target];
