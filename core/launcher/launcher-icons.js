@@ -18,6 +18,17 @@ const paths = {
   plugins: '<g fill="currentColor" stroke="none"><rect x="3" y="3" width="8" height="8" rx="2.2"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/></g><path stroke-width="2.6" d="M17 14.3v5.4M14.3 17h5.4"/>',
   // Power; the leave screen's `power` is thin, as the rest there (shared/taskbar-icons.js).
   leave: '<path stroke-width="3.6" d="M6.5 8.1a7.1 7.1 0 1 0 11 0"/><path stroke-width="3.6" d="M12 4.4V9.6"/>',
+  // Themes: Light is `theme`'s sun, Dark is `sleep`'s moon.
+  black: '<path stroke-width="3" d="M4.6 12a7.4 7.4 0 1 0 14.8 0a7.4 7.4 0 1 0 -14.8 0"/>',
+  // Settings' pages.
+  brush: '<path fill="currentColor" stroke-width="1.6" d="M20.3 3.7a1.9 1.9 0 0 0 -2.8 0L9.6 12.3L11.9 14.6L20.3 6.5A1.9 1.9 0 0 0 20.3 3.7Z"/><path fill="currentColor" stroke-width="1.6" d="M8.2 14A3.4 3.4 0 0 1 10 19.6C8.4 21.2 5.6 20.9 3.4 20.4C4.8 19.2 4.4 17.6 5 15.8A3.4 3.4 0 0 1 8.2 14Z"/>',
+  wifi: '<path stroke-width="3" d="M3.4 9.4a12.4 12.4 0 0 1 17.2 0M7 13.4a7.2 7.2 0 0 1 10 0"/><circle cx="12" cy="17.6" r="2.1" fill="currentColor" stroke="none"/>',
+  keyboard: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4.6 5.4H19.4A2.8 2.8 0 0 1 22.2 8.2V15.8A2.8 2.8 0 0 1 19.4 18.6H4.6A2.8 2.8 0 0 1 1.8 15.8V8.2A2.8 2.8 0 0 1 4.6 5.4ZM5.4 8.6V10.8H7.6V8.6ZM9 8.6V10.8H11.2V8.6ZM12.8 8.6V10.8H15V8.6ZM16.4 8.6V10.8H18.6V8.6ZM7.4 13.2V15.4H16.6V13.2Z"/>',
+  info: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M2.8 12a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0ZM10.5 7.6a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0ZM10.7 10.8H13.3V17H10.7Z"/>',
+  // What a screenshot takes (Window is `window`, Screen `monitor`), and what a wallpaper does.
+  region: '<path stroke-width="3" d="M4 8.6V6A2 2 0 0 1 6 4H8.6M15.4 4H18A2 2 0 0 1 20 6V8.6M20 15.4V18A2 2 0 0 1 18 20H15.4M8.6 20H6A2 2 0 0 1 4 18V15.4"/>',
+  next: '<path fill="currentColor" stroke-width="2.6" d="M5.6 5.6L14.4 12L5.6 18.4Z"/><path stroke-width="3.2" d="M19 5.4V18.6"/>',
+  paste: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M7.2 4H8.2A2.4 2.4 0 0 0 10.4 6.6H13.6A2.4 2.4 0 0 0 15.8 4H16.8A2.8 2.8 0 0 1 19.6 6.8V18.8A2.8 2.8 0 0 1 16.8 21.6H7.2A2.8 2.8 0 0 1 4.4 18.8V6.8A2.8 2.8 0 0 1 7.2 4Z"/><rect x="9.8" y="2.2" width="4.4" height="3" rx="1.4" fill="currentColor" stroke="none"/>',
   // What's inside Power.
   lock: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M6.6 10H17.4A2.6 2.6 0 0 1 20 12.6V18.8A2.6 2.6 0 0 1 17.4 21.4H6.6A2.6 2.6 0 0 1 4 18.8V12.6A2.6 2.6 0 0 1 6.6 10ZM10.5 15.7a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path stroke-width="2.8" d="M7.9 10.6V7.6a4.1 4.1 0 0 1 8.2 0V10.6"/>',
   sleep: '<path fill="currentColor" stroke-width="2" d="M20 14.6A8.4 8.4 0 1 1 9.4 4A6.9 6.9 0 0 0 20 14.6Z"/>',

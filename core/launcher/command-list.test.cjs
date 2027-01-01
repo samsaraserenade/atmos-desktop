@@ -406,7 +406,7 @@ test('a plugin\'s commands are inside its app: its name, a space, then them', as
   assert.equal(at('chat go').rows[0].enter.complete, 'Chat go ');
   assert.deepEqual(at('chat go general').ask, { source: 'plugin:chat', name: 'go', args: 'general' });
   assert.equal(at('chat zzz').rows[0].note, 'Chat has nothing called \u201czzz\u201d.');
-  assert.equal(at('wallpaper ').rows[0].title.startsWith('Wallpaper'), true, 'Atmos\'s own as they were');
+  assert.equal(at('wallpaper ').rows[0].title, 'Choose', 'Atmos\'s own as they were');
 });
 
 test('two plugins with one name: the text means the one whose row completed it', async () => {
@@ -432,9 +432,9 @@ test('Atmos\'s own commands without a key: the wallpaper, reloading', async () =
   assert.deepEqual(suggest('reload', { outside: true }).rows[0].enter, { run: { command: 'reload', target: null } }, 'atmos reload');
   assert.ok(!titles(suggest('reload', { restack: true })).includes('Reload Atmos'), 'not in the launcher');
   const wallpaper = suggest('rev/wallpaper ');
-  assert.deepEqual(titles(wallpaper), ['Wallpaper: Choose', 'Wallpaper: Next', 'Wallpaper: Paste']);
+  assert.deepEqual(titles(wallpaper), ['Choose', 'Next', 'Paste']);
   assert.deepEqual(wallpaper.rows[0].enter, { run: { command: 'wallpaper', target: 'choose' } }, 'on its own: the picker');
-  assert.deepEqual(titles(suggest('rev/wallpaper n')), ['Wallpaper: Next']);
+  assert.deepEqual(titles(suggest('rev/wallpaper n')), ['Next']);
   assert.deepEqual(suggest('rev/wallpaper n').rows[0].enter, { run: { command: 'wallpaper', target: 'next' } });
   assert.deepEqual(titles(suggest('rev/wallpaper x')), ['note: Wallpaper takes next, choose or paste, or an adjustment and a number (blur 20, brightness 80).']);
   assert.deepEqual(suggest('rev/wall').rows[0].enter, { run: { command: 'wallpaper', target: null } }, 'Enter on the name: the picker (command-bar.js)');
@@ -506,6 +506,15 @@ test('rev/files: only where Atmos Files is; plain opens it, a path from / or ~ o
   assert.deepEqual(at('rev/fil').rows[0].enter, { run: { command: 'files', target: null } }, 'Enter on the name opens it');
   assert.deepEqual(titles(at('rev/files ')), ['Files'], 'nothing inside to choose: Files itself');
   assert.equal(at('files').rows[0].more, undefined, '…so no arrow');
+  // Inside what has a picture for each: the strip again, not a menu (31 Dec). What has to be read is a list.
+  const session = text => suggest(text, { power: true, restack: true, screenshot: true, themes: { list: [{ id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }, { id: 'amoled', label: 'AMOLED' }], current: 'dark' }, audio: { outputs: [], volume: { percent: 40, muted: false } } });
+  for (const text of ['power ', 'settings ', 'theme ', 'screenshot ', 'wallpaper ']) {
+    const { rail, rows } = session(text);
+    assert.equal(rail, true, text);
+    assert.equal(new Set(rows.map(row => row.glyph)).size, rows.length, `${text}: each its own icon`);
+  }
+  assert.ok(!session('volume ').rail, 'levels are read');
+  assert.ok(!session('theme zzz').rail, 'and so is a note');
   assert.deepEqual(at('rev/files ~/Documents').rows.map(row => row.enter), [{ run: { command: 'files', target: '~/Documents' } }]);
   assert.deepEqual(at('rev/files /mnt/games').rows.map(row => row.enter), [{ run: { command: 'files', target: '/mnt/games' } }]);
   assert.deepEqual(titles(at('rev/files Documents')), ["note: Files takes a folder's path, from / or ~, or nothing."]);
@@ -517,7 +526,7 @@ test('rev/screenshot (rev/snip): only in the session; region by default, or a mo
   const at = text => suggest(text, { screenshot: true });
   assert.deepEqual(at('rev/screen').rows[0].enter, { run: { command: 'screenshot', target: null } }, 'Enter on the name: a region');
   assert.equal(at('rev/snip').rows[0].title, 'Screenshot');
-  assert.deepEqual(titles(at('rev/screenshot ')), ['Screenshot: Region', 'Screenshot: Window', 'Screenshot: Screen']);
+  assert.deepEqual(titles(at('rev/screenshot ')), ['Region', 'Window', 'Screen']);
   assert.deepEqual(at('rev/screenshot sc').rows.map(row => row.enter), [{ run: { command: 'screenshot', target: 'screen' } }]);
   assert.deepEqual(titles(at('rev/screenshot zz')), ['note: Screenshot takes region, window or screen.']);
 });

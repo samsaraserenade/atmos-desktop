@@ -101,16 +101,16 @@ const RECORD_COMMAND = Object.freeze({ name: 'record', label: 'Record the screen
 /** rev/screenshot: the snipping tool, in the Atmos session on Linux (`suggest`'s `screenshot`). */
 const SCREENSHOT_COMMAND = Object.freeze({ name: 'screenshot', label: 'Screenshot', glyph: 'camera', args: 'region|window|screen', about: 'Take a screenshot (Super+Shift+S)', optionalArgs: true, aliases: ['snip'] });
 const SCREENSHOT_MODES = Object.freeze([
-  { id: 'region', label: 'Region', about: 'Drag an area, or click a window' },
-  { id: 'window', label: 'Window', about: 'Click a window' },
-  { id: 'screen', label: 'Screen', about: 'The whole screen' },
+  { id: 'region', glyph: 'region', label: 'Region', about: 'Drag an area, or click a window' },
+  { id: 'window', glyph: 'window', label: 'Window', about: 'Click a window' },
+  { id: 'screen', glyph: 'monitor', label: 'Screen', about: 'The whole screen' },
 ].map(Object.freeze));
 
 /** What `rev/wallpaper <what>` does; on its own, Enter chooses (the picker). */
 const WALLPAPER_ACTIONS = Object.freeze([
-  { id: 'choose', label: 'Choose', about: 'Pick an image file' },
-  { id: 'next', label: 'Next', about: 'The next image in the current wallpaper\u2019s folder' },
-  { id: 'paste', label: 'Paste', about: 'Use the image you copied' },
+  { id: 'choose', glyph: 'image', label: 'Choose', about: 'Pick an image file' },
+  { id: 'next', glyph: 'next', label: 'Next', about: 'The next image in the current wallpaper\u2019s folder' },
+  { id: 'paste', glyph: 'paste', label: 'Paste', about: 'Use the image you copied' },
 ].map(Object.freeze));
 
 /** `wallpaper blur 30`: its adjustments (core/system/wallpaper/adjustments.js says each, which the wallpaper keeps
@@ -196,13 +196,13 @@ export function choosableForUser(row, { typedBy = null, opener = null } = {}) {
  * shown by it. Atmos Browser's settings are on its new tab (SETTINGS_ELSEWHERE).
  */
 export const SETTINGS_PAGES = Object.freeze([
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'desktop', label: 'Desktop', about: 'The taskbar, windows, glass, the clipboard' },
-  { id: 'system', label: 'System', about: 'Wi-Fi, Bluetooth, power, default apps, storage and this PC' },
-  { id: 'devices', label: 'Devices', about: 'Audio, monitor, mouse, keyboard and its shortcuts',
+  { id: 'appearance', label: 'Appearance', glyph: 'brush' },
+  { id: 'desktop', label: 'Desktop', glyph: 'window', about: 'The taskbar, windows, glass, the clipboard' },
+  { id: 'system', label: 'System', glyph: 'wifi', about: 'Wi-Fi, Bluetooth, power, default apps, storage and this PC' },
+  { id: 'devices', label: 'Devices', glyph: 'keyboard', about: 'Audio, monitor, mouse, keyboard and its shortcuts',
     also: 'audio sound output input microphone speakers headphones monitor display screen mouse cursor keyboard layout shortcuts hotkeys' },
-  { id: 'extensions', label: 'Plugins' },
-  { id: 'atmos', label: 'Atmos', about: 'Its version and updates, at the foot of Settings’ pages' },
+  { id: 'extensions', label: 'Plugins', glyph: 'plugins' },
+  { id: 'atmos', label: 'Atmos', glyph: 'info', about: 'Its version and updates, at the foot of Settings’ pages' },
 ].map(Object.freeze));
 
 /** What Settings used to have that's elsewhere now: `rev/settings <name>` says where. */
@@ -391,7 +391,7 @@ function pageRow(page) {
   return {
     title: `Settings → ${page.label}`,
     sub: page.about || '',
-    glyph: 'settings',
+    glyph: page.glyph || 'settings',
     action: 'Open',
     enter: runs('settings', page.id),
     tab: completes(`settings ${page.label}`),
@@ -471,9 +471,10 @@ function preferring(commands, prefer) {
  * rev/theme: every theme with nothing typed, else those whose name starts so.
  * `themes`: { list: [{ id, label }], current }.
  */
+const THEME_GLYPHS = Object.freeze({ dark: 'sleep', light: 'theme', amoled: 'black' });
 function themeRows(args, themes) {
   const rows = matchTargets(args, themes?.list || []).map(theme => ({
-    title: theme.label, sub: theme.id === themes?.current ? 'The theme now' : '',
+    title: theme.label, sub: theme.id === themes?.current ? 'The theme now' : '', glyph: THEME_GLYPHS[theme.id],
     action: 'Use', enter: runs('theme', theme.id), tab: completes(`theme ${theme.label}`), settings: true,
   }));
   return rows.length ? rows : [{ note: `There's no theme called “${args}”.` }];
@@ -603,8 +604,8 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
   const commands = commandList(sources, { power, terminal, files, screenshot, scale: !!scale, restack, audio: !!audio, outside });
   const parsed = parseCommand(text, preferring(commands, prefer));
   const result = rows => ({ parsed, rows, ask: null, options: [] });
-  // Choosing among apps and commands by name: a rail of icons, if they all have one. What a command offers, and
-  // anything that has to be read (every command, a note), is a list.
+  // A rail of icons, if they all have one: apps and commands by name, and what's inside one when each has a picture of
+  // its own (Power, Settings, Theme). What has to be read (files, fonts, sound outputs, a note) is a list.
   const railed = rows => ({ ...result(rows), rail: rows.every(row => row.icon || row.mark || row.glyph) });
   // A panel Atmos has a command for (Terminal, Files) is that command's row:
   // the command knows what opening it means. The panel's icon stays.
@@ -758,16 +759,16 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     // By another of its names (`lock `) it's Power itself.
     const inside = parsed.name === 'power' ? matchTargets(args, POWER_INSIDE) : [];
     if (!inside.length) return parsed.name === 'power' ? result([{ note: 'Power takes lock, sleep, restart, shut down or log out.' }]) : railed([ownRow(command)]);
-    return result(inside.map(({ id, label, about, glyph, danger = false }) => ({
+    return railed(inside.map(({ id, label, about, glyph, danger = false }) => ({
       title: label, sub: about, glyph, action: label, danger, enter: runs('power', id), tab: danger ? null : completes(`power ${label.toLowerCase()}`),
     })));
   }
   if (command.name === 'screenshot') {
     const found = matchTargets(args, SCREENSHOT_MODES).map(mode => ({
-      title: `Screenshot: ${mode.label}`, sub: mode.about, action: 'Take',
+      title: mode.label, sub: mode.about, glyph: mode.glyph, action: 'Take',
       enter: runs('screenshot', mode.id), tab: completes(`screenshot ${mode.id}`),
     }));
-    return result(found.length ? found : [{ note: 'Screenshot takes region, window or screen.' }]);
+    return railed(found.length ? found : [{ note: 'Screenshot takes region, window or screen.' }]);
   }
   if (command.name === 'sort') {
     const typed = args.trim().toLowerCase();
@@ -810,7 +811,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
   if (command.name === 'settings') {
     const found = matchTargets(args, pages).map(page => ({ ...pageRow(page), title: page.label }));
     const elsewhere = args ? matchTargets(args, SETTINGS_ELSEWHERE).map(item => ({ note: item.note })) : [];
-    return result(found.length || elsewhere.length ? [...found, ...elsewhere] : [{ note: `Settings has no page called “${args}”.` }]);
+    return railed(found.length || elsewhere.length ? [...found, ...elsewhere] : [{ note: `Settings has no page called “${args}”.` }]);
   }
   if (command.name === 'wallpaper') {
     const [word = '', amount = '', ...more] = args.toLowerCase().split(/\s+/).filter(Boolean);
@@ -823,12 +824,12 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
         enter: runs('wallpaper', `adjust:${adjustment.id}:${number}`), settings: true }]);
     }
     const found = matchTargets(args, WALLPAPER_ACTIONS).map(action => ({
-      title: `Wallpaper: ${action.label}`, sub: action.about, glyph: 'image', action: action.label,
+      title: action.label, sub: action.about, glyph: action.glyph, action: action.label,
       enter: runs('wallpaper', action.id), tab: completes(`wallpaper ${action.id}`), settings: true,
     }));
-    return result(found.length ? found : [{ note: 'Wallpaper takes next, choose or paste, or an adjustment and a number (blur 20, brightness 80).' }]);
+    return railed(found.length ? found : [{ note: 'Wallpaper takes next, choose or paste, or an adjustment and a number (blur 20, brightness 80).' }]);
   }
-  if (command.name === 'theme') return result(themeRows(args, themes));
+  if (command.name === 'theme') return railed(themeRows(args, themes));
   if (command.name === 'colour') return result(colourRows(args, colours));
   if (command.name === 'font') return result(fontRows(args, fonts));
   if (command.name === 'scale') return result(scaleRows(args, scale));

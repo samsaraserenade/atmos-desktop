@@ -940,7 +940,7 @@ async function runTyped(text) {
       const detail = tellWallpaper(step.run.target);
       const said = await Promise.resolve(detail.said).catch(error => error?.message || 'The wallpaper didn’t change');
       if (said || (detail.action === 'adjust' && !detail.now)) return { ok: false, text: String(said || 'The wallpaper didn’t change') };
-      return { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : detail.action === 'next' ? 'The next wallpaper' : row.title.replace(/^Wallpaper: /, 'Wallpaper ') };
+      return { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : detail.action === 'next' ? 'The next wallpaper' : `Wallpaper: ${row.title}` };
     }
     if (step.run.command === 'sort') return orderWindows(step.run.target);
     run(step.run, undefined);

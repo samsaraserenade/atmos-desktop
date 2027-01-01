@@ -440,6 +440,12 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(300);
     state = await barState();
     check('rev/volume lists Mute first, the levels after it', /^Mute/.test(state.rows[0]) && state.rows.length === 5, state);
+    const widths = () => bar.evaluate(() => { const list = document.querySelector('.bar-window-list'); return { list: list.offsetWidth, cut: [...list.querySelectorAll('.command-bar-item-title, .command-bar-item-sub')].filter(text => text.scrollWidth > text.clientWidth).map(text => text.textContent) }; });
+    const fitted = await widths();
+    await bar.keyboard.type('m', { delay: 15 });
+    await sleep(300);
+    const shorter = await widths();
+    check('…a list as wide as what is in it, nothing cut, and no narrower as you type', fitted.list < 480 && !fitted.cut.length && shorter.list === fitted.list, { fitted, shorter });
     await bar.keyboard.press('Enter');
     await sleep(300);
     check('…a second Enter mutes, and says so', (await sound()).at(-1) === 'mute' && await flashed() === 'Muted', await sound());
@@ -456,12 +462,10 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
       state = await barState();
       check('`power ` lists what is inside it', /^Lock/.test(state.rows[0]) && /^Log out/.test(state.rows.at(-1)) && state.rows.length === 5, state);
       await bar.screenshot({ path: path.join(out, 'bar-power.png') }).catch(() => {});
-      const widths = () => bar.evaluate(() => { const list = document.querySelector('.bar-window-list'); return { list: list.offsetWidth, cut: [...list.querySelectorAll('.command-bar-item-title, .command-bar-item-sub')].filter(text => text.scrollWidth > text.clientWidth).map(text => text.textContent) }; });
-      const whole = await widths();
+      const strip = await bar.evaluate(() => ({ rail: document.querySelector('.bar-window').hasAttribute('data-rail'), width: document.querySelector('.bar-window-list').offsetWidth }));
+      check('…on the strip still, each its own icon', strip.rail && strip.width === 54, strip);
       await bar.keyboard.type('lock', { delay: 15 });
       await sleep(300);
-      const narrowed = await widths();
-      check('…a list as wide as what is in it, nothing cut, and no narrower as you type', whole.list < 480 && !whole.cut.length && narrowed.list === whole.list, { whole, narrowed });
       await bar.keyboard.press('Enter');
       await sleep(300);
       const asked = await app.evaluate(() => globalThis.__power);
