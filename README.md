@@ -10,7 +10,9 @@
 > change. Multiple monitors work, in beta: tell me what's weird. Nobody outside
 > has audited the security yet, so only install plugins from people you trust.
 
-![Opening Files and Settings from the launcher, turning the wallpaper's hue, dragging the desktop, and changing wallpapers](docs/images/canvas.webp)
+![Opening Krita, Files and Settings, sorting them with Super+S, swapping two, and turning the whole desktop light and dark again](docs/images/canvas.webp)
+
+<sub>Wallpaper: [Kiki is Directing the Paint](https://krita.org/en/about/mascot/) by Tyson Tan, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)</sub>
 
 Atmos is a desktop for Arch Linux, inspired by Windows. No desktop icons, just
 a space you can drag around like a canvas. It's free, open source and a solo
