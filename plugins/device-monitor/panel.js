@@ -12,22 +12,14 @@ document.head.append(Object.assign(document.createElement('style'), {
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
-body { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
-.bar { flex: none; display: flex; align-items: center; gap: 9px; height: 36px; padding-left: 12px; border-bottom: 1px solid rgba(var(--ink-rgb), .07); color: rgba(var(--ink-rgb), .8); user-select: none; }
-.bar svg { width: 16px; height: 16px; }
-.bar button { display: grid; place-items: center; width: 30px; height: 28px; margin-left: auto; padding: 0; border: 0; border-radius: 7px; background: none; color: rgba(var(--ink-rgb), .72); }
-.bar button svg { width: 17px; height: 17px; }
-.bar button:hover { background: rgba(var(--ink-rgb), .08); color: rgb(var(--ink-rgb)); }
-.bar button[aria-pressed="true"] { background: rgba(var(--ink-rgb), .13); color: rgb(var(--ink-rgb)); }
-main { flex: 1; min-height: 0; display: flex; }
+main { height: 100%; display: flex; font-variant-numeric: tabular-nums; }
 .processes { flex: 1; min-width: 0; padding-top: 8px; display: flex; flex-direction: column; }
 .pc { flex: none; width: 260px; margin: 0; padding: 16px 20px; overflow: auto; border-left: 1px solid rgba(var(--ink-rgb), .07); background: rgba(var(--ink-rgb), .015); user-select: text; }
-.pc[hidden] { display: none; }
 .pc div + div { margin-top: 16px; }
 .pc dt { margin-bottom: 4px; font-size: 11px; color: rgba(var(--ink-rgb), .5); }
 .pc dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 /* A narrow window: the list needs the room. */
-@media (max-width: 900px) { .pc, .bar button { display: none; } }
+@media (max-width: 900px) { .pc { display: none; } }
 .columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px 104px 104px 104px; column-gap: 12px; padding: 0 28px; }
 .no-gpu :is([data-sort="gpu"], td:nth-child(3)) { display: none; }
 .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 72px 104px 104px 104px; }
@@ -64,13 +56,7 @@ tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 
 // Each column's total is its heading, and a click on it puts the list in its order.
 const COLUMNS = [['name', 'Name'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Disk'], ['net', 'Network'], ['pss', 'Memory']];
-const ICONS = {
-  monitor: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.5 4H18.5A2.5 2.5 0 0 1 21 6.5V14.5A2.5 2.5 0 0 1 18.5 17H5.5A2.5 2.5 0 0 1 3 14.5V6.5A2.5 2.5 0 0 1 5.5 4ZM5.60 9.55L8.02 9.55L9.71 6.84A1.05 1.05 0 0 1 11.56 6.97L13.40 11.07L14.14 10.00A1.05 1.05 0 0 1 15.00 9.55L18.40 9.55A1.05 1.05 0 0 1 18.40 11.65L15.55 11.65L14.06 13.80A1.05 1.05 0 0 1 12.24 13.63L10.45 9.63L9.49 11.16A1.05 1.05 0 0 1 8.60 11.65L5.60 11.65A1.05 1.05 0 0 1 5.60 9.55Z"/><rect x="7.3" y="18.7" width="9.4" height="2.6" rx="1.3"/></svg>',
-  // Files' own for its panel on the right.
-  beside: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14 4.5v15"/><path d="M16.5 8.5h1.5M16.5 11.5h1.5"/></svg>',
-};
 document.body.innerHTML = `
-<header class="bar" data-atmos-glass="shell">${ICONS.monitor}<span>Device Monitor</span><button type="button" id="beside" tabindex="-1" aria-label="This PC" aria-pressed="false">${ICONS.beside}</button></header>
 <main data-atmos-glass="panel">
   <section class="processes">
     <div class="columns" id="columns">${COLUMNS.map(([key, label]) => `
@@ -78,7 +64,7 @@ document.body.innerHTML = `
     </div>
     <div class="list" id="list"><table><tbody id="proc-body"></tbody></table></div>
   </section>
-  <dl class="pc" id="pc" aria-label="This PC" hidden></dl>
+  <dl class="pc" id="pc" aria-label="This PC"></dl>
 </main>`;
 
 const $ = id => document.getElementById(id);
@@ -274,29 +260,9 @@ async function showPc() {
     return row;
   }));
 }
-function besides(shown) {
-  $('pc').hidden = !shown;
-  $('beside').setAttribute('aria-pressed', String(shown));
-  if (shown) void showPc();
-}
-$('beside').addEventListener('mousedown', event => event.preventDefault());
-$('beside').addEventListener('click', () => {
-  besides($('pc').hidden);
-  void atmos.state.update({ pc: !$('pc').hidden });
-});
-void atmos.state.get().catch(() => null).then(state => besides(state?.pc !== false));
-atmos.lifecycle.setInterval(() => { if (!document.hidden && !$('pc').hidden) void showPc(); }, 60000);
+void showPc();
+atmos.lifecycle.setInterval(() => { if (!document.hidden) void showPc(); }, 60000);
 
-// Its top row is its window's title bar: Atmos's buttons are over the right end, and the rest of it moves the window.
-const controls = atmos.surface.windowControls;
-if (controls) {
-  document.querySelector('.bar').style.cssText = `height: ${controls.height}px; padding-right: ${controls.width + 4}px`;
-  const drag = () => {
-    const end = $('beside').getBoundingClientRect().left || innerWidth - controls.width;
-    void atmos.surface.setDragRegions([{ x: 0, y: 0, width: Math.round(end) - 4, height: controls.height }]).catch(() => {});
-  };
-  new ResizeObserver(drag).observe(document.body);
-}
 atmos.lifecycle.onCleanup(atmos.surface.trackGlass());
 
 // Read while the window is here to show it, and never otherwise.
