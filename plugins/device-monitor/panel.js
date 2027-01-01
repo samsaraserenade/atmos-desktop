@@ -11,7 +11,7 @@ document.head.append(Object.assign(document.createElement('style'), {
 :root { color-scheme: light dark; }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
+body { margin: 0; outline: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
 main { height: 100%; display: flex; font-variant-numeric: tabular-nums; }
 .processes { flex: 1; min-width: 0; padding-top: 8px; display: flex; flex-direction: column; }
 .pc { flex: none; width: 260px; margin: 0; padding: 16px 20px; overflow: auto; border-left: 1px solid rgba(var(--ink-rgb), .07); background: rgba(var(--ink-rgb), .015); user-select: text; }
@@ -29,6 +29,11 @@ main { height: 100%; display: flex; font-variant-numeric: tabular-nums; }
 .columns span { font-size: 11px; color: rgba(var(--ink-rgb), .5); }
 .columns strong { font-size: 16px; font-weight: 650; }
 .columns strong.hot { color: var(--color-negative); }
+.find { display: flex; align-items: center; gap: 28px; min-width: 0; }
+.find input { flex: 0 1 240px; min-width: 0; height: 30px; padding: 0 11px; border: 1px solid rgba(var(--ink-rgb), .09); border-radius: 7px; outline: 0; background: rgba(var(--ink-rgb), .04); font: inherit; color: rgb(var(--ink-rgb)); }
+.find input::placeholder { color: rgba(var(--ink-rgb), .4); }
+.find input:focus { border-color: rgba(var(--ink-rgb), .26); }
+.nothing { padding: 14px 28px; color: rgba(var(--ink-rgb), .5); }
 .columns button:hover span, .columns [aria-pressed="true"] span { color: rgb(var(--ink-rgb)); }
 .columns [aria-pressed="true"] span::after { content: ' \\2193'; }
 .columns [aria-pressed="true"].up span::after { content: ' \\2191'; }
@@ -59,10 +64,10 @@ const COLUMNS = [['name', 'Name'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Dis
 document.body.innerHTML = `
 <main data-atmos-glass="panel">
   <section class="processes">
-    <div class="columns" id="columns">${COLUMNS.map(([key, label]) => `
-      <button type="button" data-sort="${key}"><span>${label}</span><strong id="${key}-big">–</strong></button>`).join('')}
+    <div class="columns" id="columns">${COLUMNS.map(([key, label]) => `<button type="button" data-sort="${key}"><span>${label}</span><strong id="${key}-big">–</strong></button>`)
+    .map((button, index) => (index ? button : `<div class="find">${button}<input id="find" type="text" placeholder="Search" aria-label="Search" spellcheck="false" autocomplete="off"></div>`)).join('')}
     </div>
-    <div class="list" id="list"><table><tbody id="proc-body"></tbody></table></div>
+    <div class="list" id="list"><table><tbody id="proc-body"></tbody></table><div class="nothing" id="nothing" hidden></div></div>
   </section>
   <dl class="pc" id="pc" aria-label="This PC"></dl>
 </main>`;
@@ -95,6 +100,13 @@ const WHOSE = { atmos: 'Atmos', extension: 'Plugin', [TEMPORARY]: '/tmp' }; // s
 const asked = new Map();     // an app asked to end → { at, said }
 let over = false;            // the pointer on the list: nothing in it moves about
 let sortedAt = 0;            // when it was last put in order
+let searched = false;        // what's searched for has just changed: the list is made again, pointer or not
+
+/** What's typed in the search box, found in a row's name or whose it is ("atmos": all of Atmos's; "plugin": every plugin). */
+const sought = () => $('find').value.trim().toLowerCase();
+const found = (proc, words) => `${proc.name} ${WHOSE[proc.group] || ''}`.toLowerCase().includes(words);
+/** Every row: the processes, and the files kept in memory until you restart, which no app has. */
+const everything = ({ processes, temporary }) => (temporary ? [...processes, { id: TEMPORARY, name: 'Temporary files', group: TEMPORARY, count: 1, cpu: 0, gpu: 0, disk: 0, net: 0, pss: temporary }] : [...processes]);
 
 const put = (element, text) => { if (element.textContent !== text) element.textContent = text; };
 
@@ -169,25 +181,29 @@ function sayEnd(id) {
   row.why = state?.why || '';
 }
 
-function renderProcesses({ processes, temporary }) {
+function renderProcesses(snapshot) {
   const body = $('proc-body');
-  for (const button of $('columns').children) {
+  for (const button of document.querySelectorAll('[data-sort]')) {
     button.setAttribute('aria-pressed', String(button.dataset.sort === procSort.key));
     button.classList.toggle('up', procSort.dir === 'asc');
   }
-  // Files kept in memory until you restart: no app has them, so they're a row of their own. A click opens the folder.
-  const list = temporary ? [...processes, { id: TEMPORARY, name: 'Temporary files', group: TEMPORARY, count: 1, cpu: 0, gpu: 0, disk: 0, net: 0, pss: temporary }] : [...processes];
+  const all = everything(snapshot), words = sought();
+  const list = all.filter(proc => found(proc, words));
+  $('nothing').hidden = list.length > 0;
+  put($('nothing'), list.length ? '' : `Nothing called \u201c${$('find').value.trim()}\u201d is running`);
   const dir = procSort.dir === 'asc' ? 1 : -1;
   list.sort((a, b) => (procSort.key === 'name' ? a.name.localeCompare(b.name) : a[procSort.key] - b[procSort.key]) * dir || b.pss - a.pss);
   // The pointer on the list: no row moves, or you'd end the one that slid under it. What's gone keeps its place, faint,
   // and what's new comes last, until it leaves. Otherwise in order again every SORT_MS.
-  const here = new Set(list.map(proc => proc.id));
+  const here = new Set(list.map(proc => proc.id)), running = new Set(all.map(proc => proc.id));
+  const still = over && !searched;
+  searched = false;
   for (const [id, row] of rows) {
     if (here.has(id)) continue;
-    asked.delete(id);
-    if (over) { row.tr.classList.add('gone'); if (row.end) row.end.disabled = true; } else { row.tr.remove(); rows.delete(id); }
+    if (!running.has(id)) asked.delete(id);
+    if (still) { row.tr.classList.add('gone'); if (row.end) row.end.disabled = true; } else { row.tr.remove(); rows.delete(id); }
   }
-  const sorts = !over && Date.now() - sortedAt >= SORT_MS;
+  const sorts = !still && Date.now() - sortedAt >= SORT_MS;
   if (sorts) sortedAt = Date.now();
   const drawn = list.map(proc => {
     if (!rows.has(proc.id)) rows.set(proc.id, makeRow(proc));
@@ -210,15 +226,19 @@ function renderProcesses({ processes, temporary }) {
 
 function render(snapshot) {
   if (!snapshot) return;
-  const { cpu, memory, gpu, disk, net, processes } = snapshot;
-  say('name', String(processes.reduce((sum, proc) => sum + proc.count, 0)));
+  // Searching, the totals are of what's found.
+  const words = sought(), rows = words ? everything(snapshot).filter(proc => found(proc, words)) : null;
+  const sum = what => rows.reduce((total, proc) => total + proc[what], 0);
+  const { memory, disk } = snapshot, net = rows ? { rate: sum('net') } : snapshot.net;
+  const cpu = rows ? { percent: sum('cpu') } : snapshot.cpu, gpu = snapshot.gpu && rows ? { utilPercent: sum('gpu') } : snapshot.gpu;
+  say('name', String((rows || snapshot.processes).reduce((total, proc) => total + (proc.id === TEMPORARY ? 0 : proc.count), 0)));
   say('cpu', `${Math.round(cpu.percent)}%`, cpu.percent >= HOT);
   // Only NVIDIA's says (nvidia-smi).
   document.querySelector('main').classList.toggle('no-gpu', !gpu);
   if (gpu) say('gpu', `${Math.round(gpu.utilPercent)}%`);
-  say('disk', formatRate(disk.readRate + disk.writeRate));
+  say('disk', formatRate(rows ? sum('disk') : disk.readRate + disk.writeRate));
   say('net', formatRate(net.rate));
-  say('pss', formatBytes(memory.used), memory.percent >= HOT);
+  say('pss', formatBytes(rows ? sum('pss') : memory.used), !rows && memory.percent >= HOT);
   renderProcesses(snapshot);
   const list = $('list');
   $('columns').style.paddingRight = `${28 + list.offsetWidth - list.clientWidth}px`; // in line with the list's, whose scrollbar takes some room
@@ -231,6 +251,20 @@ document.querySelectorAll('[data-sort]').forEach(header => {
     sortedAt = 0;
     if (last) renderProcesses(last);
   });
+});
+
+const search = () => { searched = true; sortedAt = 0; if (last) render(last); };
+$('find').addEventListener('input', search);
+// Typing anywhere searches, from the moment it opens (the page takes the keyboard), as Ctrl+F does; Esc clears it.
+document.body.tabIndex = -1;
+document.body.focus({ preventScroll: true });
+document.addEventListener('keydown', event => {
+  const typed = event.key.length === 1 && event.key !== ' ' && !event.altKey && !event.metaKey;
+  if (typed && (event.ctrlKey ? event.key.toLowerCase() === 'f' : event.target !== $('find'))) {
+    event.preventDefault();
+    $('find').focus();
+    if (event.ctrlKey) $('find').select(); else { $('find').value += event.key; search(); }
+  } else if (event.key === 'Escape' && $('find').value) { event.preventDefault(); $('find').value = ''; search(); }
 });
 
 $('list').addEventListener('pointerenter', () => { over = true; });
