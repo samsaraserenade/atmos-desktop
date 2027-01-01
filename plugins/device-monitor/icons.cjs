@@ -2,7 +2,7 @@
 /**
  * The picture beside a name in Device Monitor: an app's from its .desktop file, a plugin's its own.
  *
- *   createIcons({ plugins, env }) → iconOf({ group, name, program })
+ *   createIcons({ plugins, env }) → iconOf({ group, name, program, pid })
  *     plugins   the folders plugins are kept in
  *   → { src, mono } or null: a data: URL for an <img>, or (mono) for a mask in the text's colour
  */
@@ -30,10 +30,16 @@ function parseEntry(text) {
   const value = key => new RegExp(`^${key}\\s*=\\s*(.+)$`, 'm').exec(own)?.[1].trim() || '';
   const words = (value('Exec').match(/"[^"]*"|\S+/g) || []).map(word => word.replace(/^"|"$/g, ''));
   const program = words.find(word => word !== 'env' && !/^\w+=/.test(word)) || '';
-  return { program: path.basename(program), icon: value('Icon') };
+  // "steam steam://rungameid/240" is a game's, not Steam's: a game is known by its number (steamGame).
+  return { program: words.some(word => word.startsWith('steam://')) ? '' : path.basename(program), icon: value('Icon') };
 }
 
-function createIcons({ plugins = [], env = process.env } = {}) {
+/** The number of the Steam game a process is part of, which Steam starts each of them with; '' for none. */
+function steamGame(pid, proc) {
+  return /(?:^|\0)SteamAppId=([1-9]\d*)(?:\0|$)/.exec((Number.isInteger(pid) && read(path.join(proc, String(pid), 'environ'))) || '')?.[1] || '';
+}
+
+function createIcons({ plugins = [], env = process.env, proc = '/proc' } = {}) {
   const home = env.HOME || '';
   const data = [env.XDG_DATA_HOME || path.join(home, '.local/share'), ...(env.XDG_DATA_DIRS || '/usr/local/share:/usr/share').split(':')].filter(dir => path.isAbsolute(dir));
   let apps = null, own = null;
@@ -71,8 +77,9 @@ function createIcons({ plugins = [], env = process.env } = {}) {
     return null;
   }
 
-  return ({ group, name, program }) => {
-    const key = `${group} ${name} ${program}`;
+  return ({ group, name, program, pid }) => {
+    const game = group === 'app' ? steamGame(pid, proc) : '';
+    const key = `${group} ${name} ${program} ${game}`;
     if (known.has(key)) return known.get(key);
     let icon = null;
     if (group === 'extension') {
@@ -80,7 +87,7 @@ function createIcons({ plugins = [], env = process.env } = {}) {
       if (src) icon = { src, mono: file.endsWith('.svg') };
     } else if (group === 'app') {
       apps ??= readApps();
-      const named = apps.get(path.basename(String(program || ''))) || apps.get(name), src = named && themed(named);
+      const named = apps.get(path.basename(String(program || ''))) || apps.get(name), src = (game && themed(`steam_icon_${game}`)) || (named && themed(named));
       if (src) icon = { src, mono: false };
     }
     known.set(key, icon);

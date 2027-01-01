@@ -55,7 +55,7 @@ module.exports = context => {
   context.handle('snapshot', () => door.ask('snapshot'));
   context.handle('about', async () => ({ ...await door.ask('about'), atmos: context.app?.getVersion() || null }));
   context.handle('open-temporary', () => door.ask('open-temporary'));
-  context.handle('icon', (_event, row) => door.ask('icon', { group: String(row?.group), name: String(row?.name), program: String(row?.program || '') }));
+  context.handle('icon', (_event, row) => door.ask('icon', { group: String(row?.group), name: String(row?.name), program: String(row?.program || ''), pid: Number(row?.pid) }));
   context.handle('end', (_event, id, force) => door.ask('end', String(id), force === true));
 };
 module.exports.createDoor = createDoor;

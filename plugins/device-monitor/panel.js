@@ -152,7 +152,7 @@ function drawIcon(element, proc) {
   };
   const part = partOf(proc.group);
   draw({ src: part === 'apps' ? WINDOW : part === 'atmos' ? MARK : GEAR, mono: true });
-  if (part === 'apps') atmos.invoke(target, 'icon', { group: proc.group, name: proc.name, program: proc.program }).then(icon => { if (icon) draw(icon); }, () => {});
+  if (part === 'apps') atmos.invoke(target, 'icon', { group: proc.group, name: proc.name, program: proc.program, pid: proc.pid }).then(icon => { if (icon) draw(icon); }, () => {});
 }
 
 /** One row's elements; an app's with its End. */
