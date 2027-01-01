@@ -2,7 +2,7 @@
 // with the shell's windows, on a Wayland display (headless sway will do),
 // against a stand-in Hyprland in this run's own runtime folder, in a home
 // of its own (HOME and every XDG folder: its Trash, its config, its cache).
-//   - rev/files opens Files as a window of its own (Core's title bar);
+//   - files opens Files as a window of its own (Core's title bar);
 //   - the sidebar's places; your home listed, hidden files hidden (Ctrl+H);
 //   - Pictures opens; the path typed (Ctrl+L); / read-only;
 //   - a new folder (Ctrl+Shift+N, named in place), F2 renaming, Delete to the
@@ -252,10 +252,10 @@ function removeTree(root) {
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
 
-    current = 'rev/files';
+    current = 'files';
     await page.evaluate(async () => (await import('/system/files/files-panel.js')).showFiles());
     const files = await waitFor(async () => app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/panel.html?panel=files')) || null, Boolean, 100, 100);
-    check('rev/files opens Files as a window of its own', !!files);
+    check('files opens Files as a window of its own', !!files);
     if (!files) throw new Error('no Files window');
     // The preview panel is there from the start (files-view.cjs has its checks): closed here, for the list alone.
     await files.locator('.files-preview').waitFor({ timeout: 15000 });

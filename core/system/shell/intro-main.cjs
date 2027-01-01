@@ -10,7 +10,7 @@
 
 function createIntroMain({ page: _page, ROLE, shell: _shell, shellCache: _shellCache, toShell: _toShell }) {
   // The shutdown animation (pages/intro.js): each screen's taskbar window over all of it while it plays. A shutdown
-  // waits for it, not for long, and it stays on the mark while the session ends under it. rev/intro: a preview, which
+  // waits for it, not for long, and it stays on the mark while the session ends under it. intro: a preview, which
   // comes back. Whatever happens in its page, the screen is given back: never a dark screen.
   const INTRO_PREVIEW_MS = 14000, INTRO_OUT_MS = 8000, INTRO_OUT_GOING_MS = 45000;
   let _introTimer = null;

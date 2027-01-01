@@ -24,7 +24,7 @@
  *
  * The tabs and their shells stay while other panels show: switching away
  * only takes the panel's element out of the page; it comes back as it was.
- * rev/terminal shows it (rev/terminal new: a new tab).
+ * terminal shows it (terminal new: a new tab).
  *
  * In the Atmos session with the shell's windows it's a window of its own
  * (panel.html): mountTerminal() there, and
@@ -430,7 +430,7 @@ function removeTab(id) {
   }
 }
 
-/** Show the Terminal panel (rev/terminal); `newTab` opens one more. */
+/** Show the Terminal panel (terminal); `newTab` opens one more. */
 export async function showTerminal({ newTab: another = false } = {}) {
   if (!api) return;
   // A window of its own: opened or brought forward, with another tab if asked.
@@ -469,7 +469,7 @@ export function mountTerminal(el) {
   return true;
 }
 
-/** Another tab, in the Terminal's own window (rev/terminal new). */
+/** Another tab, in the Terminal's own window (terminal new). */
 export function newTerminalTab() {
   if (!api || !started) return;
   if (tabs.length) void newTab(); else firstTab();

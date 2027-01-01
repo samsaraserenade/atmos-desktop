@@ -17,7 +17,7 @@
 //   - Finance asking to be maximised itself (an app's request) is made
 //     Atmos's maximise the same way;
 //   - the taskbar set to hide itself: the maximised window follows the work area;
-//   - rev/restack: a stuck state (a window Hyprland maximised, another let
+//   - restack: a stuck state (a window Hyprland maximised, another let
 //     over it) put right: what's drawn on top is the window with the
 //     keyboard, and takes the clicks; the maximised one Atmos's way.
 // Usage: node scripts/e2e/shell-stacking.cjs [outDir]
@@ -198,7 +198,7 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     const followedBack = await waitFor(async () => JSON.parse(await ask('clients')).find(item => item.address === '0xb1'), item => item?.size?.[1] === 1728 - 54, 40, 150);
     check('the taskbar set to hide itself: the maximised window follows the work area (all of the height), and back', followed?.size?.[1] === 1728 && followed?.at?.[1] === 0 && followedBack?.size?.[1] === 1728 - 54, { followed, followedBack });
 
-    current = 'rev/restack';
+    current = 'restack';
     // Stuck, as Hyprland itself would leave it: Finance put back, then
     // maximised by Hyprland (no tick for Atmos's way), and the desktop
     // window given the keyboard over it (Hyprland's own focus, not Atmos's).
@@ -214,7 +214,7 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     await sleep(800);
     const restacked = { top: await ask('top 1000 500'), focused: await ask('focused'), finance: JSON.parse(await ask('clients')).find(item => item.address === '0xb1') };
     const click = await ask('click 1000 500');
-    check('rev/restack: a stuck state (Hyprland\'s maximise, the desktop let over it, the keyboard Finance\'s) put right: on top is the window with the keyboard, taking the click; Finance maximised Atmos\'s way',
+    check('restack: a stuck state (Hyprland\'s maximise, the desktop let over it, the keyboard Finance\'s) put right: on top is the window with the keyboard, taking the click; Finance maximised Atmos\'s way',
       stuck.top !== stuck.focused && restacked.top === restacked.focused && click === restacked.focused && restacked.finance?.fullscreen === 0 && /put right/.test(said),
       { stuck, restacked, click, said });
 
@@ -224,20 +224,19 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
     await ask('tick');
     const rects = async () => Object.fromEntries(JSON.parse(await ask('clients')).filter(item => ['0xb1', '0xc1'].includes(item.address)).map(item => [item.address, [...item.at, ...item.size]]));
     const over = ({ '0xb1': a, '0xc1': b }) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
-    // Typed into the launcher, and Enter; the glide's timers run by the model's ticks.
-    const typed = async text => {
-      await page.evaluate(async line => (await import('atmos-core/launcher/command-bar.js')).openCommandBar(line), text);
-      await sleep(500);
-      await app.windows().find(w => !w.isClosed() && w.url().startsWith('atmos-app://local/shell.html?surface=bar')).keyboard.press('Enter');
+    // As `atmos sort` does it; the glide's timers run by the model's ticks.
+    const sorted = async undo => {
+      const done = page.evaluate(back => window.atmosCore.orderWindows(back), undo);
       for (let i = 0; i < 70; i++) { await ask('tick'); await sleep(8); }
+      await done;
     };
     const mess = await rects();
-    await typed('sort');
+    await sorted(false);
     const ordered = await rects();
     await sleep(400);
-    await typed('sort undo');
+    await sorted(true);
     const undone = await rects();
-    check('sort, typed into the launcher: the windows side by side, none over another, on the screen; sort undo: as they were',
+    check('sort: the windows side by side, none over another, on the screen; sort undo: as they were',
       over(mess) && !over(ordered) && Object.values(ordered).every(([x, y, w, h]) => x >= 0 && y >= 0 && x + w <= 3072 && y + h <= 1674) && JSON.stringify(undone) === JSON.stringify(mess),
       { mess, ordered, undone });
   } catch (error) {

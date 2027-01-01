@@ -53,7 +53,6 @@ const { normalizePermissions, describePermissions, normalizeExports, permissions
 const { createHasher, readIntegrityList, compareFiles } = require('./plugin-integrity.cjs');
 const { verifyPlugin, verifyAuthorSignature, SIGNATURE_FILE } = require('./plugin-signing.cjs');
 const { readJson, writeJson } = require('../system/state/json-files.cjs');
-const { describeCommands } = require('./plugin-frames.cjs');
 const { fullAccessForWebOnly } = require('../sdk/plugin-access.mjs');
 
 const LOADABLE = new Set(['verified', 'unverified', 'approved', 'developer', 'stand-in']);
@@ -284,9 +283,8 @@ function createPluginTrust({
       exports: shared,
       permissions: permissions || normalizePermissions(undefined),
       // It's approved on this list, so every host is named, and what it may
-      // do outside the sandbox comes first. The rev/ commands it adds are on
-      // it too (they run its own code).
-      permissionSummary: withCommands(withAccess(entry, describePermissions(permissions || {}, { hasMain, everyHost: true }), hasMain), commandLines(entry)),
+      // do outside the sandbox comes first.
+      permissionSummary: withAccess(entry, describePermissions(permissions || {}, { hasMain, everyHost: true }), hasMain),
       hasMain,
       // Full access only to show web pages: Settings's warning says so.
       webOnly: _webOnly(entry, hasMain),
@@ -299,18 +297,6 @@ function createPluginTrust({
     if (entry.access !== 'full') return lines;
     const rest = lines.filter(line => line !== 'No special permissions');
     return hasMain ? rest : [_accessLine(entry, hasMain), ...rest];
-  }
-
-  /** The permission lines and its commands' (no "No special permissions" above what it does add). */
-  function withCommands(lines, commands) {
-    return commands.length ? [...lines.filter(line => line !== 'No special permissions'), ...commands] : lines;
-  }
-
-  /** "Adds commands to Atmos's launcher: go, join" for what it declares, or nothing. */
-  function commandLines(entry) {
-    const names = describeCommands(entry).map(command => command.name);
-    if (!names.length) return [];
-    return [`Adds ${names.length === 1 ? 'a command' : 'commands'} to Atmos's launcher: ${names.join(', ')}`];
   }
 
   /**

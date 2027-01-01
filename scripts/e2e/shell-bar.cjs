@@ -8,15 +8,13 @@
 //   - its window exactly as tall as what it draws (nothing empty to blur);
 //   - Super (the launcher) over another app: the bar placed above the
 //     taskbar and given the keyboard, Atmos's window left where it is;
-//   - typed there, the list is the desktop's logic's (rev/settings desk), and
+//   - typed there, the list is the desktop's logic's (settings desk), and
 //     Enter runs it; the bar goes, the keyboard back to the app;
 //   - Esc clears, then closes, the keyboard back;
-//   - a command acting in Atmos (rev/settings): the keyboard to its window;
+//   - a command acting in Atmos (settings): the keyboard to its window;
 //   - the keyboard gone elsewhere (a click on another window): the bar goes,
 //     nothing taken back;
 //   - text the desktop sets is taken only over what it was set for;
-//   - keys typed in a plugin's field before the bar had the keyboard go
-//     before what was typed in the bar since (mergeFollow, in the window);
 //   - a flash of what a command did: shown without the keyboard, then away;
 //   - typing never brings Atmos's window forward.
 // Usage: node scripts/e2e/shell-bar.cjs [outDir]
@@ -99,7 +97,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 60000 });
     send('activewindowv2>>b2');
-    check('a start: the taskbar never over the screen (pages/intro.js is rev/intro\'s)', !placesOf('0xa2', hypr.evals).some(place => place.height > 54));
+    check('a start: the taskbar never over the screen (pages/intro.js is intro\'s)', !placesOf('0xa2', hypr.evals).some(place => place.height > 54));
 
     current = 'the bar\'s window';
     let bar = null;
@@ -134,10 +132,10 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
 
     current = 'typing';
     mark = hypr.evals.length;
-    await bar.keyboard.type('rev/settings desk', { delay: 15 });
+    await bar.keyboard.type('settings desk', { delay: 15 });
     await bar.waitForFunction(() => document.querySelectorAll('.command-bar-item').length > 0, null, { timeout: 4000 }).catch(() => {});
     let state = await barState();
-    check('typed in its window: the list is the desktop\'s logic\'s', state.value === 'rev/settings desk' && state.rows.length > 0, state);
+    check('typed in its window: the list is the desktop\'s logic\'s', state.value === 'settings desk' && state.rows.length > 0, state);
     const shownPlaces = placesOf('0xa3', hypr.evals).filter(isShown);
     // At most the one placing Atmos does anyway, this stand-in never moving the window: not one for each key.
     check('…the window one size while it\'s open, Hyprland not told as you type', shownPlaces.length > 0 && shownPlaces.every(place => place.height === 480) && placesOf('0xa3', hypr.evals.slice(mark)).length <= 1, { shown: shownPlaces.map(({ text, ...place }) => place), sinceTyping: placesOf('0xa3', hypr.evals.slice(mark)).map(({ text, ...place }) => place) });
@@ -187,7 +185,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     current = 'a command acting in Atmos';
     await toggle();
     await sleep(300);
-    await bar.keyboard.type('rev/settings', { delay: 15 });
+    await bar.keyboard.type('settings', { delay: 15 });
     await sleep(500);
     mark = hypr.evals.length;
     await bar.keyboard.press('Enter');
@@ -195,7 +193,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(500);
     const desktopRaised = hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xa1')));
     // Settings is a window of its own: Atmos's window, which covers the screen, stays behind the apps (12 Oct: it hid them all).
-    check('rev/settings: the bar goes, and Atmos\'s desktop window isn\'t brought over the apps (Settings\' own window comes forward)', settingsHidden && !desktopRaised, hypr.evals.slice(mark));
+    check('settings: the bar goes, and Atmos\'s desktop window isn\'t brought over the apps (Settings\' own window comes forward)', settingsHidden && !desktopRaised, hypr.evals.slice(mark));
     await page.evaluate(async () => { const menu = await import('atmos-core/settings/settings-menu.js'); if (menu.isSettingsMenuOpen()) menu.closeSettingsMenu(); });
     await sleep(300);
 
@@ -213,36 +211,17 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     current = 'text the desktop sets';
     await toggle();
     await sleep(300);
-    await bar.keyboard.type('rev/the');
+    await bar.keyboard.type('the');
     await sleep(300);
     const barContents = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(win => win.getTitle() === 'Atmos Command Bar')?.webContents.id);
     const sendToBar = payload => app.evaluate(({ webContents }, { id, payload }) => webContents.fromId(id).send('shell:message', 'bar', payload), { id: barContents, payload });
     await sendToBar({ type: 'value', value: 'stale', caret: 5, base: 2 });
     await sleep(200);
     const stale = (await barState()).value;
-    await sendToBar({ type: 'value', value: 'rev/theme ', caret: 10, base: 7 });
+    await sendToBar({ type: 'value', value: 'theme ', caret: 6, base: 3 });
     await sleep(200);
     const fresh = (await barState()).value;
-    check('text the desktop sets is taken only over what it was set for (typed since: kept)', stale === 'rev/the' && fresh === 'rev/theme ', { stale, fresh });
-    await bar.keyboard.press('Escape'); await bar.keyboard.press('Escape');
-    await sleep(300);
-
-    current = 'typed fast in a plugin\'s field';
-    await page.evaluate(() => {
-      window.__opener = document.createElement('div');
-      window.dispatchEvent(new CustomEvent('atmos:command-bar-open', { detail: { text: 'rev/the', from: window.__opener, extension: 'plugin:finance' } }));
-    });
-    await sleep(300);
-    await bar.keyboard.type('X');
-    await sleep(150);
-    const accepted = await page.evaluate(() => {
-      const detail = { from: window.__opener, text: 'rev/theme' }; // the field's text by then
-      window.dispatchEvent(new CustomEvent('atmos:command-bar-follow', { detail }));
-      return detail.accepted === true;
-    });
-    await sleep(300);
-    state = await barState();
-    check('keys typed in a plugin\'s field go before what was typed in the bar since', accepted && state.value === 'rev/themeX', { accepted, state });
+    check('text the desktop sets is taken only over what it was set for (typed since: kept)', stale === 'the' && fresh === 'theme ', { stale, fresh });
     await bar.keyboard.press('Escape'); await bar.keyboard.press('Escape');
     await sleep(300);
 
@@ -259,19 +238,6 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     mark = hypr.evals.length;
     check('…then away', await placed('0xa3', isHidden, '', mark, 3000), hypr.evals.slice(mark));
 
-    current = 'the whole list';
-    // 3 Nov 2026: the top line was missing. The window is 480 at most (BAR_SIZE), the list was drawn 5 taller, and
-    // focusing the field scrolled the extra out of the top.
-    await toggle();
-    await sleep(300);
-    await bar.keyboard.type('rev/', { delay: 15 });
-    await sleep(500);
-    const whole = await bar.evaluate(() => { const root = document.querySelector('.bar-window'), list = root.querySelector('.bar-window-list').getBoundingClientRect(); return { top: Math.round(list.top), height: Math.round(list.height), scrolled: root.scrollTop }; });
-    check('the whole list open fits the launcher\'s window, so its top line stays in view', whole.height > 100 && whole.top >= 0 && whole.scrolled === 0, whole);
-    await bar.keyboard.press('Escape');
-    await sleep(200);
-    if (await isOpen()) await bar.keyboard.press('Escape');
-    await placed('0xa3', isHidden, '', hypr.evals.length, 4000);
     setClient('0xa3', { at: [8, 9999], focusHistoryID: 4 }); setClient('0xb2', { focusHistoryID: 0 });
     send('activewindowv2>>b2');
     await sleep(300);
@@ -359,11 +325,11 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     });
     const drawn = await underBar();
     check('…the taskbar whole under it, its top line open under the rail alone', drawn.joined && drawn.from === '54px' && drawn.brand === 'hidden', drawn);
-    await bar.keyboard.type('rev/', { delay: 15 });
+    await bar.keyboard.type('files /tmp', { delay: 15 });
     await sleep(400);
-    const listed = await bar.evaluate(() => ({ rail: document.querySelector('.bar-window').hasAttribute('data-rail'), width: Math.round(document.querySelector('.bar-window-list').getBoundingClientRect().width), says: getComputedStyle(document.querySelector('.command-bar-item .command-bar-item-text')).display !== 'none' }));
+    const listed = await bar.evaluate(() => ({ rail: document.querySelector('.bar-window').hasAttribute('data-rail'), width: Math.ceil(document.querySelector('.bar-window-list').getBoundingClientRect().width), says: getComputedStyle(document.querySelector('.command-bar-item .command-bar-item-text')).display !== 'none' }));
     const underList = await underBar();
-    check('"rev/" alone: a list to read, the taskbar\'s line open under all of it', !listed.rail && listed.width >= 216 && listed.width <= 560 && listed.says && underList.from === `${listed.width}px`, { listed, underList });
+    check('something to read: a list, the taskbar\'s line open under all of it', !listed.rail && listed.width >= 216 && listed.width <= 560 && listed.says && underList.from === `${listed.width}px`, { listed, underList });
     await bar.keyboard.press('Escape');
     await sleep(200);
     await toggle();
@@ -377,7 +343,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(300);
 
     current = 'the sound';
-    // rev/output: stand-ins for the main process's handlers (this run has no PipeWire, and never touches yours).
+    // output: stand-ins for the main process's handlers (this run has no PipeWire, and never touches yours).
     await app.evaluate(({ ipcMain }) => {
       const outputs = [
         { sink: 'card.analog', port: 'lineout', label: 'Line Out', detail: 'Built-in Audio', current: true },
@@ -415,7 +381,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(400);
     state = await barState();
     await bar.screenshot({ path: path.join(out, 'bar-output.png') }).catch(() => {});
-    check('rev/output: Enter on its name lists the outputs, the one playing last, and changes nothing', state.value === 'output ' && /Headphones/.test(state.rows[0]) && /HDMI/.test(state.rows[1]) && /Line Out/.test(state.rows[2]) && (await sound()).length === 0, state);
+    check('output: Enter on its name lists the outputs, the one playing last, and changes nothing', state.value === 'output ' && /Headphones/.test(state.rows[0]) && /HDMI/.test(state.rows[1]) && /Line Out/.test(state.rows[2]) && (await sound()).length === 0, state);
     check('…on the strip, each by what it is', await bar.evaluate(() => document.querySelector('.bar-window').hasAttribute('data-rail') && new Set([...document.querySelectorAll('.command-bar-item svg')].map(svg => svg.innerHTML)).size >= 3));
     await bar.keyboard.press('Enter');
     await sleep(300);

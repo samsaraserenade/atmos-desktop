@@ -21,7 +21,7 @@
  *     gone fails at once.
  *
  * Atmos moves the boot frames of some plugins to the background window
- * (plugins/background-main.cjs _bootFrameHome): their service calls, commands and keys go there;
+ * (plugins/background-main.cjs _bootFrameHome): their service calls and keys go there;
  * every plugin's state stays in the desktop window (its one working
  * copy), and the background window's frames read and write it through here.
  * What one window tells the others (frames:push) is checked the same way:
@@ -43,7 +43,7 @@ const MAX_BY_KIND = Object.freeze({ call: MAX_LARGE });
 const MAX_BY_TARGET = Object.freeze({ 'hub:wallpaper': MAX_LARGE });
 const TIMEOUT_MS = 15000;
 // A service call may wait for its boot frame to start and then do its work (Finance's first snapshot).
-const TIMEOUT_BY_KIND = Object.freeze({ call: 120000, command: 20000 });
+const TIMEOUT_BY_KIND = Object.freeze({ call: 120000 });
 
 // A hub's requests (kind "hub"): each hub's operations, the arguments
 // each takes, and who may ask: `callers`, only those; `invokes`, only a
@@ -73,7 +73,6 @@ const HUB_OPS = Object.freeze({
   }),
 });
 
-const COMMAND_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const KEY_CODE = /^[A-Za-z0-9]{1,30}$/;
 const NAMESPACE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 // What a frame does with its plugin's own state (atmos.state), and the
@@ -111,9 +110,6 @@ const KINDS = Object.freeze({
     && Object.prototype.hasOwnProperty.call(STATE_OPS, payload.op) && STATE_OPS[payload.op](payload, caller),
   // What another plugin keeps and shares ("exports.config"), which the desktop window has: it gives what's shared with the caller.
   config: (payload, target, caller) => EXTENSION_REF.test(target) && target !== caller && payload === null,
-  // One of a plugin's rev/ commands, from Atmos's command bar (caller "core").
-  command: (payload, target, caller) => caller === 'core' && EXTENSION_REF.test(target) && onlyKeys(payload, ['action', 'name', 'input'])
-    && (payload.action === 'run' || payload.action === 'suggest') && typeof payload.name === 'string' && COMMAND_NAME.test(payload.name),
   // A key its boot frame declared ("keys": ["Space"]), pressed in Atmos (caller "core").
   key: (payload, target, caller) => caller === 'core' && EXTENSION_REF.test(target) && onlyKeys(payload, ['code']) && typeof payload.code === 'string' && KEY_CODE.test(payload.code),
   // Its own panel shown (atmos.panel.show() from a boot frame elsewhere).
@@ -157,9 +153,8 @@ const PUSH_TOPICS = Object.freeze({
   },
 });
 // The kinds Core itself sends (caller "core"), and from which windows: its
-// own ping, from either; the command bar's commands and the keyboard's keys,
-// from the desktop window only.
-const CORE_KINDS = Object.freeze({ ping: null, command: ['desktop'], key: ['desktop'] });
+// own ping, from either; the keyboard's keys, from the desktop window only.
+const CORE_KINDS = Object.freeze({ ping: null, key: ['desktop'] });
 const WINDOW_TARGET = /^window:(desktop|background)$/;
 
 const isCoreKind = kind => Object.prototype.hasOwnProperty.call(CORE_KINDS, kind);

@@ -12,7 +12,6 @@
  */
 
 import { keptRef } from '../sdk/plugin-refs.mjs';
-import { cleanOptionValues } from '../launcher/option-values.js';
 
 const MAX_STATE_BYTES = 1024 * 1024;
 const MENU_TYPES = new Set([undefined, 'separator', 'heading', 'meta', 'select', 'toggle', 'range', 'number', 'text', 'colors', 'buttons']);
@@ -130,18 +129,6 @@ function tabIdOf(value) {
   return value;
 }
 
-/** Where a panel's bottom bar is, in the frame's pixels (atmos.commands.bar). */
-function cleanBarRect(rect) {
-  if (rect === null) return null;
-  plainObject(rect, 'bar rect');
-  const box = {
-    x: Math.round(finiteOr(rect.x, 0)), y: Math.round(finiteOr(rect.y, 0)),
-    width: Math.max(0, Math.min(10000, Math.round(finiteOr(rect.width, 0)))),
-    height: Math.max(0, Math.min(200, Math.round(finiteOr(rect.height, 0)))),
-  };
-  return box.width > 0 && box.height > 0 ? box : null;
-}
-
 // How long after you choose from a frame's own Atmos menu Atmos writes the
 // clipboard for it: as long as Chromium lets a frame write it itself after
 // a click in it (its transient activation), so a "Copy" that fetches first
@@ -174,20 +161,6 @@ export function clipboardRefusal({ surface, name, menuChosenAt = null, userActiv
   return userActive === true && chosenJustNow ? null : `the clipboard is written only after you click or type in ${name}`;
 }
 
-/**
- * Whether Atmos copies text for a frame because you just ran one of its
- * commands (the command bar's Enter, a media key): within MENU_COPY_MS of
- * Core asking the frame to run it (`commandRunAt`), as a menu's choice
- * counts. Only Core asks a frame to run a command (requestCommand), so no
- * frame's script can make one count. A background frame too, since that's
- * where a plugin's commands usually run; the main process writes it
- * then, as the background window never has the keyboard. Text only: a
- * picture would be decoded in the main process.
- */
-export function commandCopyAllowed({ commandRunAt = null, now = Date.now() }) {
-  return Number.isFinite(commandRunAt) && now - commandRunAt >= 0 && now - commandRunAt < MENU_COPY_MS;
-}
-
 function parseTarget(target) {
   const match = typeof target === 'string' && target.match(/^(plugin|service):([a-z0-9][a-z0-9-]*)$/);
   if (!match) throw new BridgeError(`'${target}' is not a plugin (use "plugin:<id>")`, 'TypeError');
@@ -207,8 +180,6 @@ export function createPluginBridge({ extension, surface, post, deps }) {
   const subscriptions = new Map(); // event name -> unsubscribe
   const mainListeners = new Map();  // "target channel" -> unsubscribe
   const outgoingCalls = new Map(); // call id -> { resolve, reject, timer }
-  const commandRequests = new Map(); // command request id -> { resolve, reject, timer }
-  let nextCommand = 1;
   const fetches = new Set();       // this frame's atmos.fetch() requests in flight
   const serial = ++_bridgeSerial;  // request ids are per frame; this makes them per page
   const frameId = `${_pageSession}-${serial}`;
@@ -222,7 +193,6 @@ export function createPluginBridge({ extension, surface, post, deps }) {
   let webWatch = null;
   let menuChosenAt = null;         // when you last chose from this frame's own Atmos menu (clipboard.write)
   const menuChosen = () => { menuChosenAt = Date.now(); };
-  let commandRunAt = null;         // when Core last asked this frame to run one of its commands (clipboard.write)
   const displayName = String(extension.manifest?.displayName ?? '').trim() || extension.id;
 
   // The Location service itself: it says where you are.
@@ -586,12 +556,6 @@ export function createPluginBridge({ extension, surface, post, deps }) {
       }
       if (text == null && image == null) throw new BridgeError('clipboard.write({ text?, image? }) needs one of them', 'TypeError');
       const refused = clipboardRefusal({ surface, name: displayName, menuChosenAt, userActive: deps.userActive?.() === true });
-      // Just after you ran one of its commands: Atmos copies the text, through the main process.
-      if (refused && commandCopyAllowed({ commandRunAt })) {
-        if (text == null) throw new BridgeError('a command copies text only', 'NotAllowedError');
-        if (!deps.commandClipboardWrite) throw new BridgeError('the clipboard isn’t available here', 'Error');
-        return deps.commandClipboardWrite(text);
-      }
       if (refused) throw new BridgeError(refused, 'NotAllowedError');
       if (!deps.clipboardWrite) throw new BridgeError('the clipboard isn’t available here', 'Error');
       return deps.clipboardWrite({ text: text ?? null, image: image ?? null });
@@ -848,31 +812,6 @@ export function createPluginBridge({ extension, surface, post, deps }) {
       return deps.readLegacyLocalStorage(wanted);
     },
 
-    // rev/ commands (SDK 1.3): only those the plugin declares in
-    // "contributes.commands"; Core asks the frame to run them (requestCommand).
-    'commands.handle': (name, meta) => {
-      if (typeof name !== 'string' || !(extension.frame?.commands || []).some(command => command.name === name)) {
-        throw new BridgeError(`rev/${String(name).slice(0, 40)} isn't a command ${self} declares ("contributes.commands" in its plugin.json)`, 'TypeError');
-      }
-      deps.commands?.handle(name, { suggests: meta?.suggests === true });
-    },
-    'commands.unhandle': name => { if (typeof name === 'string') deps.commands?.unhandle(name); },
-    // Where the panel's bottom bar is, so the command bar opens over it.
-    'commands.bar': rect => {
-      if (surface.type !== 'panel') throw new BridgeError('only a panel has a bar for the launcher', 'Error');
-      deps.commands?.setBar(cleanBarRect(rect));
-    },
-    // rev/ typed into a field of the frame: Atmos's bar takes over, with the
-    // text so far. Only from the frame the user is typing in; `follow`, keys
-    // typed there before the bar had the keyboard (atmos.commands.field).
-    'commands.open': (text, options, follow) => {
-      if (typeof text !== 'string') throw new BridgeError('commands.open(text)', 'TypeError');
-      if (!deps.commands?.open) throw new BridgeError('the launcher is unavailable here', 'Error');
-      if (options != null) plainObject(options, 'options');
-      return deps.commands.open(text.slice(0, 200), cleanOptionValues(options), follow === true);
-    },
-    'commands.refresh': () => deps.commands?.refresh(),
-
     // Its slot on the taskbar (SDK 1.26): data only, cleaned where it's kept (taskbar-slots.cjs).
     'taskbar.set': async value => {
       if (!extension.frame?.slot) throw new BridgeError(`${self} has no slot on the taskbar ("contributes.taskbar" in its plugin.json)`, 'TypeError');
@@ -897,25 +836,6 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     'ui.pointerdown': () => deps.closeMenus?.(),
   };
 
-  /**
-   * Ask the frame to run one of its commands, or what to list for it
-   * (action 'run' or 'suggest'). Rejects if it doesn't answer in time.
-   */
-  function requestCommand(action, name, input, timeout = 15000) {
-    return new Promise((resolve, reject) => {
-      if (disposed) { reject(new BridgeError(`${self}'s frame went away`, 'Error')); return; }
-      // You ran it: its clipboard.write in the next moments copies (commandCopyAllowed).
-      if (action === 'run') commandRunAt = Date.now();
-      const id = nextCommand++;
-      const timer = setTimeout(() => {
-        commandRequests.delete(id);
-        reject(new BridgeError(`${self} didn't answer`, 'TimeoutError'));
-      }, timeout);
-      commandRequests.set(id, { resolve, reject, timer });
-      post({ command: id, action, name, input });
-    });
-  }
-
   function callFrame(method, args, caller = null) {
     return new Promise((resolve, reject) => {
       if (disposed) { reject(new BridgeError('service stopped', 'Error')); return; }
@@ -931,16 +851,6 @@ export function createPluginBridge({ extension, surface, post, deps }) {
 
   async function receive(message) {
     if (disposed || !message || typeof message !== 'object') return;
-    if (message.commandReply !== undefined) {
-      const replyTo = message.commandReply;
-      const pending = commandRequests.get(replyTo);
-      commandRequests.delete(replyTo);
-      if (!pending) return;
-      clearTimeout(pending.timer);
-      if (message.error) pending.reject(new BridgeError(String(message.error.message || 'The command failed').slice(0, 300), 'Error'));
-      else pending.resolve(message.result);
-      return;
-    }
     if (message.callReply !== undefined) {
       const pending = outgoingCalls.get(message.callReply);
       outgoingCalls.delete(message.callReply);
@@ -987,15 +897,10 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     outgoingCalls.clear();
     for (const cancel of waitingCalls) cancel();
     waitingCalls.clear();
-    for (const pending of commandRequests.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(new BridgeError(`${self}'s frame went away`, 'Error'));
-    }
-    commandRequests.clear();
     if (deps.services.get(self)?.owner === bridge) deps.services.delete(self);
     if (calledMain) deps.frameClosed?.(frameId);
   }
 
-  const bridge = { extension, surface, receive, post, dispose, requestCommand };
+  const bridge = { extension, surface, receive, post, dispose };
   return bridge;
 }

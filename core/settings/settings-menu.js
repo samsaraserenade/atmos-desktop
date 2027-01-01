@@ -602,7 +602,7 @@ const _PAGES_BY_NAME = Object.freeze({
   power: _SYSTEM_PAGE_ID, brightness: _SYSTEM_PAGE_ID, microphone: _DEVICES_PAGE_ID, mic: _DEVICES_PAGE_ID, speakers: _DEVICES_PAGE_ID, headphones: _DEVICES_PAGE_ID, about: _SYSTEM_PAGE_ID, storage: _SYSTEM_PAGE_ID, disk: _SYSTEM_PAGE_ID, defaults: _SYSTEM_PAGE_ID,
 });
 
-/** Settings, opened on a page by name (rev/settings appearance); an unknown name opens where it was. */
+/** Settings, opened on a page by name (settings appearance); an unknown name opens where it was. */
 export function openSettingsPage(name) {
   const key = String(name || '').toLowerCase();
   if (key === 'atmos' || key === 'home') { openAtmosSettings(); return; }

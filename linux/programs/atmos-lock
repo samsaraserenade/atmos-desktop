@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Locks the Atmos session: hyprlock under Hyprland (with Atmos's
-# /usr/share/atmos/hyprlock.conf, in your theme and wallpaper). Super+L runs it, and so does Atmos's rev/lock
+# /usr/share/atmos/hyprlock.conf, in your theme and wallpaper). Super+L runs it, and so does Atmos's lock
 # (core/system/computer/power.cjs).
 #
 #   atmos-lock           lock
-#   atmos-lock suspend   lock, then sleep (rev/sleep): waking asks your
+#   atmos-lock suspend   lock, then sleep (sleep): waking asks your
 #                        password. If the screen can't be locked, it doesn't
 #                        sleep either.
 #   atmos-lock wait      lock, and return once it's unlocked (0), or not 0

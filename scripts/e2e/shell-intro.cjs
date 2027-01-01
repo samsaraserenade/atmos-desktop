@@ -4,7 +4,7 @@
 // stand-in Hyprland. Never a real shutdown: what's around it is
 // power.test.cjs's, with stand-ins for the commands.
 //   - nothing of it at a start;
-//   - rev/intro previews it: the taskbar's window over the whole screen, Hyprland
+//   - intro previews it: the taskbar's window over the whole screen, Hyprland
 //     not blurring it, ending with the taskbar as it always is, blur back,
 //     nothing left on the page; not twice at once;
 //   - run for a shutdown, it says when it's on the splash and stays there;
@@ -90,10 +90,10 @@ const told = text => hypr.evals.some(line => line.includes(text));
     const reddish = await waitFor(async () => { const tone = await toneNow(); return Array.isArray(tone?.rgb) && tone.rgb[0] > 120 && tone.rgb[0] > tone.rgb[1] * 2 ? tone : null; }, 8000);
     check('a wallpaper: its average, as it shows, reaches the taskbar\'s window', !!reddish, await toneNow());
 
-    current = 'rev/intro';
+    current = 'intro';
     let mark = hypr.evals.length;
     const asked = await page.evaluate(() => window.atmosCore.playIntro());
-    check('rev/intro: the preview, played when asked', asked === true, asked);
+    check('intro: the preview, played when asked', asked === true, asked);
     await waitFor(() => placesOf('0xa2', hypr.evals.slice(mark)).some(isFull));
     check('…over the whole screen', placesOf('0xa2', hypr.evals.slice(mark)).some(isFull));
     check('…Hyprland not blurring all that\'s behind it', told(lua.noBlurWindow('0xa2')));

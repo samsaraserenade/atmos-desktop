@@ -41,7 +41,7 @@ test('only an absolute path to a regular image file is remembered; anything else
     path.join(folder, 'missing.png'), `${folder}/a1.png\0.png`, 42, {}, ['x']]) {
     assert.equal(source.remember(bad), false, String(bad));
   }
-  assert.deepEqual(await source.next(), { error: 'Choose a wallpaper from a folder first (rev/wallpaper choose).' });
+  assert.deepEqual(await source.next(), { error: 'Choose a wallpaper from a folder first (wallpaper choose).' });
 });
 
 test('a pasted or a plugin\'s wallpaper forgets the folder', async () => {

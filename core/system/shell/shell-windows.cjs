@@ -202,33 +202,26 @@ const BAR_KEYS = ['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'];
 // What's typed and done in the command bar's window (launcher/bar.js), for
 // the bar's logic in the desktop window (command-bar.js, mode 'window').
 const BAR_INPUT = Object.freeze({
-  input: p => text(p.value, 2000) && caret(p.caret, p.value) && rev(p.rev) && (p.handed === undefined || text(p.handed, 2000)),
-  key: p => BAR_KEYS.includes(p.key) && bool(p.shift) && bool(p.alt) && rev(p.rev),
-  click: p => Number.isInteger(p.index) && p.index >= 0 && p.index < 1000 && bool(p.shift) && bool(p.alt),
-  chip: p => plainId(p.id) && (p.value === null || text(p.value, 200)),
-  option: p => plainId(p.id) && text(p.value, 200),
-  'option-key': p => ['Enter', 'Escape'].includes(p.key) && bool(p.shift) && bool(p.alt),
+  input: p => text(p.value, 2000) && caret(p.caret, p.value) && rev(p.rev),
+  key: p => BAR_KEYS.includes(p.key) && bool(p.shift) && rev(p.rev),
+  click: p => Number.isInteger(p.index) && p.index >= 0 && p.index < 1000,
   blur: () => true,
   dismiss: () => true,
 });
 // What the bar's logic tells its window: open, the text it set, the list (as
-// data: the window draws it, command-bar-view.js), keys typed in a
-// plugin's field before the window had the keyboard, close, a flash.
+// data: the window draws it, command-bar-view.js), close, a flash.
 const BAR_ROW = row => !!row && typeof row === 'object'
-  && ['heading', 'note', 'title', 'sub', 'source', 'action', 'glyph'].every(key => row[key] === undefined || row[key] === null || text(row[key], 600))
-  && (row.icon === undefined || row.icon === null || text(row.icon, 300 * 1024)) && (row.mark === undefined || row.mark === null || text(row.mark, 64 * 1024)) && bool(row.danger) && bool(row.stale) && (row.more === undefined || bool(row.more)) && bool(row.community);
+  && ['note', 'title', 'sub', 'glyph'].every(key => row[key] === undefined || row[key] === null || text(row[key], 600))
+  && (row.icon === undefined || row.icon === null || text(row.icon, 300 * 1024)) && (row.mark === undefined || row.mark === null || text(row.mark, 64 * 1024)) && bool(row.danger) && bool(row.more);
 const BAR_STATE = state => !!state && typeof state === 'object'
   && Array.isArray(state.rows) && state.rows.length <= 400 && state.rows.every(BAR_ROW)
   && Number.isInteger(state.activeIndex) && state.activeIndex >= -1
-  && (state.status === null || (text(state.status?.text, 600) && bool(state.status?.error))) && bool(state.busy)
-  && Array.isArray(state.options) && state.options.length <= 20
-  && !!state.userOptions && typeof state.userOptions === 'object' && !Array.isArray(state.userOptions);
+  && (state.status === null || text(state.status?.text, 600));
 const BAR_FOCUS = ['back', 'desktop', 'none'];
 const BAR = Object.freeze({
   open: p => text(p.value, 2000) && caret(p.caret, p.value),
   value: p => text(p.value, 2000) && caret(p.caret, p.value) && rev(p.base),
   list: p => BAR_STATE(p.state),
-  follow: p => text(p.handed, 2000) && text(p.next, 2000),
   close: p => BAR_FOCUS.includes(p.focus),
   flash: p => text(p.text, 600) && Number.isInteger(p.ms) && p.ms > 0 && p.ms <= 10000,
 });

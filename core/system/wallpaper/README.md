@@ -2,7 +2,7 @@
 
 System service that paints what sits behind everything in Atmos: the
 wallpaper image and its effects (blur, colour), the controls on
-Settings → Appearance, a copied image pasted with `rev/wallpaper paste` and
+Settings → Appearance, a copied image pasted with `wallpaper paste` and
 temporary visual overrides. With no image (Remove), the theme's workspace
 colour shows instead. The Atmos window is always opaque: the see-through
 window, its See-through mode and opacity, and the click-through that went
@@ -34,7 +34,7 @@ installed, packaged or switched off.
   deprecated since SDK 1.7 (always `'wallpaper'` and 100).
 
 A video can be the wallpaper too (MP4 or WebM, at most 4 GB: Settings'
-Choose…, the menu's Wallpaper…, `rev/wallpaper next` through a folder).
+Choose…, the menu's Wallpaper…, `wallpaper next` through a folder).
 It's never copied here: the main process remembers where it is
 (`wallpaper-source.cjs`) and serves it at `atmos-wallpaper://current/<n>`;
 `videoWallpaper` in the saved state says one is the wallpaper. It's drawn as

@@ -212,7 +212,7 @@ function createPanelWindowsMain({
     return !!entry && _isActive(entry);
   }
 
-  // The desktop window: which of its panels open as windows, and opening one (activatePanelPlugin, rev/terminal).
+  // The desktop window: which of its panels open as windows, and opening one (activatePanelPlugin, terminal).
   _page.handle('panel-window:list', [ROLE.desktop], () => (_panelWindows ? _panelWindowPanels() : []));
   _page.handle('panel-window:open', [ROLE.desktop], (_event, panel, options) => {
     if (panel === 'files') return _openFiles(typeof options?.path === 'string' ? options.path : null);

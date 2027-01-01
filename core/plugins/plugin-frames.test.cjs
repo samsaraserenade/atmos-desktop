@@ -325,35 +325,6 @@ test('a boot frame that says so waits to be asked; an app whose engine needs its
   assert.equal(boot({ starts: 'when-asked', runsIn: 'window' }, 'full').whenAsked, false);
 });
 
-test('commands come from the manifest as plain text, never Atmos\'s own names, at most 30', () => {
-  const declared = (commands, extra = {}) => frames.describeCommands(entry('sandboxed', { manifest: { contributes: { commands } }, ...extra }));
-  assert.deepEqual(declared([
-    { name: 'Go', args: 'room or <person>', about: 'Open one of\nyour rooms', takesArgs: true, suggests: true },
-    { name: 'leave', about: 'Leave this room', suggests: 'yes' },
-  ]), [
-    { name: 'go', args: 'room or person', about: 'Open one of your rooms', takesArgs: true, suggests: true },
-    { name: 'leave', args: '', about: 'Leave this room', takesArgs: false, suggests: false },
-  ]);
-  // Atmos's own names, bad names and repeats are left out.
-  assert.deepEqual(declared([
-    { name: 'switch' }, { name: 'settings' }, { name: 'theme' }, { name: 'extensions' },
-    { name: 'two words' }, { name: '-x' }, { name: '9lives' }, { name: 'a'.repeat(31) }, { name: 42 }, null, 'go',
-    { name: 'ok' }, { name: 'OK' },
-  ]).map(command => command.name), ['ok']);
-  assert.equal(declared(Array.from({ length: 40 }, (_, index) => ({ name: `c${index}` }))).length, 30);
-  assert.equal(declared({ name: 'go' }).length, 0, 'not a list');
-  assert.deepEqual(frames.describeCommands(entry('sandboxed')), []);
-  assert.deepEqual(frames.describeCommands(entry('full', { kind: 'service', manifest: { library: true, contributes: { commands: [{ name: 'go' }] } } })), [], 'a library has no frames to run them');
-  assert.equal(declared([{ name: 'x', about: 'y'.repeat(200) }])[0].about.length, 120);
-  const aliased = declared([
-    { name: 'play', aliases: ['pause', 'PAUSE', 'play', 'next', 'theme', 'Bad Name', 'resume', 'toggle', 'stop'] },
-    { name: 'next', aliases: ['pause'] },
-  ]);
-  assert.deepEqual(aliased.map(command => command.aliases), [['pause', 'resume', 'toggle'], undefined],
-    'its own and other commands\' names, Atmos\'s, bad ones and repeats dropped; at most 3');
-  assert.deepEqual(declared(frames.CORE_COMMAND_NAMES.map(name => ({ name }))), [], 'none of Atmos\'s');
-});
-
 test('bridge: a frame\'s calls to a main.cjs say which frame; Core hears when it goes', async () => {
   const { createPluginBridge } = await bridgeModule();
   const h = harness({ id: 'hello', kind: 'plugin', access: 'official', permissions: {} });
@@ -408,12 +379,12 @@ test('a slot on the taskbar: declared, its name plain text, its icon an SVG of i
   assert.equal(of(true, { kind: 'service', manifest: { library: true, contributes: { taskbar: true } } }), null, 'a library has no frame to say anything');
 });
 
-test('a slot and nothing else: sandboxed, with no panel or command; settings of its own are fine', () => {
+test('a slot and nothing else: sandboxed, with no panel; settings of its own are fine', () => {
   const of = (contributes, files = ['boot.js'], extra = {}) => frames.isSlotOnly(entry('sandboxed', { kind: 'plugin', manifest: { displayName: 'Sky', contributes }, ...extra }), files);
   assert.equal(of({ taskbar: true, boot: true }), true);
   assert.equal(of({ taskbar: true, boot: true, settings: true }, ['boot.js', 'settings.js']), true);
   assert.equal(of({ taskbar: true, boot: true, panel: true }, ['boot.js', 'panel.js']), false);
-  assert.equal(of({ taskbar: true, boot: true, commands: [{ name: 'sky', label: 'Sky' }] }), false);
+  assert.equal(of({ taskbar: true, boot: true, commands: [{ name: 'sky' }] }), true, 'commands are ignored since SDK 1.32');
   assert.equal(of({ boot: true }), false);
   assert.equal(of({ taskbar: true, boot: true }, ['boot.js'], { access: 'full' }), false);
 });

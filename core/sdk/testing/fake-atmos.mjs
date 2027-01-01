@@ -53,7 +53,7 @@ function toResponse(answer) {
 
 /**
  * @param {object} [options]
- * @param {object} [options.manifest]       your plugin.json, parsed: its permissions, commands, taskbar slot and
+ * @param {object} [options.manifest]       your plugin.json, parsed: its permissions, taskbar slot and
  *                                          version, so a test declares nothing twice. An option below wins over it
  * @param {{ id?: string, kind?: string, access?: string, version?: string }} [options.extension]
  * @param {{ type?: string, id?: string, presentation?: string|null }} [options.surface]
@@ -65,7 +65,6 @@ function toResponse(answer) {
  *                                          `opacity` given is taken and ignored, as Atmos does since SDK 1.7
  * @param {object} [options.appearance]
  * @param {boolean | object} [options.taskbar]  as in plugin.json "contributes.taskbar" (SDK 1.26)
- * @param {Array<{ name: string }>} [options.commands]  as in plugin.json "contributes.commands" (SDK 1.3)
  * @param {Array<object>} [options.shortcuts]  what atmos.shortcuts.list() gives (SDK 1.8): [{ group, title, rows }]; none by default
  * @param {object} [options.files]           SDK 1.20: the files on the fake computer, by absolute path: text or bytes.
  *                                          atmos.folders reaches those inside folders picked (fake.click({ folder })) or
@@ -76,7 +75,6 @@ function toResponse(answer) {
 export function createFakeAtmos({ manifest, ...own } = {}) {
   const options = manifest ? {
     permissions: manifest.permissions,
-    commands: manifest.contributes?.commands,
     taskbar: manifest.contributes?.taskbar,
     ...own,
     extension: { ...(manifest.version && { version: manifest.version }), ...own.extension },
@@ -125,9 +123,6 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   let exposed = {};
   const handlers = new Map(); // "target channel" -> fn
   const menuChoices = [];
-  // rev/ commands (SDK 1.3): those declared, and the handlers registered for them.
-  const declaredCommands = new Set((options.commands || []).map(command => String(command?.name || '').toLowerCase()).filter(Boolean));
-  const commandHandlers = new Map(); // name -> { run, suggest }
   const cleanups = new Set();
   const timers = new Set();
   const controller = new AbortController();
@@ -275,7 +270,6 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
 
   let lastClick = 0;        // fake.click(): atmos.files.save needs one just before (SDK 1.10)
   let usedAt = 0;           // fake.click(), or a choice from contextMenu.open: the clipboard is written only within 5 s (SDK 1.11)
-  let commandRunAt = 0;     // fake.runCommand(): its text is copied within 5 s too, from any frame (SDK 1.11)
   let midiListening = false; // atmos.midi.onMessage called (SDK 1.10)
   let midiInputs = [];
   let saveAnswer;           // what the save dialog gives back (undefined: the name suggested)
@@ -300,11 +294,6 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   };
   const folderOf = file => ({ path: file, name: file.split('/').filter(Boolean).pop() || file });
   const mayWriteClipboard = ({ image = false } = {}) => {
-    // Just after you ran one of its commands: text, from any frame.
-    if (Date.now() - commandRunAt < 5000) {
-      if (image) throw Object.assign(new Error('a command copies text only'), { name: 'NotAllowedError' });
-      return;
-    }
     if (atmos.surface.type === 'boot') {
       throw Object.assign(new Error('a background frame can’t write the clipboard: copy from a panel or settings page'), { name: 'NotAllowedError' });
     }
@@ -410,27 +399,6 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     play(players) { options.players = players; for (const fn of [...playingListeners]) fn(players); },
     /** Each atmos.nowPlaying.control() and open(): [id, action, value]. */
     played: [],
-    /** rev/ commands (SDK 1.3): the element atmos.commands.bar() was given (null after stop()). */
-    commandBar: null,
-    /** Each atmos.commands.open(), and each rev/ typed into an atmos.commands.field(): { text, options }. */
-    commandBarOpened: [],
-    /** Times atmos.commands.refresh() was called. */
-    commandRefreshes: 0,
-    /** The commands handled now, by name. */
-    get commandsHandled() { return [...commandHandlers.keys()]; },
-    /** Run a handled command as the bar would: input { args, value, options }. Resolves what it returned. */
-    async runCommand(name, input = {}) {
-      const handler = commandHandlers.get(name);
-      if (!handler) throw new Error(`rev/${name} isn't handled (atmos.commands.handle())`);
-      commandRunAt = Date.now();
-      return clone(await handler.run({ args: '', value: null, options: {}, ...clone(input) }));
-    },
-    /** What a handled command lists for input { args, options }, as the bar would ask. */
-    async suggestCommand(name, input = {}) {
-      const handler = commandHandlers.get(name);
-      if (typeof handler?.suggest !== 'function') throw new Error(`rev/${name} lists nothing (atmos.commands.handle(name, run, { suggest }))`);
-      return clone(await handler.suggest({ args: '', options: {}, ...clone(input) }));
-    },
     /** The last image atmos.wallpaper.set() was given (null after restore()). */
     wallpaper: null,
     /** Change the wallpaper as the user would in Settings (onChange listeners hear it; restore() then does nothing). */
@@ -496,7 +464,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
   }
 
   const atmos = {
-    SDK_VERSION: '1.31.0',
+    SDK_VERSION: '1.32.0',
     ready: Promise.resolve({ extension }),
     plugin: extension,
     extension,
@@ -555,40 +523,8 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       onClick(fn) { slotClicks.add(fn); return () => slotClicks.delete(fn); },
       onRightClick(fn) { slotRightClicks.add(fn); return () => slotRightClicks.delete(fn); },
     },
-    commands: {
-      handle(name, run, { suggest } = {}) {
-        if (typeof name !== 'string' || !name) throw new TypeError('atmos.commands.handle(name, run): name is a command declared in plugin.json');
-        if (typeof run !== 'function') throw new TypeError('atmos.commands.handle(name, run): run must be a function');
-        if (suggest !== undefined && typeof suggest !== 'function') throw new TypeError('atmos.commands.handle(name, run, { suggest }): suggest must be a function');
-        if (!declaredCommands.has(name)) {
-          // Atmos refuses it after the call: the SDK logs why.
-          console.error(`[atmos-sdk] cannot handle rev/${name}:`, `rev/${name} isn't a command ${self} declares ("contributes.commands" in its plugin.json)`);
-          return () => {};
-        }
-        const handler = { run, suggest };
-        commandHandlers.set(name, handler);
-        return () => { if (commandHandlers.get(name) === handler) commandHandlers.delete(name); };
-      },
-      bar(element) {
-        if (!element?.getBoundingClientRect) throw new TypeError('atmos.commands.bar(element): an element of this frame');
-        fake.commandBar = element;
-        return () => { if (fake.commandBar === element) fake.commandBar = null; };
-      },
-      field(element, { options: preset } = {}) {
-        if (!element || typeof element.addEventListener !== 'function' || !('value' in element)) throw new TypeError('atmos.commands.field(input): a text field of this frame');
-        // rev/ typed into it opens the bar (fake.commandBarOpened), and the field empties.
-        const onInput = () => {
-          const value = String(element.value ?? '');
-          if (!/^\s*rev\//i.test(value)) return;
-          element.value = '';
-          fake.commandBarOpened.push({ text: value.trimStart(), options: clone(preset ?? null) });
-        };
-        element.addEventListener('input', onInput);
-        return () => element.removeEventListener('input', onInput);
-      },
-      open: async (text = '', openOptions = undefined) => { fake.commandBarOpened.push({ text: String(text ?? ''), options: clone(openOptions ?? null) }); },
-      refresh: () => { fake.commandRefreshes += 1; },
-    },
+    // Gone in SDK 1.32: they do nothing.
+    commands: { handle: () => () => {}, bar: () => () => {}, field: () => () => {}, open: async () => {}, refresh: () => {} },
     invoke: async (target, channel, ...args) => {
       if (!declared(target)) return refuse(`${self} is not permitted to invoke ${target}; declare it in plugin.json "permissions.invokes"`);
       const fn = handlers.get(`${keptRef(target)} ${channel}`);

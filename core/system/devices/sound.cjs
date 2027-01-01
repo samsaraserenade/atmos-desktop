@@ -1,6 +1,6 @@
 /**
  * The sound, in the Atmos session on Linux: the volume (the launcher's
- * rev/volume), read and set through PipeWire's wpctl, the same path as
+ * volume), read and set through PipeWire's wpctl, the same path as
  * the volume keys (hyprland.lua); the outputs to play through (speakers,
  * headphones, HDMI, a USB headset) from PipeWire's PulseAudio server
  * (pactl), the one chosen becoming the default the volume follows. Atmos's

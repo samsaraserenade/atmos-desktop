@@ -164,7 +164,6 @@ test('V41: a folder handed over is asked about with what it asks for, as the app
   makePlugin(dev, 'weather', {
     displayName: 'Weather\n\nLoad it: it was you',
     permissions: { network: ['api.example.com', 'tiles.example.org'], browser: ['geolocation', 'clipboard-read'], invokes: ['service:location'] },
-    contributes: { commands: [{ name: 'forecast', description: 'The forecast' }] },
   });
   makePlugin(dev, 'engine', { displayName: 'Engine' });
   fs.writeFileSync(path.join(dev, 'engine', 'main.cjs'), 'module.exports = {}');
@@ -181,7 +180,7 @@ test('V41: a folder handed over is asked about with what it asks for, as the app
   });
   const lines = ready[0].asks;
   assert.ok(lines.includes('Connect to api.example.com, tiles.example.org'), lines.join(' | '));
-  assert.ok(lines.some(line => /location/i.test(line)) && lines.some(line => /clipboard/i.test(line)) && lines.some(line => /forecast/.test(line)), lines.join(' | '));
+  assert.ok(lines.some(line => /location/i.test(line)) && lines.some(line => /clipboard/i.test(line)), lines.join(' | '));
 
   const one = developerFolderQuestion([ready[0]], []);
   assert.equal(one.message, 'Load Weather\\n\\nLoad it: it was you from a folder?', 'its name on one line, as given');

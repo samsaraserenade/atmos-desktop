@@ -269,7 +269,7 @@ function barStyle({ ink, surface, opacity, solid = false, black = false, light =
     ...lightFields(lightLook, colour), ...(families ? [`font = "${families}"`] : [])];
   return `hl.atmos.style({ ${fields.join(', ')} })`;
 }
-/** rev/restack's part in Hyprland (hyprland.lua atmosShell.rescue): maximised Atmos's way, covering windows set again, edges and keys let go. */
+/** restack's part in Hyprland (hyprland.lua atmosShell.rescue): maximised Atmos's way, covering windows set again, edges and keys let go. */
 const rescue = () => 'if atmosShell and atmosShell.rescue then atmosShell.rescue() end';
 /** The shell's timers stopped while the screen is locked, and going again (hyprland.lua atmosShell.pause). */
 const shellPaused = paused => `if atmosShell and atmosShell.pause then atmosShell.pause(${paused === true ? 'true' : 'false'}) end`;

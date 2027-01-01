@@ -76,14 +76,13 @@ test('installed plugins need approval, and changes need it again', () => {
   assert.equal(gamma.status, 'pending');
   assert.equal(gamma.loadable, false);
   assert.deepEqual(gamma.permissionSummary, ['Connect to api.example.net']);
-  // The rev/ commands it adds are on the list it's approved on.
+  // Commands, which plugins could add to the launcher until SDK 1.32, are nothing to approve.
   {
     const { write: put, setup: start } = fixture();
-    put('installed/plugins/delta/extension.json', { apiVersion: 3, contributes: { commands: [{ name: 'roll', about: 'Roll a die' }, { name: 'switch' }, { name: 'flip' }] } });
+    put('installed/plugins/delta/extension.json', { apiVersion: 3, contributes: { commands: [{ name: 'roll' }] } });
     put('installed/plugins/delta/panel.js', 'export default 1;');
     const started = start();
-    assert.deepEqual(started.trust.get(started.catalog.find('plugins', 'delta')).permissionSummary,
-      ['Adds commands to Atmos\'s launcher: roll, flip'], 'what it adds, not "No special permissions" above it');
+    assert.deepEqual(started.trust.get(started.catalog.find('plugins', 'delta')).permissionSummary, ['No special permissions']);
   }
 
   assert.throws(() => trust.approve('plugins', catalog.find('plugins', 'gamma'), 'stale'), /changed while you were reviewing/);

@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Where the user's own wallpaper came from, for rev/wallpaper next: the file
- * they last chose (Settings' Choose…, the menu's Wallpaper…, rev/wallpaper
+ * Where the user's own wallpaper came from, for wallpaper next: the file
+ * they last chose (Settings' Choose…, the menu's Wallpaper…, wallpaper
  * choose), and from it "the next one in the folder". Kept by the main
  * process in user data (wallpaper-source.json).
  *
@@ -247,7 +247,7 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs, now = Dat
    */
   async function next() {
     const current = read();
-    if (!current) return { error: 'Choose a wallpaper from a folder first (rev/wallpaper choose).' };
+    if (!current) return { error: 'Choose a wallpaper from a folder first (wallpaper choose).' };
     const folder = path.dirname(current);
     let entries;
     try { entries = await fsImpl.promises.readdir(folder, { withFileTypes: true }); } catch { return { error: 'The wallpaper’s folder isn’t there any more.' }; }

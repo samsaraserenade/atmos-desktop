@@ -17,7 +17,7 @@
  * pages; the hidden background window, with the boot frames the main process
  * gave it (plugins/background-main.cjs _bootFrameHome); and a panel's own window
  * (panel.html), with that one panel. They reach each other through the relay
- * (frame-relay.js): a service call, a command or a key goes to the window
+ * (frame-relay.js): a service call or a key goes to the window
  * holding the boot frame; every plugin's state stays the desktop window's,
  * and its changes and the plugins' events are told to the other window.
  */
@@ -63,7 +63,7 @@ const THEME_VARS = Object.freeze([
 ]);
 const BOOT_TIMEOUT_MS = 10000;
 // The SDK frames get (core/sdk/atmos-sdk.js SDK_VERSION; a test keeps them equal).
-export const SDK_VERSION = '1.31.0';
+export const SDK_VERSION = '1.32.0';
 
 const _states = new Map();   // "kind:id" -> { extension, value }: each plugin's atmos.state
 const _frames = new Map();   // "kind:id" -> Set<frame record>
@@ -222,10 +222,6 @@ function _refreshFrameVisibility() {
     _sleepPolicy.setVisible(controller.sleepKey, _frameContainerVisible(controller));
     _sleepPolicy.setFocused(controller.sleepKey, _frameContainerFocused(controller));
   }
-}
-
-function _controllerOfRecord(record) {
-  return record?.sleepKey ? _frameControllers.get(record.sleepKey) || null : null;
 }
 
 function _controllerForPlugin(extensionKey) {
@@ -482,7 +478,7 @@ window.atmosCore?.onDeveloperChange?.(({ kind, id, restart, extension: fresh }) 
   if (current && fresh?.frame) {
     current.manifest = fresh.manifest;
     current.permissions = fresh.permissions;
-    current.frame = { ...current.frame, allow: fresh.frame.allow, reach: fresh.frame.reach, commands: fresh.frame.commands || [], slot: fresh.frame.slot || null };
+    current.frame = { ...current.frame, allow: fresh.frame.allow, reach: fresh.frame.reach, slot: fresh.frame.slot || null };
   }
   if (restart) console.warn(`[extensions] ${extensionKey}'s surfaces changed: restart Atmos to apply them`);
   _reloads += 1;
@@ -939,18 +935,6 @@ async function _wallpaperSummary(owner = null) {
   };
 }
 
-/**
- * Whose a command is, as the command bar says: the name cleaned of
- * characters that don't show (a blank name is its id in words). A community
- * plugin's is marked as one beside it (its source's `community`; the
- * bar draws Core's mark), so none passes for Atmos or another.
- */
-function _commandLabel(ref) {
-  const clean = _displayName(ref).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
-  const id = String(ref).split(':')[1] || String(ref);
-  return clean || titleOfId(id);
-}
-
 const USED_RECENTLY_MS = 5000;
 /**
  * Whether you just clicked in this extension: the Atmos window's last
@@ -1111,9 +1095,7 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
 
   const record = {
     iframe, bridge: null, port: null, presentation,
-    // For the command bar (command-bar.js): what kind of surface it is, the commands it handles.
     type: surface.type, extensionKey: key(extension),
-    commands: new Map(), // name -> { suggests }
     sleepKey: controller?.sleepKey ?? null,
   };
   let resolveReady;
@@ -1127,16 +1109,16 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
     readLegacyState: namespace => (_awayFromDesktop
       ? relayRequest('state', key(extension), key(extension), { op: 'legacy', namespace: String(namespace) })
       : readSavedNamespace(namespace)),
-    // atmos.panel.show(): not while this frame runs a command "here" (Alt+Enter).
+    // atmos.panel.show().
     // From the background window, the desktop window shows it (its panel is there).
     showPanel: target => {
       // A panel's own window: it's showing (its window to the front is the
       // main process's to do, on a click). An app's engine there (Atmos
       // Browser's, its window maybe hidden): the desktop window shows it, as
-      // from the background window (it isn't while a command runs "here").
+      // from the background window.
       // A slot's small panel isn't it: the desktop window shows it.
       if (_inPanelWindow && surface.type !== 'popup' && !(surface.type === 'boot' && key(target) === key(extension))) return key(target) === key(extension);
-      if (!_inBackground && !_inPanelWindow) return _showPanel(target, record);
+      if (!_inBackground && !_inPanelWindow) return _showPanel(target);
       if (!target?.frame?.contributions?.some(item => item.surface === 'panel')) return false;
       void relayRequest('panel', key(target), key(target), { op: 'show' }).catch(error => console.warn(`[extension-frames] ${key(target)}'s panel:`, error.message));
       return true;
@@ -1181,41 +1163,10 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
     // no frame's script can make), and written as that window.
     userActive: () => iframe.ownerDocument.defaultView?.navigator.userActivation?.isActive === true,
     clipboardWrite: data => _writeClipboard(iframe.ownerDocument.defaultView, data),
-    // Just after you ran one of its commands (plugin-bridge.js commandCopyAllowed): text, by the main process.
-    commandClipboardWrite: text => window.atmosCore?.commandCopy?.(text) ?? Promise.reject(new Error('the clipboard isn’t available here')),
     // atmos.midi: what MIDI devices play, channel messages only (the bridge has checked "midi").
     midi: {
       async listen() { _midiListeners.add(key(extension)); return !!(await _midiOpen()); },
       async inputs() { const access = await _midiOpen(); return access ? _midiInputs(access) : []; },
-    },
-    // rev/ commands this frame runs, and its panel's bottom bar (the
-    // bridge has checked the names against the manifest).
-    commands: {
-      handle(name, meta) {
-        record.commands.set(name, { suggests: meta?.suggests === true });
-        // The bar may have said "Open X…" before this frame got here: it asks again.
-        window.dispatchEvent(new CustomEvent('atmos:command-bar-refresh', { detail: { extension: key(extension) } }));
-      },
-      unhandle(name) { record.commands.delete(name); },
-      setBar() {}, // the launcher has a place of its own (its window, or the taskbar)
-      open(text, options, follow = false) {
-        if (follow) {
-          // Keys typed in this frame's field before the bar had the keyboard
-          // (atmos.commands.field): the bar takes them only if it opened from
-          // here a moment ago (command-bar.js).
-          const detail = { text, from: iframe, accepted: false };
-          window.dispatchEvent(new CustomEvent('atmos:command-bar-follow', { detail }));
-          if (!detail.accepted) throw new Error('the launcher isn\u2019t taking text from this frame now');
-          return;
-        }
-        // Typing in this frame, not a frame working on its own: it has the
-        // keyboard, and the user just did something (Chromium passes a
-        // frame's user activation up to this page).
-        if (iframe.ownerDocument.activeElement !== iframe) throw new Error('only the frame you\u2019re typing in can open the launcher');
-        if (navigator.userActivation && !navigator.userActivation.isActive) throw new Error('the launcher opens as you type, not on its own');
-        window.dispatchEvent(new CustomEvent('atmos:command-bar-open', { detail: { text, options, from: iframe, extension: key(extension) } }));
-      },
-      refresh() { window.dispatchEvent(new CustomEvent('atmos:command-bar-refresh', { detail: { extension: key(extension) } })); },
     },
     // atmos.nowPlaying: the main process reads the players and checks "nowPlaying" again.
     nowPlaying: (op, id, value) => window.atmosCore?.nowPlaying?.ask(extension.kind, extension.id, op, id, value),
@@ -1327,11 +1278,9 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
     // The same document again, before it heard the answer: answered once.
     if (event.data.id && event.data.id === answered) return;
     answered = event.data.id ?? null;
-    // A (re)loaded document gets a fresh port; the previous one is dropped,
-    // with the commands it handled and the bar it declared.
+    // A (re)loaded document gets a fresh port; the previous one is dropped.
     record.bridge?.dispose();
     record.port?.close();
-    record.commands.clear();
     const channel = new MessageChannel();
     record.port = channel.port1;
     record.bridge = createPluginBridge({
@@ -1919,47 +1868,9 @@ export function stopPlugins(refs = [], { reason = 'approval' } = {}) {
   return count;
 }
 
-// ── The command bar's view of plugins (command-bar.js) ──────────────────
-
 /**
- * Whether a frame is on screen: in the page, not hidden, with a size.
- */
-function _showing(record) {
-  if (!record.iframe.isConnected || record.iframe.closest('[hidden]')) return false;
-  const rect = record.iframe.getBoundingClientRect();
-  // Some of it on screen.
-  return rect.width > 0 && rect.height > 0 && rect.top < innerHeight - 1 && rect.bottom > 1 && rect.left < innerWidth - 1 && rect.right > 1;
-}
-
-function _panelRecords() {
-  return [..._frames.values()].flatMap(records => [...records]).filter(record => record.type === 'panel' && _showing(record));
-}
-
-/**
- * The panel the command bar is for: the one the keyboard was in, the one a
- * focused web page sits over, else the main panel's.
- */
-function _targetPanel(focused) {
-  const panels = _panelRecords();
-  if (focused) {
-    const own = panels.find(record => record.iframe === focused);
-    if (own) return own;
-    if (focused.tagName === 'WEBVIEW') {
-      const box = focused.getBoundingClientRect();
-      const x = box.left + box.width / 2, y = box.top + box.height / 2;
-      const under = panels.find(record => {
-        const rect = record.iframe.getBoundingClientRect();
-        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-      });
-      if (under) return under;
-    }
-  }
-  return panels.find(record => record.iframe.closest('#panel-primary')) || panels[0] || null;
-}
-
-/**
- * The command bar closed and gave `iframe` the keyboard back: its frame puts
- * it where it was (the field rev/ was typed in), which a frame's own focus
+ * The launcher closed and gave `iframe` the keyboard back: its frame puts
+ * it where it was (the field you were typing in), which a frame's own focus
  * doesn't do by itself.
  */
 export function giveKeyboardBack(iframe) {
@@ -1970,146 +1881,12 @@ export function giveKeyboardBack(iframe) {
   }
 }
 
-/**
- * The rev/ commands plugins declare, with how much of each is showing:
- *   [{ extension: "plugin:<id>", label, rank, commands: [{ name, args, about, takesArgs, suggests }] }]
- * rank: 0 the panel the bar is for, 1 another panel showing,
- * 4 nothing showing (Atmos's own commands sit at 3).
- */
-export function extensionCommandSources(focused = null) {
-  const target = _targetPanel(focused);
-  const out = [];
-  for (const [ref, extension] of _framed) {
-    const commands = extension.frame?.commands || [];
-    if (!commands.length || _stopped.has(ref) || _incompatible.has(ref)) continue;
-    const records = [..._frames.get(ref) || []].filter(_showing);
-    let rank = 4;
-    if (target?.extensionKey === ref) rank = 0;
-    else if (records.some(record => record.type === 'panel')) rank = 1;
-    out.push({ extension: ref, label: _commandLabel(ref), rank, commands: commands.map(command => ({ ...command })) });
-  }
-  return out.sort((a, b) => a.rank - b.rank);
-}
-
-// Frames whose atmos.panel.show() does nothing while they run a command
-// "here" (Alt+Enter in the command bar): frame record -> how many such runs.
-// Only that frame's: another of the same plugin's clicked meanwhile still
-// opens its panel.
-const _panelHolds = new Map();
-// A frame that didn't answer in time may still be at it: held this much longer.
-const HOLD_AFTER_TIMEOUT_MS = 15_000;
-
-/** Show a plugin's panel (atmos.panel.show()); false if it has none. Not while `record` runs a command "here". */
-function _showPanel(extension, record = null) {
+/** Show a plugin's panel (atmos.panel.show()); false if it has none. */
+function _showPanel(extension) {
   const panel = extension?.frame?.contributions?.find(item => item.surface === 'panel');
   if (!panel || !isPanelPluginRegistered(panel.id)) return false;
-  if (!(record && _panelHolds.get(record))) activatePanelPlugin(panel.id);
+  activatePanelPlugin(panel.id);
   return true;
-}
-
-/** Show a plugin's panel for the command bar (Shift+Enter, once the command is done and the bar closed). */
-export function showPluginPanel(ref) {
-  const extension = _framed.get(ref);
-  return extension ? _showPanel(extension) : false;
-}
-
-/** A plugin's panel's id, or null (the command bar: whether that panel opens as a window of its own). */
-export function extensionPanelId(ref) {
-  return _framed.get(ref)?.frame?.contributions?.find(item => item.surface === 'panel')?.id || null;
-}
-
-/** The frame that runs or lists a plugin's command: a panel showing, else its background frame, else any. */
-function _commandFrame(ref, name) {
-  const records = [..._frames.get(ref) || []].filter(record => record.bridge && record.commands.has(name));
-  const order = record => (_showing(record) ? (record.type === 'panel' ? 0 : 2) : record.type === 'boot' ? 2 : 3);
-  return records.sort((a, b) => order(a) - order(b))[0] || null;
-}
-
-/**
- * Run one of a plugin's commands as the command bar's key said. With
- * `go` false (Alt+Enter), the frame running it can't show its panel while
- * it runs; true (Shift+Enter) the bar shows the panel itself once it's done
- * (showPluginPanel). The command hears `go` either way; left out, a
- * plain Enter.
- */
-export async function runPluginCommand(ref, name, input, { go } = {}) {
-  const record = go === false ? _commandFrame(ref, name) : null;
-  if (record) _panelHolds.set(record, (_panelHolds.get(record) || 0) + 1);
-  // Run "here" by its boot frame in the background window: its panel isn't shown meanwhile either.
-  const heldElsewhere = go === false && !record && _elsewhere.has(ref);
-  if (heldElsewhere) _elsewhereHolds.set(ref, (_elsewhereHolds.get(ref) || 0) + 1);
-  let late = false;
-  try {
-    return await requestPluginCommand(ref, name, 'run', go === undefined ? input : { ...input, go });
-  } catch (error) {
-    late = error?.name === 'TimeoutError';
-    throw error;
-  } finally {
-    if (record) {
-      const release = () => {
-        const left = (_panelHolds.get(record) || 1) - 1;
-        if (left) _panelHolds.set(record, left); else _panelHolds.delete(record);
-      };
-      if (late) setTimeout(release, HOLD_AFTER_TIMEOUT_MS); else release();
-    }
-    if (heldElsewhere) {
-      const release = () => {
-        const left = (_elsewhereHolds.get(ref) || 1) - 1;
-        if (left) _elsewhereHolds.set(ref, left); else _elsewhereHolds.delete(ref);
-      };
-      if (late) setTimeout(release, HOLD_AFTER_TIMEOUT_MS); else release();
-    }
-  }
-}
-
-// Plugins whose boot frame in the background window runs a command "here" now: ref -> how many.
-const _elsewhereHolds = new Map();
-
-/** A command for a boot frame in the background window: as requestCommand does, within `timeout`. */
-function _commandElsewhere(ref, name, action, input, timeout) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      const error = new Error(`${_commandLabel(ref)} didn\u2019t answer in time`);
-      error.name = 'TimeoutError';
-      reject(error);
-    }, timeout);
-    relayRequest('command', 'core', ref, { action, name, input: _plainCopy(input) ?? null })
-      .then(resolve, reject).finally(() => clearTimeout(timer));
-  });
-}
-
-/**
- * Ask the plugin to run one of its commands, or what to list for it
- * ('run' | 'suggest'). The frame that handles it: a panel
- * showing, else its background frame, else any. Rejects when none does
- * (the plugin isn't running, or handles it only in a surface that's away).
- */
-export async function requestPluginCommand(ref, name, action, input, { timeout = action === 'suggest' ? 2000 : 15000 } = {}) {
-  let record = _commandFrame(ref, name);
-  if (!record) {
-    const boot = _bootFrames.get(ref);
-    if (boot?.asleep) {
-      await Promise.race([boot.wake(), new Promise(resolve => setTimeout(resolve, 2000))]);
-      for (let tries = 0; tries < 100 && !record; tries += 1) {
-        record = _commandFrame(ref, name);
-        if (!record) await new Promise(resolve => setTimeout(resolve, 10));
-      }
-    }
-  }
-  // Handled by its boot frame in the background window, with nothing showing here that handles it.
-  if (!record && _inShellDesktop && _elsewhere.has(ref)) return _commandElsewhere(ref, name, action, input, timeout);
-  if (!record) {
-    const what = _commandLabel(ref);
-    throw new Error(_framed.has(ref) && !_stopped.has(ref) && !_incompatible.has(ref) ? `Open ${what} to use rev/${name}.` : `${what} isn't running.`);
-  }
-  if (action === 'suggest' && !record.commands.get(name)?.suggests) return null;
-  const controller = _controllerOfRecord(record);
-  controller?.setBusy('command', true);
-  try {
-    return await record.bridge.requestCommand(action, name, input, timeout);
-  } finally {
-    controller?.setBusy('command', false);
-  }
 }
 
 /** For tests and diagnostics: the frames currently open, by extension. */
@@ -2133,11 +1910,6 @@ if (_relayed) {
   });
 }
 if (_inBackground || _inPanelWindow) {
-  // The command bar's (in the desktop window), for a boot frame here (an app's window: its own).
-  onRelay('command', async ({ target, payload }) => {
-    await _registeredNow;
-    return _plainCopy(await requestPluginCommand(target, payload.name, payload.action, payload.input)) ?? null;
-  });
   // A key a boot frame here declared, pressed in the desktop window.
   onRelay('key', async ({ target, payload }) => {
     await _registeredNow;
@@ -2168,10 +1940,9 @@ if (_inShellDesktop) {
     throw new Error(`no ${payload.op} here`);
   });
   onRelay('config', async ({ caller, target }) => { await _registeredNow; await _stateReady; return _configOf(target, caller); });
-  // A boot frame there showing its panel (atmos.panel.show()); not while it runs a command "here".
+  // A boot frame there showing its panel (atmos.panel.show()).
   onRelay('panel', async ({ caller }) => {
     await _registeredNow;
-    if (_elsewhereHolds.get(caller)) return false;
     return _showPanel(_framed.get(caller));
   });
   // The Wallpaper service, for an app in its own window (Matrix Chat's "set

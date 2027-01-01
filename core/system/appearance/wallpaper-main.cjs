@@ -21,7 +21,7 @@ function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files
   const { app, BrowserWindow, protocol } = electron;
 
   // Where the user's own wallpaper came from (wallpaper-source.cjs), for
-  // rev/wallpaper next: the file they chose, and the next image in its folder.
+  // wallpaper next: the file they chose, and the next image in its folder.
   // A video Atmos made for it (a page's animation, Atmos Browser's Set as
   // Wallpaper) is kept in wallpaper-video/, the one shown and no other.
   const _wallpaperSource = createWallpaperSource({
@@ -66,7 +66,7 @@ function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files
   // Set as Wallpaper elsewhere in Atmos (Files', Atmos Browser's): an image
   // read here ({ name, type, bytes }) or a video remembered here ({ name, type,
   // video }), which Atmos's page makes the wallpaper as your own, as it does
-  // rev/wallpaper next's. Resolves null once it has, else what went wrong.
+  // wallpaper next's. Resolves null once it has, else what went wrong.
   const _wallpaperApplies = new Map(); // id -> settle
   let _wallpaperApplyCount = 0;
   function _applyWallpaper(reply) {
@@ -85,7 +85,7 @@ function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files
     return true;
   });
   // Set as Wallpaper: the file checked as Files reads it (files-host.cjs
-  // wallpaper), then the wallpaper, remembered for rev/wallpaper next. A video
+  // wallpaper), then the wallpaper, remembered for wallpaper next. A video
   // is remembered first: it plays from its place, served from what's remembered.
   async function _wallpaperFromFile(where) {
     const chosen = await files().wallpaper(where);
@@ -125,7 +125,7 @@ function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files
     });
   }
 
-  // Set as Wallpaper on a page's image: your own, like a pasted one (no folder for rev/wallpaper next).
+  // Set as Wallpaper on a page's image: your own, like a pasted one (no folder for wallpaper next).
   // An animation comes as the video the web engine made of it (its web-host.cjs
   // wallpaperVideo): kept in user data, then remembered and played from
   // there as a video you chose is, at every start too. The one before it is

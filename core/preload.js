@@ -80,7 +80,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // The video wallpaper remembered (as Atmos starts): { url, name, type }, or null.
     currentVideo: () => ipcRenderer.invoke('wallpaper:current-video'),
     // Set as Wallpaper from elsewhere (Files, Atmos Browser): what the main
-    // process read or remembered, to show (as rev/wallpaper next's); and
+    // process read or remembered, to show (as wallpaper next's); and
     // the answer, null once it shows, else what went wrong.
     onApply: on('wallpaper:apply'),
     applied: (id, error) => ipcRenderer.invoke('wallpaper:applied', id, error ?? null),
@@ -110,11 +110,11 @@ contextBridge.exposeInMainWorld('atmosCore', {
   },
   // One of Atmos's own keys pressed in a panel's or the shell's window: the desktop window acts on it (window-keys.js).
   atmosShortcut: (id, code = null) => ipcRenderer.send('shell:shortcut', String(id), code === null ? null : String(code)),
-  // rev/restack: every Atmos window put right (main.js shell:restack). Resolves what was done, in words.
+  // restack: every Atmos window put right (main.js shell:restack). Resolves what was done, in words.
   restackWindows: () => ipcRenderer.invoke('shell:restack'),
   // The launcher's `order` (main.js shell:order-windows): { ok, text }.
   orderWindows: undo => ipcRenderer.invoke('shell:order-windows', undo === true),
-  // rev/intro: a preview of the shutdown animation (pages/intro.js), which comes back.
+  // intro: a preview of the shutdown animation (pages/intro.js), which comes back.
   playIntro: () => ipcRenderer.invoke('shell:intro'),
   // Its own child windows (surface-window.js: Settings'): the
   // name the main process allows each by this run (the desktop window only).
@@ -200,7 +200,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     ask: (kind, id, op, player, value) => ipcRenderer.invoke('extensions:now-playing', String(kind), String(id), String(op), player == null ? null : String(player), value == null ? null : Number(value)),
     onChange: on('now-playing'),
   },
-  // Text a plugin copies just after you ran one of its commands (plugin-bridge.js commandCopyAllowed).
+  // A sum's answer, copied by the launcher (command-bar.js).
   commandCopy: text => ipcRenderer.invoke('clipboard:command-copy', String(text)),
   // Clipboard history (Super+V; clipboard-history.cjs): the flyout's (pages/flyout.js) choices, Settings → Desktop's switch.
   clipboardHistory: {
@@ -312,7 +312,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   powerScreen:         ()                 => ipcRenderer.invoke('power:screen'), // the Ctrl+Alt+Delete screen
   // The fonts installed (system-fonts.cjs): Appearance's font picker.
   systemFonts: () => ipcRenderer.invoke('fonts:system'),
-  // The sound (sound.cjs), in the Atmos session on Linux: the launcher's rev/volume and rev/output.
+  // The sound (sound.cjs), in the Atmos session on Linux: the launcher's volume and output.
   tray: {
     volume:      ()      => ipcRenderer.invoke('tray:volume'),
     setVolume:   percent => ipcRenderer.invoke('tray:set-volume', Number(percent)),
@@ -419,7 +419,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     state:  ()     => ipcRenderer.invoke('recording:state'),
     onChange: on('recording:changed'),
   },
-  // The snipping tool (snip.cjs), in the Atmos session on Linux: rev/screenshot, and what was taken.
+  // The snipping tool (snip.cjs), in the Atmos session on Linux: screenshot, and what was taken.
   snip: {
     run:     mode     => ipcRenderer.invoke('snip:run', String(mode || 'region')),
     image:   id       => ipcRenderer.invoke('snip:image', Number(id)),

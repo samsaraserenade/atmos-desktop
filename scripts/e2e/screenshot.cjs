@@ -1,6 +1,6 @@
 // The snipping tool (snip.cjs, screenshot.js) in the Atmos session
 // (ATMOS_SESSION=1), on a Wayland display, with a runtime folder of its own
-// (its control pipe is never the real session's): rev/screenshot's whole
+// (its control pipe is never the real session's): screenshot's whole
 // screen taken by grim, saved as ~/Pictures/Screenshots/Screenshot
 // YYYY-MM-DD HHMMSS.png at the screen's size and copied as PNG (wl-paste
 // gives it back); a toast with its thumbnail, Open showing it in Atmos's
@@ -76,10 +76,10 @@ async function until(fn, timeout = 10000) {
       return { width: Math.round(size.width * scaleFactor), height: Math.round(size.height * scaleFactor) };
     });
 
-    // ── The whole screen, from rev/screenshot ──
+    // ── The whole screen, from screenshot ──
     step('the whole screen');
     const reply = await page.evaluate(() => window.atmosCore.snip.run('screen'));
-    check('rev/screenshot screen answers', reply?.ok === true, reply);
+    check('screenshot screen answers', reply?.ok === true, reply);
     const first = listShots()[0];
     check('saved in ~/Pictures/Screenshots as "Screenshot YYYY-MM-DD HHMMSS.png"', /^Screenshot \d{4}-\d\d-\d\d \d{6}\.png$/.test(first || ''), listShots());
     const size = first && pngSize(path.join(shots, first));

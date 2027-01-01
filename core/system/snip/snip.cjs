@@ -1,6 +1,6 @@
 /**
  * Atmos's snipping tool, in the Atmos session on Linux: Super+Shift+S or
- * Print (the compositor's keys, through atmos-control) and rev/screenshot.
+ * Print (the compositor's keys, through atmos-control) and screenshot.
  * Atmos's own, in the main process: no plugin, frame or web page can
  * start a capture or read one.
  *

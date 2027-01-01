@@ -6,7 +6,7 @@
  *
  * In the Atmos session with the shell's windows it's a window of its own
  * (panel.html: mountFiles); with Atmos's one window, a panel in it, as the
- * Terminal is. rev/files opens it (rev/files <path>: a tab there).
+ * Terminal is. files opens it (files <path>: a tab there).
  */
 import { registerPanelPlugin, activatePanelPlugin, getActivePanelPluginId, isWindowedPanel } from '../../desktop/panel-registry.js';
 import { FILES_ICON } from './files-icon.mjs';
@@ -65,7 +65,7 @@ export function mountFiles(el, { pick = false, titleBar = false } = {}) {
   return true;
 }
 
-/** rev/files [path]: Files' window opened or brought forward (a tab at `path`), or its panel shown. */
+/** files [path]: Files' window opened or brought forward (a tab at `path`), or its panel shown. */
 export async function showFiles({ path = null } = {}) {
   if (!api) return;
   if (isWindowedPanel(FILES_PANEL_ID)) { await window.atmosCore?.panelWindow?.open(FILES_PANEL_ID, { path: path || null }); return; }

@@ -103,9 +103,9 @@ const waitFor = async (fn, test, tries = 40, every = 100) => { let value; for (l
     await tapSuper();
     const opened = await waitFor(barOpen, Boolean);
     const stayed = await stays(1200);
-    await barWindow.keyboard.type('rev/the', { delay: 20 });
-    const typed = await waitFor(() => page.evaluate(() => document.querySelector('#command-bar-list') ? true : true).then(() => barWindow.evaluate(() => document.querySelector('.bar-window input')?.value)), value => value === 'rev/the');
-    check('a Super tap opens the command bar, and it stays open for typing', opened === true && stayed && typed === 'rev/the', { opened, stayed, typed, said });
+    await barWindow.keyboard.type('the', { delay: 20 });
+    const typed = await waitFor(() => page.evaluate(() => document.querySelector('#command-bar-list') ? true : true).then(() => barWindow.evaluate(() => document.querySelector('.bar-window input')?.value)), value => value === 'the');
+    check('a Super tap opens the command bar, and it stays open for typing', opened === true && stayed && typed === 'the', { opened, stayed, typed, said });
 
     current = 'a second tap';
     await tapSuper();
@@ -158,14 +158,14 @@ const waitFor = async (fn, test, tries = 40, every = 100) => { let value; for (l
     if (followsMouse()) { sway('[title="^ATMOS$"]'); await barWindow.evaluate(() => window.dispatchEvent(new Event('blur'))); }
     const stillOpen = await stays(1200);
     await barWindow.evaluate(() => document.querySelector('.bar-window input')?.focus());
-    await barWindow.keyboard.type('rev/the', { delay: 20 });
-    const typedAfter = await waitFor(() => barWindow.evaluate(() => document.querySelector('.bar-window input')?.value), value => /rev\/the$/.test(value || ''));
+    await barWindow.keyboard.type('the', { delay: 20 });
+    const typedAfter = await waitFor(() => barWindow.evaluate(() => document.querySelector('.bar-window input')?.value), value => /^the$/.test(value || ''));
     // Esc clears what's typed first, then closes.
     for (let i = 0; i < 3 && await barOpen(); i++) { await barWindow.keyboard.press('Escape'); await sleep(250); }
     const closedAfter = await waitFor(barOpen, value => value === false);
     const followsClosed = await waitFor(async () => followsMouse(), Boolean);
     check('the pointer moved over another window while it\'s open: it stays open and takes typing; the keyboard follows the mouse again once it closes',
-      followsBefore && !followsOpen && stillOpen && /rev\/the$/.test(typedAfter || '') && closedAfter === false && followsClosed === true,
+      followsBefore && !followsOpen && stillOpen && /^the$/.test(typedAfter || '') && closedAfter === false && followsClosed === true,
       { followsBefore, followsOpen, stillOpen, typedAfter, closedAfter, followsClosed });
 
     current = 'a click elsewhere, later';

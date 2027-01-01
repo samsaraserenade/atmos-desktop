@@ -20,7 +20,7 @@ function createSnipMain({ electron, page: _page, ROLE, shell: _shell, runProgram
   const { app, BrowserWindow, nativeImage } = electron;
 
   // The snipping tool (snip.cjs), in the Atmos session on Linux: the
-  // compositor's keys (atmos-control snip…) and rev/screenshot. Atmos's own:
+  // compositor's keys (atmos-control snip…) and screenshot. Atmos's own:
   // the page gets a thumbnail to show and, for its viewer, the picture of a
   // screenshot it was just told about, by id; never a path, and nothing for
   // plugins, frames or web pages.

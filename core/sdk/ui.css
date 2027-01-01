@@ -123,14 +123,12 @@ input[type="range"].atmos-range:disabled { opacity: .35; cursor: default; }
 .atmos-status.err { color: var(--color-negative, #f87171); }
 
 /*
- * A panel's bottom bar (SDK 1.3), as Atmos draws its own and the command
- * bar: 54 px, in line with the taskbar, a hairline on top. Give it
+ * A panel's bottom bar (SDK 1.3), as Atmos draws its own: 54 px, in line with the taskbar, a hairline on top. Give it
  * Atmos's shell glass (data-atmos-glass="shell", with
- * atmos.surface.trackGlass()) and tell Atmos where it is
- * (atmos.commands.bar(element)), so the command bar (Ctrl+\) opens over it:
+ * atmos.surface.trackGlass()):
  *
  *   <footer class="atmos-bar" data-atmos-glass="shell">
- *     <input class="atmos-bar-input" placeholder="Message, or rev/ for commands">
+ *     <input class="atmos-bar-input" placeholder="Message">
  *   </footer>
  */
 .atmos-bar {

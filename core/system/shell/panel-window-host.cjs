@@ -7,7 +7,7 @@
  * see it (the window model knows it by the title it's given: `panelOf`).
  *
  *   open(id)            its window, made or brought forward (put back if
- *                       minimised); `newTab` for the Terminal's rev/terminal new
+ *                       minimised); `newTab` for the Terminal's terminal new
  *   control(event, a)   its own title bar's buttons: minimise, maximise
  *                       (Atmos's: hyprland.lua atmosMax, the work area above
  *                       the taskbar), close; fullscreen (F11, Ctrl and
@@ -470,7 +470,7 @@ function createPanelWindowHost({
     /** Atmos quitting: nothing hides any more. */
     quitting() { stopping = true; },
     /**
-     * rev/restack: each panel window back on the screen (in the work area),
+     * restack: each panel window back on the screen (in the work area),
      * where it went off it.
      * Returns how many were put back.
      */

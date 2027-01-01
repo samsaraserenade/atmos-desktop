@@ -82,21 +82,19 @@ test('the launcher\'s window: standing on the taskbar at the screen\'s left edge
 
 test('the command bar\'s messages, each way, in their shapes', () => {
   const ok = (table, topic, payload) => checkMessage(table, topic, payload) !== null;
-  assert.ok(ok(TO_DESKTOP, 'bar-input', { type: 'input', value: 'rev/the', caret: 7, rev: 3 }));
+  assert.ok(ok(TO_DESKTOP, 'bar-input', { type: 'input', value: 'the', caret: 3, rev: 3 }));
   assert.ok(ok(TO_DESKTOP, 'bar-input', { type: 'key', key: 'Enter', shift: true, rev: 3 }));
-  assert.ok(ok(TO_DESKTOP, 'bar-input', { type: 'click', index: 2, alt: true }));
-  assert.ok(ok(TO_DESKTOP, 'bar-input', { type: 'chip', id: 'mode', value: null }));
+  assert.ok(ok(TO_DESKTOP, 'bar-input', { type: 'click', index: 2 }));
   assert.ok(ok(TO_DESKTOP, 'bar-input', { type: 'blur' }));
   for (const bad of [
     { type: 'input', value: 'x', caret: 5, rev: 0 }, { type: 'input', value: 'x'.repeat(2001), caret: 0, rev: 0 },
     { type: 'key', key: 'F5', rev: 0 }, { type: 'key', key: 'Enter', shift: 'yes', rev: 0 },
     { type: 'click', index: -1 }, { type: 'run', command: 'shutdown' }, { type: '__proto__' }, null, 'input',
   ]) assert.equal(checkMessage(TO_DESKTOP, 'bar-input', bad), null, JSON.stringify(bad));
-  const state = { rows: [{ title: 'Theme', sub: 'Light', icon: null, glyph: 'theme', mark: '<svg></svg>', danger: false }], activeIndex: 0, status: null, busy: false, options: [], userOptions: {} };
+  const state = { rows: [{ title: 'Theme', sub: 'Light', icon: null, glyph: 'theme', mark: '<svg></svg>', danger: false }], activeIndex: 0, status: null };
   assert.ok(ok(TO_SHELL, 'bar', { type: 'list', state }));
-  assert.ok(ok(TO_SHELL, 'bar', { type: 'list', state: { ...state, rows: [{ heading: 'Wallet', community: true }, { title: 'rev/pay', source: 'Wallet', community: true }] } }));
-  assert.equal(checkMessage(TO_SHELL, 'bar', { type: 'list', state: { ...state, rows: [{ title: 'rev/pay', community: 'Community' }] } }), null);
-  assert.ok(ok(TO_SHELL, 'bar', { type: 'open', value: 'rev/', caret: 4 }));
+  assert.equal(checkMessage(TO_SHELL, 'bar', { type: 'list', state: { ...state, rows: [{ title: 'Power', danger: 'yes' }] } }), null);
+  assert.ok(ok(TO_SHELL, 'bar', { type: 'open', value: 'the', caret: 3 }));
   assert.ok(ok(TO_SHELL, 'bar', { type: 'close', focus: 'back' }));
   for (const bad of [
     { type: 'list', state: { ...state, rows: [{ title: { toString: 1 } }] } }, { type: 'list', state: { ...state, activeIndex: 'x' } },

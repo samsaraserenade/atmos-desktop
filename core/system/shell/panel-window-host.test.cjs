@@ -171,7 +171,7 @@ test('fullscreen: said to the page; maximise in it, back to a window; maximise i
   assert.equal(panelHost.control(page, 'borderless'), false, 'gone (25 Dec)');
 });
 
-test('full screen is never remembered as a window\'s place, nor put back into the work area by rev/restack', () => {
+test('full screen is never remembered as a window\'s place, nor put back into the work area by restack', () => {
   const { panelHost, said, list, follow } = windowsHost();
   follow();
   assert.deepEqual(said.kept, [{ x: 10, y: 20, width: 1000, height: 700 }]);

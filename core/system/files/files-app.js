@@ -2575,7 +2575,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (key.length === 1 && !ctrl && !event.altKey && (key !== ' ' || typed)) return run(() => typeToFind(key));
   });
 
-  // ── Folders asked for from outside (rev/files <path>) ──────────────────────
+  // ── Folders asked for from outside (files <path>) ──────────────────────
   async function takePending() {
     let pending = [];
     try { pending = await api.takePending(); } catch { return; }
@@ -2758,7 +2758,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
 
   return {
     element: root,
-    /** A folder in a new tab (rev/files <path> in Atmos's one window). */
+    /** A folder in a new tab (files <path> in Atmos's one window). */
     open(where) { if (where) openTab({ kind: 'folder', path: where }); },
     focus: () => view.focus(),
   };

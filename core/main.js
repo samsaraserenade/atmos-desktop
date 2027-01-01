@@ -320,7 +320,7 @@ function createWindow() {
   }
 
   // The session's control channel (linux/programs/atmos-control): the media keys
-  // go to whatever's playing (media-keys.cjs), a reload as rev/reload.
+  // go to whatever's playing (media-keys.cjs), a reload as reload.
   const file = controlPath();
   const control = file && listenForControl({
     file,
@@ -398,7 +398,7 @@ function createWindow() {
     // Ctrl+R reloads what has the keyboard: a plugin's frame (its
     // panel or settings page) by itself; Atmos Browser's panel
     // reloads its tab (the browser takes the key); Atmos's own page, all of
-    // Atmos (as rev/reload does).
+    // Atmos (as reload does).
     if (input.key === 'r' && input.control && !input.alt && !input.meta && input.type === 'keyDown') {
       const frame = _topFrameOf(win.webContents.focusedFrame, win.webContents.mainFrame);
       if (frame && _isWebExtensionFrame(frame)) return;
@@ -1215,8 +1215,8 @@ _page.handle('notifications:set-sound', [ROLE.desktop], (_event, on) => ({ ok: t
 _page.handle('notifications:try', [ROLE.desktop], () => _pluginAsks.notifications.showFromApp({ appId: 'atmos', pid: process.pid, from: 'Atmos', title: 'Drag me anywhere', body: 'Click once to read a message, again to open it' }));
 _page.handle('notifications:set-enabled', [ROLE.desktop], (_event, on) => ({ ok: true, enabled: _pluginPreferences.setNotificationsEnabled(on === true) }));
 
-// ── Every window put right (rev/restack) ─────────────────────────────────────
-// rev/restack: every Atmos window put right, so a stuck window state never
+// ── Every window put right (restack) ─────────────────────────────────────
+// restack: every Atmos window put right, so a stuck window state never
 // needs a log-out. Hyprland's part first (maximised windows
 // Atmos's way, covering windows set again, edges and Alt+Tab's keys let
 // go: hyprland.lua atmosShell.rescue), then the shell's windows placed

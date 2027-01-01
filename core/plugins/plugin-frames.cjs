@@ -252,76 +252,6 @@ function describeContributions(entry, files) {
   return out;
 }
 
-// ── Commands (SDK 1.3) ───────────────────────────────────────────────────────
-// rev/ commands a plugin adds to Atmos's command bar, declared in
-// "contributes.commands" so Atmos can list them while the plugin's frames
-// are away and show them before a sandboxed plugin is approved. Core's
-// own names can't be taken.
-// Every name and alias of command-list.js's own commands, whether they're
-// listed on this computer or not (command-list.test.cjs checks they agree).
-const CORE_COMMAND_NAMES = Object.freeze([
-  'settings', 'plugins', 'extensions', 'switch', 'theme', 'colour', 'color', 'colours', 'colors', 'font', 'wallpaper', 'reload',
-  'output', 'audio', 'sound', 'volume', 'scale', 'terminal', 'files',
-  'screenshot', 'snip', 'record', 'recording', 'video', 'sort', 'order', 'restack', 'reset-windows', 'intro',
-  'power', 'lock', 'sleep', 'suspend', 'logout', 'log-out', 'reboot', 'restart', 'shutdown', 'poweroff', 'power-off',
-]);
-const COMMAND_NAME = /^[a-z][a-z0-9-]{0,29}$/;
-const MAX_COMMANDS = 30;
-
-/** Text for the bar: one line, no markup characters, at most `max` long. */
-function commandText(value, max) {
-  return typeof value === 'string' ? value.replace(/\s+/g, ' ').replace(/[<>&"'`\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '';
-}
-
-/**
- * A plugin's commands as the bar uses them:
- *   [{ name, args, about, takesArgs, suggests }]
- *   name       what follows rev/ (lowercase letters, digits, -; not one of Atmos's)
- *   args       a hint for what it takes ("room or person")
- *   about      a line saying what it does
- *   takesArgs  Enter on the command waits for something typed after it
- *   suggests   the plugin lists choices as you type (atmos.commands.handle's suggest)
- *   aliases    other names typed for it (SDK 1.6: rev/pause for rev/play), at most 3,
- *              never Atmos's names nor another of its own commands' names
- */
-function describeCommands(entry) {
-  if (isLibrary(entry)) return [];
-  const manifest = entry.manifest && !entry.manifest.invalid ? entry.manifest : {};
-  const declared = manifest.contributes && typeof manifest.contributes === 'object' ? manifest.contributes.commands : null;
-  if (!Array.isArray(declared)) return [];
-  const seen = new Set();
-  const out = [];
-  const nameOf = def => (typeof def?.name === 'string' ? def.name.trim().toLowerCase() : '');
-  const ownNames = new Set(declared.map(nameOf));
-  const aliased = new Set();
-  for (const def of declared) {
-    if (out.length >= MAX_COMMANDS) break;
-    const name = typeof def?.name === 'string' ? def.name.trim().toLowerCase() : '';
-    if (!COMMAND_NAME.test(name) || CORE_COMMAND_NAMES.includes(name) || seen.has(name)) continue;
-    seen.add(name);
-    out.push({
-      name,
-      args: commandText(def.args, 40),
-      about: commandText(def.about, 120),
-      takesArgs: def.takesArgs === true,
-      suggests: def.suggests === true,
-      ...aliasesOf(def),
-    });
-  }
-  return out;
-
-  function aliasesOf(def) {
-    const aliases = [];
-    for (const raw of Array.isArray(def.aliases) ? def.aliases : []) {
-      const alias = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-      if (aliases.length >= 3 || !COMMAND_NAME.test(alias) || CORE_COMMAND_NAMES.includes(alias) || ownNames.has(alias) || aliased.has(alias)) continue;
-      aliased.add(alias);
-      aliases.push(alias);
-    }
-    return aliases.length ? { aliases } : {};
-  }
-}
-
 /**
  * A plugin's slot on the taskbar ("contributes.taskbar", SDK 1.26: true,
  * or { label, icon, click, popup, popupWidth }), or null: { label, icon, click, popup }.
@@ -347,9 +277,9 @@ function describeSlot(entry, files) {
   };
 }
 
-/** Whether a slot is all it is (a clock): sandboxed, with no panel or command. Its switch in Settings is then its place on the taskbar. */
+/** Whether a slot is all it is (a clock): sandboxed, with no panel. Its switch in Settings is then its place on the taskbar. */
 function isSlotOnly(entry, files) {
-  return entry.kind === 'plugin' && entry.access === 'sandboxed' && !!describeSlot(entry, files) && !describeCommands(entry).length
+  return entry.kind === 'plugin' && entry.access === 'sandboxed' && !!describeSlot(entry, files)
     && describeContributions(entry, files).every(item => item.surface === 'boot' || item.surface === 'settings');
 }
 
@@ -404,6 +334,6 @@ function frameDocument({ webrtc = false } = {}) {
 module.exports = {
   SCHEME, FIRST_PARTY_HOST, IMPORT_MAP_HASH,
   isLibrary, resolveRuntime, frameHost, frameOrigin, extensionPath,
-  frameCsp, frameConnections, framePermissionsPolicy, describeContributions, describeCommands, describeSlot, isSlotOnly, CORE_COMMAND_NAMES, frameDocument,
+  frameCsp, frameConnections, framePermissionsPolicy, describeContributions, describeSlot, isSlotOnly, frameDocument,
   keepsWebRTC, guardDocument, safeRelative, plainLabel, withoutInvisibles,
 };

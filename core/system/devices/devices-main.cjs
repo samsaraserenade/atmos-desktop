@@ -139,7 +139,7 @@ function createDevicesMain({ electron, page: _page, ROLE, runProgram: _runProgra
   _page.handle('system:speakers:toggle-mute', [ROLE.desktop], () => _systemAnswer(system => system.outputs.toggleMute()));
 
   // In the Atmos session on Linux: the sound (wpctl, as the volume keys; pactl),
-  // which the launcher's rev/volume and rev/output read and set.
+  // which the launcher's volume and output read and set.
   let _soundMade = null;
   function _sound() {
     _soundMade ??= createSound({ run: _runProgram });

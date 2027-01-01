@@ -1,14 +1,13 @@
-// rev/theme, rev/font, rev/scale and rev/wallpaper in the Atmos session, on a
+// theme, font, scale and wallpaper in the Atmos session, on a
 // Wayland display (headless sway will do), typed into Atmos's own command
 // bar, each checked by the setting it saves (as Settings saves it):
-//   - rev/theme <name>: the theme in shell-state.json (the main process's
-//     store); rev/theme on its own changes nothing (Enter lists the themes);
-//   - rev/font <part of a name>: an installed family (fc-list) in shell-state.json;
-//   - rev/scale 150: display.conf's scale, and Hyprland told (a stand-in in
+//   - theme <name>: the theme in shell-state.json (the main process's
+//     store); theme on its own changes nothing (Enter lists the themes);
+//   - font <part of a name>: an installed family (fc-list) in shell-state.json;
+//   - scale 150: display.conf's scale, and Hyprland told (a stand-in in
 //     this run's own runtime folder; no compositor is started);
-//   - rev/wallpaper: the picker; the file chosen remembered (wallpaper-source.json);
-//     rev/wallpaper next: the next image of that folder saved as the wallpaper;
-//   - a bar a plugin opened with "rev/theme amoled": Enter changes nothing;
+//   - wallpaper: the picker; the file chosen remembered (wallpaper-source.json);
+//     wallpaper next: the next image of that folder saved as the wallpaper;
 //   - Settings lists no commands (it did, on its Atmos page, until 0.25): each
 //     is in the command bar, with what it does.
 // Usage: node scripts/e2e/settings-commands.cjs [outDir]
@@ -97,61 +96,51 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     };
     const closeBar = () => page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).closeBar());
 
-    current = 'rev/theme';
+    current = 'theme';
     let offered = await command('theme light');
-    check('rev/theme light: the theme saved as Settings saves it (shell-state.json)', await until(() => saved().theme === 'atmos-light'), { offered, saved: saved() });
+    check('theme light: the theme saved as Settings saves it (shell-state.json)', await until(() => saved().theme === 'atmos-light'), { offered, saved: saved() });
     check('…and shown', await page.evaluate(() => document.documentElement.dataset.appTheme) === 'atmos-light');
     offered = await command('theme');
     await closeBar();
     await sleep(600);
-    check('rev/theme on its own changes nothing: it says what there is', saved().theme === 'atmos-light', { offered, saved: saved() });
+    check('theme on its own changes nothing: it says what there is', saved().theme === 'atmos-light', { offered, saved: saved() });
     await command('theme amo');
-    check('rev/theme amo: AMOLED Black', await until(() => saved().theme === 'amoled'), saved());
+    check('theme amo: AMOLED Black', await until(() => saved().theme === 'amoled'), saved());
 
-    current = 'rev/colour';
+    current = 'colour';
     await command('colour positive efeff2');
-    check('rev/colour positive efeff2: saved, and what every app reads', await until(() => saved().colours?.positive === '#efeff2')
+    check('colour positive efeff2: saved, and what every app reads', await until(() => saved().colours?.positive === '#efeff2')
       && await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-positive').trim()) === '#efeff2', saved());
     await command('colour positive reset');
     check('…and reset: the theme\'s own', await until(() => !saved().colours?.positive), saved());
 
-    current = 'rev/font';
+    current = 'font';
     const family = execFileSync('fc-list', [':', 'family'], { encoding: 'utf8' }).split('\n').map(line => line.split(',')[0].trim())
       .filter(name => /^[A-Za-z][A-Za-z ]{3,30}$/.test(name)).sort()[0];
     offered = await command(`font ${family.slice(0, Math.max(4, family.length - 2)).toLowerCase()}`);
     const font = await until(() => saved().font?.startsWith('system:') && saved().font);
-    check('rev/font: an installed family, found by part of its name, saved; the theme AMOLED Black still', font && font.toLowerCase().includes(family.slice(0, 4).toLowerCase())
+    check('font: an installed family, found by part of its name, saved; the theme AMOLED Black still', font && font.toLowerCase().includes(family.slice(0, 4).toLowerCase())
       && saved().theme === 'amoled', { family, offered, saved: saved() });
     check('…drawn black as AMOLED Black is', await page.evaluate(() => document.documentElement.dataset.appTheme) === 'amoled');
 
-    current = 'rev/scale';
+    current = 'scale';
     offered = await command('scale 150');
     const conf = await until(() => { try { return /scale 1\.5\b/.test(fs.readFileSync(path.join(installRoot, 'display.conf'), 'utf8')); } catch { return false; } });
-    check('rev/scale 150: display.conf\'s scale saved as Settings → Appearance saves it', conf, { offered, evals: hypr.evals });
+    check('scale 150: display.conf\'s scale saved as Settings → Appearance saves it', conf, { offered, evals: hypr.evals });
     check('…and Hyprland told (the scale and the mouse, in one eval)', hypr.evals.some(lua => lua.includes('scale = 180/120') && lua.includes('sensitivity = 120/180 - 1')), hypr.evals);
 
-    current = 'rev/wallpaper';
+    current = 'wallpaper';
     // Atmos's own dialog, not the page's file input: from the launcher's window nobody has clicked in this page (23 Dec).
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, path.join(wallpapers, 'sky 1.png'));
     await command('wallpaper');
-    check('rev/wallpaper: the picker; the file chosen remembered', await until(() => source() === path.join(wallpapers, 'sky 1.png')), source());
+    check('wallpaper: the picker; the file chosen remembered', await until(() => source() === path.join(wallpapers, 'sky 1.png')), source());
     const stored = () => page.evaluate(async () => (await (await import('atmos-core/shared/persist.js')).loadAsset('wallpaper:image'))?.size ?? null);
     check('…and sky 1 saved as the wallpaper', await until(async () => (await stored()) === FILES['sky 1.png'].length), await stored());
     await command('wallpaper next');
-    check('rev/wallpaper next: the next image of the folder (natural order: sky 2) remembered', await until(() => source() === path.join(wallpapers, 'sky 2.png')), source());
+    check('wallpaper next: the next image of the folder (natural order: sky 2) remembered', await until(() => source() === path.join(wallpapers, 'sky 2.png')), source());
     check('…and sky 2 saved as the wallpaper', await until(async () => (await stored()) === FILES['sky 2.png'].length), await stored());
     await command('wallpaper next');
     check('…then sky 10', await until(() => source() === path.join(wallpapers, 'sky 10.png')), source());
-
-    current = 'from a plugin';
-    const before = saved().theme;
-    await page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).openCommandBar('rev/theme light', { source: 'plugin:dice' }));
-    await sleep(500);
-    const chosen = await page.evaluate(() => document.querySelector('.command-bar-item.active, .command-bar-item[aria-selected="true"]')?.textContent || null);
-    await page.keyboard.press('Enter');
-    await sleep(800);
-    check('a bar a plugin opened with "rev/theme light": Enter changes nothing', saved().theme === before, { before, after: saved().theme, chosen });
-    await closeBar();
 
     current = 'the launcher';
     // It opens things: what a key, a menu or Settings does better is the atmos command's alone.

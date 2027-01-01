@@ -111,8 +111,8 @@ test('Core\'s own ping, window to window; "core" only for its own kinds, and win
   assert.equal(await answer, 'pong');
   await assert.rejects(relay.request(from(desktop), { kind: 'ping', caller: 'core', target: 'window:shell', payload: null }), /no such target/);
   await assert.rejects(relay.request(from(desktop), { kind: 'ping', caller: 'core', target: 'window:desktop', payload: null }), /is in this window/);
-  // "core" sends only its ping (either window), the command bar's commands and the keyboard's keys (the desktop's); window targets are ping's alone.
-  assert.deepEqual(JSON.parse(JSON.stringify(CORE_KINDS)), { ping: null, command: ['desktop'], key: ['desktop'] });
+  // "core" sends only its ping (either window) and the keyboard's keys (the desktop's); window targets are ping's alone.
+  assert.deepEqual(JSON.parse(JSON.stringify(CORE_KINDS)), { ping: null, key: ['desktop'] });
   await assert.rejects(relay.request(from(desktop), { kind: 'call', caller: 'core', target: 'service:location', payload: { method: 'x', args: [] } }), /no caller/);
   await assert.rejects(relay.request(from(desktop), { kind: 'call', caller: 'plugin:finance', target: 'window:background', payload: { method: 'x', args: [] } }), /no such target/);
 });
@@ -221,15 +221,12 @@ test('4c: a plugin\'s state, its own only, is the desktop window\'s; the Locatio
   await assert.rejects(relay.request(from(desktop), { kind: 'state', caller: 'plugin:finance', target: 'plugin:finance', payload: { op: 'take-earlier' } }), /payload refused/, 'only the Location service');
 });
 
-test('4c: commands and keys are Core\'s, from the desktop window, to the boot frame\'s window; a panel shown only its own', async () => {
+test('4c: keys are Core\'s, from the desktop window, to the boot frame\'s window; a panel shown only its own', async () => {
   const { relay, desktop, background } = setup();
-  void relay.request(from(desktop), { kind: 'command', caller: 'core', target: 'service:location', payload: { action: 'run', name: 'play', input: { text: '' } } });
   void relay.request(from(desktop), { kind: 'key', caller: 'core', target: 'service:location', payload: { code: 'Space' } });
-  assert.deepEqual(background.sent.map(message => message.kind), ['command', 'key']);
-  await assert.rejects(relay.request(from(background), { kind: 'command', caller: 'core', target: 'plugin:finance', payload: { action: 'run', name: 'play', input: null } }), /may not speak for core/, 'not from the background window');
-  await assert.rejects(relay.request(from(desktop), { kind: 'command', caller: 'plugin:finance', target: 'service:location', payload: { action: 'run', name: 'play', input: null } }), /payload refused/, 'Core\'s only');
-  await assert.rejects(relay.request(from(desktop), { kind: 'command', caller: 'core', target: 'service:location', payload: { action: 'eval', name: 'play', input: null } }), /payload refused/);
-  await assert.rejects(relay.request(from(desktop), { kind: 'command', caller: 'core', target: 'service:location', payload: { action: 'run', name: '../x', input: null } }), /payload refused/);
+  assert.deepEqual(background.sent.map(message => message.kind), ['key']);
+  await assert.rejects(relay.request(from(background), { kind: 'key', caller: 'core', target: 'plugin:finance', payload: { code: 'Space' } }), /may not speak for core/, 'not from the background window');
+  await assert.rejects(relay.request(from(desktop), { kind: 'key', caller: 'plugin:finance', target: 'service:location', payload: { code: 'Space' } }), /payload refused/, 'Core\'s only');
   await assert.rejects(relay.request(from(desktop), { kind: 'key', caller: 'core', target: 'service:location', payload: { code: 'Space Bar' } }), /payload refused/);
   void relay.request(from(background), { kind: 'panel', caller: 'service:location', target: 'service:location', payload: { op: 'show' } });
   assert.equal(desktop.sent.at(-1).kind, 'panel');

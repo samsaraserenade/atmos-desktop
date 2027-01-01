@@ -8,7 +8,7 @@
 //     close), the glass, resizable down to 760×440; not over the desktop;
 //   - placed by Hyprland once it has mapped, on the taskbar with its icon
 //     (its menu: Quit alone) and in Alt+Tab;
-//   - opened again (the page, rev/settings) while open:
+//   - opened again (the page, settings) while open:
 //     the same window, brought forward, on the page asked for;
 //   - its title bar's maximise and minimise go through Hyprland;
 //   - what it changes applies everywhere at once: the look's Glass at all
@@ -164,7 +164,7 @@ const mapSettings = hypr => {
       await sleep(400);
       const once = (await settingsWindows(app)).length;
       const onAppearance = await own.evaluate(() => document.querySelector('.sm-nav-item.active')?.textContent.trim() || '');
-      check('opened again while it\'s open (rev/settings appearance): the same window, brought forward, on the page asked for', focused && once === 1 && /Appearance/.test(onAppearance), { focused, once, onAppearance, evals: hypr.evals.slice(mark) });
+      check('opened again while it\'s open (settings appearance): the same window, brought forward, on the page asked for', focused && once === 1 && /Appearance/.test(onAppearance), { focused, once, onAppearance, evals: hypr.evals.slice(mark) });
 
       current = 'its title bar';
       mark = hypr.evals.length;

@@ -1,6 +1,6 @@
 /**
- * The power commands (rev/lock, rev/sleep, rev/logout, rev/reboot,
- * rev/shutdown): what each does, in the Atmos session on Linux only
+ * The power commands (lock, sleep, logout, reboot,
+ * shutdown): what each does, in the Atmos session on Linux only
  * (linux/programs/atmos-run sets ATMOS_SESSION=1). Elsewhere Atmos is an app among
  * others and the system has its own.
  *

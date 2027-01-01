@@ -929,7 +929,7 @@ step('nothing over', function() desktop.allowed_over_fullscreen = false; activat
   assert.equal(lines['nothing over'], '', 'nothing let over it: nothing');
 });
 
-test('rev/restack in Hyprland: a window Hyprland maximised becomes Atmos\'s maximise; a covering window with another let over it set again (not a game\'s); edges on; Alt+Tab\'s keys off', options, () => {
+test('restack in Hyprland: a window Hyprland maximised becomes Atmos\'s maximise; a covering window with another let over it set again (not a game\'s); edges on; Alt+Tab\'s keys off', options, () => {
   const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
@@ -973,7 +973,7 @@ print('after:' .. tostring(esc.enabled) .. ' ' .. tostring(atmosSwitcher.active)
   assert.equal(lines.after, 'false false', 'Alt+Tab\'s keys off and let go');
 });
 
-test('a shell popup open: the keyboard doesn\'t move with the mouse (a click still takes it), only what would move it changed, put back exactly once it closes, and by rev/restack', options, () => {
+test('a shell popup open: the keyboard doesn\'t move with the mouse (a click still takes it), only what would move it changed, put back exactly once it closes, and by restack', options, () => {
   const script = `${HARNESS.slice(0, HARNESS.indexOf('dofile(arg[1])'))}
 dofile(arg[1])
 local values = { ['input.follow_mouse'] = 1, ['input.float_switch_override_focus'] = 1 }
@@ -1019,7 +1019,7 @@ values = {}
 mark = #recorded.configs
 atmosShell.barOpen(true); atmosShell.barOpen(false)
 print('unknown:' .. said(mark))
--- rev/restack puts yours back.
+-- restack puts yours back.
 values = { ['input.follow_mouse'] = 1, ['input.float_switch_override_focus'] = 1 }
 atmosShell.barOpen(true)
 mark = #recorded.configs
@@ -1039,7 +1039,7 @@ print('restack:' .. said(mark))
   assert.equal(lines['mixed open'], 'float_switch_override_focus=0', 'follow_mouse 0 left as it is');
   assert.equal(lines['mixed closed'], 'float_switch_override_focus=2');
   assert.equal(lines.unknown, '-', 'values Hyprland doesn\'t give are left alone');
-  assert.equal(lines.restack, 'follow_mouse=1,float_switch_override_focus=1', 'rev/restack puts yours back');
+  assert.equal(lines.restack, 'follow_mouse=1,float_switch_override_focus=1', 'restack puts yours back');
 });
 
 test('click to focus, as on Windows: only a click moves the keyboard; hover and scrolling still reach the window under the pointer', options, () => {

@@ -73,7 +73,7 @@ function createTerminalMain({
       _terminalFocused.delete(owner.key);
     };
     webContents.once('destroyed', () => { end(); _terminalOwners.delete(owner.key); });
-    // A reload (rev/reload, Ctrl+R elsewhere): the new page starts with none.
+    // A reload (reload, Ctrl+R elsewhere): the new page starts with none.
     webContents.on('did-start-navigation', details => { if (details.isMainFrame && !details.isSameDocument) end(); });
     return owner;
   }

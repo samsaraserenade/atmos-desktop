@@ -7,16 +7,14 @@
  * 'window'); this window has the field and draws the list from what it's sent
  * (command-bar-view.js), and sends back what's typed (with `rev`, its count
  * of its own edits), the keys the bar acts on, and clicks. Text the desktop
- * sets is taken only if nothing has been typed here since; keys typed in a
- * plugin's field before this window had the keyboard are put together with
- * what's typed here (mergeFollow), here, where both are known. The window stays
+ * sets is taken only if nothing has been typed here since. The window stays
  * one size while it's open, clear above what it draws, so what's in it can move
  * without Hyprland (rail-motion.js); a flash takes the taskbar's row alone. It
  * says how wide what stands on the taskbar is as that changes (bar:size).
  */
 import { listMarkup } from './command-bar-view.js';
 import { railMotion } from './rail-motion.js';
-import { PLACEHOLDER, mergeFollow } from './command-list.js';
+import { PLACEHOLDER } from './command-list.js';
 import { keyboardGrace } from '../keys/keyboard-grace.js';
 
 const core = window.atmosCore;
@@ -115,34 +113,13 @@ input.addEventListener('keydown', event => {
   if (!open || event.isComposing || !KEYS.has(event.key)) return;
   event.preventDefault();
   event.stopPropagation();
-  send({ type: 'key', key: event.key, shift: event.shiftKey, alt: event.altKey, rev });
+  send({ type: 'key', key: event.key, shift: event.shiftKey, rev });
 });
-// Choosing with the mouse keeps the field's focus and caret (not in an option's own field).
-list.addEventListener('mousedown', event => { if (!event.target.closest('select, input')) event.preventDefault(); });
+// Choosing with the mouse keeps the field's focus and caret.
+list.addEventListener('mousedown', event => event.preventDefault());
 list.addEventListener('click', event => {
-  const chip = event.target.closest('button[data-option]');
-  if (chip) {
-    send({ type: 'chip', id: chip.dataset.option, value: chip.hasAttribute('data-toggle') ? null : chip.dataset.value ?? null });
-    input.focus();
-    return;
-  }
   const item = event.target.closest('[data-index]');
-  if (item) send({ type: 'click', index: Number(item.dataset.index), shift: event.shiftKey, alt: event.altKey });
-});
-list.addEventListener('change', event => {
-  if (event.target.tagName !== 'SELECT' || !event.target.dataset.option) return;
-  send({ type: 'option', id: event.target.dataset.option, value: event.target.value.slice(0, 200) });
-  input.focus();
-});
-list.addEventListener('input', event => {
-  if (event.target.tagName !== 'INPUT' || !event.target.dataset.option) return;
-  event.target.size = Math.max(6, event.target.value.length);
-  send({ type: 'option', id: event.target.dataset.option, value: event.target.value.slice(0, 200) });
-});
-list.addEventListener('keydown', event => {
-  if (event.target.tagName !== 'INPUT' || !event.target.dataset.option) return;
-  if (event.key === 'Enter') { event.preventDefault(); send({ type: 'option-key', key: 'Enter', shift: event.shiftKey, alt: event.altKey }); }
-  else if (event.key === 'Escape') { event.preventDefault(); input.focus(); }
+  if (item) send({ type: 'click', index: Number(item.dataset.index) });
 });
 // The keyboard gone to another window (a click there): the bar closes, and
 // the keyboard stays there; in its first moments, taken back once instead
@@ -167,9 +144,6 @@ link?.onMessage((topic, payload) => {
     input.setSelectionRange(payload.caret, payload.caret);
   } else if (payload.type === 'list') {
     if (!open) return;
-    // An option's own field being typed in keeps its focus and caret through the redraw.
-    const active = document.activeElement;
-    const editing = list.contains(active) && active.dataset?.option ? { id: active.dataset.option, start: active.selectionStart, end: active.selectionEnd } : null;
     const markup = listMarkup(payload.state);
     if (payload.state.rail && !input.value) atRest = markup;
     if (markup === drawn && root.hasAttribute('data-rail') === !!payload.state.rail) { opening = false; return; }
@@ -185,18 +159,6 @@ link?.onMessage((topic, payload) => {
     motion.play(from, { opening });
     opening = false;
     if (!payload.state.rail) list.querySelector('.command-bar-item.active')?.scrollIntoView({ block: 'nearest' });
-    if (editing) {
-      const again = [...list.querySelectorAll('input[data-option]')].find(element => element.dataset.option === editing.id);
-      if (again) { again.focus(); try { again.setSelectionRange(editing.start, editing.end); } catch { /* not a text field */ } }
-    }
-  } else if (payload.type === 'follow') {
-    if (!open) return;
-    const merged = mergeFollow({ handed: payload.handed, value: input.value, next: payload.next, caret: caret() });
-    if (!merged) return;
-    input.value = merged.value;
-    input.setSelectionRange(merged.caret, merged.caret);
-    rev += 1;
-    send({ type: 'input', value: input.value.slice(0, 2000), caret: Math.min(caret(), 2000), rev, handed: merged.handed.slice(0, 2000) });
   } else if (payload.type === 'close') {
     hide();
   } else if (payload.type === 'flash') {

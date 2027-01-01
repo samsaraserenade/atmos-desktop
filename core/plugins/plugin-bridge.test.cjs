@@ -11,12 +11,10 @@ async function loadBridge(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-bridge-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
-  // As in core: plugins/ beside launcher/ and sdk/, which the bridge imports from.
+  // As in core: plugins/ beside sdk/, which the bridge imports from.
   fs.mkdirSync(path.join(dir, 'plugins'));
-  fs.mkdirSync(path.join(dir, 'launcher'));
   fs.mkdirSync(path.join(dir, 'sdk'));
   fs.copyFileSync(path.join(__dirname, 'plugin-bridge.js'), path.join(dir, 'plugins', 'plugin-bridge.js'));
-  fs.copyFileSync(path.join(__dirname, '../launcher/option-values.js'), path.join(dir, 'launcher', 'option-values.js'));
   fs.copyFileSync(path.join(__dirname, '..', 'sdk', 'plugin-access.mjs'), path.join(dir, 'sdk', 'plugin-access.mjs'));
   fs.copyFileSync(path.join(__dirname, '..', 'sdk', 'plugin-refs.mjs'), path.join(dir, 'sdk', 'plugin-refs.mjs'));
   return import(pathToFileURL(path.join(dir, 'plugins', 'plugin-bridge.js')).href);
@@ -665,70 +663,6 @@ test('files.write: the size first, checked with the token by Core; the Blob is r
   assert.equal((await request('files.write', 'chosen', 'text')).error.name, 'TypeError', 'the SDK makes a Blob of text');
 });
 
-test('commands: only declared ones are handled, a panel says where its bar is, and the bar opens with clean text', async t => {
-  const { createPluginBridge } = await loadBridge(t);
-  const calls = [];
-  const commands = {
-    handle: (name, meta) => calls.push(['handle', name, meta]),
-    unhandle: name => calls.push(['unhandle', name]),
-    setBar: rect => calls.push(['bar', rect]),
-    open: (text, options, follow) => { calls.push(['open', text, options, follow]); return true; },
-    refresh: () => calls.push(['refresh']),
-  };
-  const extension = { frame: { commands: [{ name: 'roll', args: '', about: 'Roll a die', takesArgs: false, suggests: true }] } };
-  const { bridge, request } = harness(createPluginBridge, { extension, deps: { commands } });
-  assert.equal((await request('commands.handle', 'roll', { suggests: true })).error, undefined);
-  const undeclared = await request('commands.handle', 'flip', {});
-  assert.equal(undeclared.error.name, 'TypeError');
-  assert.match(undeclared.error.message, /rev\/flip isn't a command plugin:probe declares \("contributes\.commands"/);
-  await bridge.receive({ method: 'commands.unhandle', args: ['roll'] });
-  assert.equal((await request('commands.bar', { x: 0.4, y: 746.6, width: 990, height: 54, extra: 'x' })).error, undefined);
-  assert.equal((await request('commands.bar', { x: 0, y: 0, width: 0, height: 54 })).error, undefined, 'an empty box is no bar');
-  assert.equal((await request('commands.bar', 'nope')).error.name, 'TypeError');
-  assert.equal((await request('commands.open', `rev/roll ${'x'.repeat(300)}`, { parent: '!space:example', encrypted: false, 'bad id!': 1, nested: { a: 1 } })).result, true);
-  assert.equal((await request('commands.open', 42)).error.name, 'TypeError');
-  assert.equal((await request('commands.open', 'rev/', 'not an object')).error.name, 'TypeError');
-  assert.equal((await request('commands.open', 'rev/ro', null, true)).result, true, 'keys that followed (atmos.commands.field)');
-  assert.equal((await request('commands.open', 'rev/ro', null, 'yes')).result, true, '…only when it says so exactly');
-  await bridge.receive({ method: 'commands.refresh', args: [] });
-  assert.deepEqual(calls, [
-    ['handle', 'roll', { suggests: true }],
-    ['unhandle', 'roll'],
-    ['bar', { x: 0, y: 747, width: 990, height: 54 }],
-    ['bar', null],
-    ['open', `rev/roll ${'x'.repeat(191)}`, { parent: '!space:example', encrypted: false }, false],
-    ['open', 'rev/ro', {}, true],
-    ['open', 'rev/ro', {}, false],
-    ['refresh'],
-  ]);
-  // Only a panel has a bar.
-  const widget = harness(createPluginBridge, { extension, surface: { type: 'settings' }, deps: { commands } });
-  assert.match((await widget.request('commands.bar', { x: 0, y: 0, width: 10, height: 10 })).error.message, /only a panel/);
-});
-
-test('commands: Core asks the frame to run or suggest, and hears back once; a frame that goes rejects what was asked', async t => {
-  const { createPluginBridge } = await loadBridge(t);
-  const { bridge, posted } = harness(createPluginBridge, { extension: { frame: { commands: [{ name: 'roll' }] } } });
-  const asked = bridge.requestCommand('run', 'roll', { args: '2d6', value: null, options: {} });
-  const message = posted.at(-1);
-  assert.deepEqual({ ...message, command: typeof message.command }, { command: 'number', action: 'run', name: 'roll', input: { args: '2d6', value: null, options: {} } });
-  await bridge.receive({ commandReply: message.command, result: { done: 'Rolled 7' } });
-  assert.deepEqual(await asked, { done: 'Rolled 7' });
-  await bridge.receive({ commandReply: message.command, result: 'again' }); // a second answer is ignored
-
-  const failing = bridge.requestCommand('suggest', 'roll', { args: '' });
-  await bridge.receive({ commandReply: posted.at(-1).command, error: { name: 'Error', message: 'No dice here' } });
-  await assert.rejects(failing, /No dice here/);
-
-  const slow = bridge.requestCommand('suggest', 'roll', { args: '' }, 20);
-  await assert.rejects(slow, error => error.name === 'TimeoutError' && /didn't answer/.test(error.message));
-
-  const pending = bridge.requestCommand('run', 'roll', {});
-  bridge.dispose();
-  await assert.rejects(pending, /frame went away/);
-  await assert.rejects(bridge.requestCommand('run', 'roll', {}), /frame went away/);
-});
-
 test('location (SDK 1.4): only the official Location service publishes, takes and clears what Atmos kept, or opens Detect', async t => {
   const { createPluginBridge } = await loadBridge(t);
   const calls = [];
@@ -758,35 +692,6 @@ test('location (SDK 1.4): only the official Location service publishes, takes an
   assert.deepEqual(calls, [['publish', { lat: 51.5, lon: -0.12 }], ['forgetEarlier'], ['allowDetect']]);
   location.allowDetect = async () => { throw new Error('Detect works from a click on its button'); };
   assert.match((await service.request('location.allowDetect')).error.message, /click/);
-});
-
-test('just after you ran one of its commands, Atmos copies its text, from any frame, the background one too (Reckon\'s rev/calc)', async t => {
-  const { createPluginBridge, commandCopyAllowed, MENU_COPY_MS } = await loadBridge(t);
-  assert.equal(commandCopyAllowed({ commandRunAt: 1000, now: 1000 }), true);
-  assert.equal(commandCopyAllowed({ commandRunAt: 1000, now: 1000 + MENU_COPY_MS - 1 }), true);
-  assert.equal(commandCopyAllowed({ commandRunAt: 1000, now: 1000 + MENU_COPY_MS }), false, 'too long after');
-  assert.equal(commandCopyAllowed({ commandRunAt: null, now: 1000 }), false, 'no command run');
-  assert.equal(commandCopyAllowed({ commandRunAt: 2000, now: 1000 }), false, 'the clock went back');
-
-  let now = 100_000;
-  t.mock.method(Date, 'now', () => now);
-  const copied = [];
-  const deps = { commandClipboardWrite: text => { copied.push(text); return true; }, clipboardWrite: () => { throw new Error('never the page'); }, userActive: () => false };
-  const community = { access: 'sandboxed', id: 'reckon', manifest: { displayName: 'Reckon' } };
-  const { bridge, request } = harness(createPluginBridge, { extension: community, surface: { type: 'boot' }, deps });
-  const copy = async data => (await request('clipboard.write', data)).error;
-
-  assert.equal((await copy({ text: 'a timer' }))?.name, 'NotAllowedError', 'no command run: refused');
-  bridge.requestCommand('suggest', 'calc', { args: '' }).catch(() => {});
-  assert.equal((await copy({ text: 'listing' }))?.name, 'NotAllowedError', 'listing a command\'s rows is no run');
-  bridge.requestCommand('run', 'calc', { args: '2^10' }).catch(() => {});
-  assert.equal(await copy({ text: '1024' }), undefined, 'just after rev/calc: copied');
-  assert.deepEqual(copied, ['1024'], 'by the main process (the background window never has the keyboard)');
-  assert.equal((await copy({ image: new Blob([new Uint8Array([1])], { type: 'image/png' }) }))?.message, 'a command copies text only');
-  now += MENU_COPY_MS;
-  assert.equal((await copy({ text: 'later' }))?.name, 'NotAllowedError', '5 s on: refused');
-  assert.deepEqual(copied, ['1024']);
-  bridge.dispose();
 });
 
 // atmos.folders (SDK 1.20): only for "folders" declared; "read" never writes;

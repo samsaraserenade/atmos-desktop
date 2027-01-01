@@ -3,7 +3,7 @@
  * process): a toast with the screenshot's thumbnail once it's saved and
  * copied; clicked, it shows in Atmos's own viewer (Esc or a click
  * closes it). With the shell's windows it's above every window instead
- * (pages/shot.js), and only what went wrong is said here. rev/screenshot asks for one (runScreenshot).
+ * (pages/shot.js), and only what went wrong is said here. screenshot asks for one (runScreenshot).
  */
 import { showToast } from '../shared/toast.js';
 import { onEscape } from '../keys/shortcuts.js';
@@ -16,7 +16,7 @@ async function openViewer({ id, name }) {
   await showImageView(bytes, name);
 }
 
-/** rev/screenshot: 'region' (the default), 'window' or 'screen'. */
+/** screenshot: 'region' (the default), 'window' or 'screen'. */
 export function runScreenshot(mode = 'region') {
   return api?.run(mode);
 }

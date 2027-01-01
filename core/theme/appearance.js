@@ -405,13 +405,13 @@ function _appFontFor(id) {
   return stack ? { id, label: familyFromId(id), stack } : null;
 }
 
-/** The themes, for rev/theme: [{ id, label }]. */
+/** The themes, for theme: [{ id, label }]. */
 export function listAppThemes() {
   return APP_THEMES.map(theme => ({ id: theme.id, label: theme.label }));
 }
 
 /**
- * The fonts Settings offers, for rev/font: [{ id, label, group }] (on Linux
+ * The fonts Settings offers, for font: [{ id, label, group }] (on Linux
  * the installed ones, once fontconfig has answered; then the imported ones).
  */
 export async function listAppFonts() {

@@ -43,7 +43,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   let _filesPrefsStore = null;
   const _filesOwners = new Map(); // webContents id -> owner
   const _filesUnsaved = new Map(); // owner key -> the name of its text with changes not saved
-  const _filesPending = [];       // folders asked for (rev/files <path>) that Files' window hasn't taken yet
+  const _filesPending = [];       // folders asked for (files <path>) that Files' window hasn't taken yet
   const _filesListings = new Map(); // `${owner}:${request}` -> AbortController
   const _FILES_CODE = /^[A-Z][A-Z0-9_]{1,23}$/;
 
@@ -600,7 +600,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     return true;
   });
 
-  /** Files' window opened or brought forward, at `where` if given (a new tab there, a file shown or played): rev/files [path]. */
+  /** Files' window opened or brought forward, at `where` if given (a new tab there, a file shown or played): files [path]. */
   function _openFiles(where) {
     if (typeof where === 'string' && where.length <= 4096 && !where.includes('\0')) {
       const expanded = where === '~' || where.startsWith('~/') ? path.join(app.getPath('home'), where.slice(1)) : where;

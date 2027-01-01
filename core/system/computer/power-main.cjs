@@ -30,8 +30,8 @@ function createPowerMain({ electron, page: _page, ROLE, relaunchAtmos: _relaunch
     app.quit();
   });
 
-  // The power commands (rev/lock, rev/sleep, rev/logout, rev/reboot,
-  // rev/shutdown), in the Atmos session on Linux only (power.cjs). Log out is
+  // The power commands (lock, sleep, logout, reboot,
+  // shutdown), in the Atmos session on Linux only (power.cjs). Log out is
   // quitting with 0, which ends the session; the others start a program and
   // leave the rest to the system (reboot and shutdown stop Atmos as they go).
   _page.handle('app:version', [ROLE.desktop], () => app.getVersion());

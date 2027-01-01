@@ -54,7 +54,7 @@ registerBootHook('wallpaper', {
     });
     if (offApply) context.onCleanup(offApply);
 
-    // rev/wallpaper choose, next (the next image in the current one's
+    // wallpaper choose, next (the next image in the current one's
     // folder) and paste (the copied image), from Atmos's command bar
     // (command-bar.js), which shows what `said` resolves to. Ctrl+Shift+V
     // pasted until 0.22; it is "paste as plain text" in fields and pages.

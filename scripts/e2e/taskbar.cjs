@@ -38,7 +38,7 @@ async function withAtmos(act) {
     cwd: repo,
     env: { ...env, XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display, HYPRLAND_INSTANCE_SIGNATURE: '' },
   });
-  // Its process, taken now: a test that quits Atmos (rev/logout) closes the connection first.
+  // Its process, taken now: a test that quits Atmos (logout) closes the connection first.
   const child = app.process();
   const exited = new Promise(resolve => { if (child.exitCode !== null) resolve(); else child.once('exit', resolve); });
   try {
@@ -223,10 +223,10 @@ async function header(page) {
       check('a click on the clock opens nothing', await page.evaluate(() => !document.querySelector('.taskbar-popover')));
       await page.screenshot({ path: path.join(out, 'taskbar-clock.png') });
 
-      // ── Logging out, with no header: rev/logout quits with 0 (the session ends) ──
+      // ── Logging out, with no header: logout quits with 0 (the session ends) ──
       const exitCode = new Promise(resolve => app.process().once('exit', code => resolve(code)));
       await page.evaluate(() => window.atmosCore.power('logout')).catch(() => {});
-      check('rev/logout still logs out (Atmos quits with 0: atmos-run ends the session)', await Promise.race([exitCode, sleep(15000).then(() => 'still running')]) === 0);
+      check('logout still logs out (Atmos quits with 0: atmos-run ends the session)', await Promise.race([exitCode, sleep(15000).then(() => 'still running')]) === 0);
     });
 
   } catch (error) {

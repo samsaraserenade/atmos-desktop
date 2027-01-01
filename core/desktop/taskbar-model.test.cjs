@@ -18,7 +18,7 @@ test('the taskbar is Atmos\'s own: a plugin says a few words in its slot (22 Dec
   }
   const users = fs.readdirSync(core, { recursive: true }).filter(file => /\.(m?js|cjs)$/.test(file) && !file.includes('.test.') && file !== 'preload.js')
     .filter(file => /atmosCore\??\.tray\b/.test(read(file)));
-  assert.deepEqual(users, ['launcher/command-bar.js'], 'the launcher\'s rev/volume and rev/output');
+  assert.deepEqual(users, ['launcher/command-bar.js'], 'the launcher\'s volume and output');
   const main = read('system/devices/devices-main.cjs');
   const channels = [...main.matchAll(/(?:_page|ipcMain)\.(?:handle|on)\('(tray:[^']+)'/g)].map(match => [match[1], match[0].split('(')[0]]);
   assert.deepEqual(channels.map(([name]) => name), ['tray:volume', 'tray:set-volume', 'tray:toggle-mute', 'tray:outputs', 'tray:set-output']);

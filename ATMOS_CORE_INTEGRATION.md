@@ -130,12 +130,12 @@ is closed to save memory, and starts again when it's shown (SDK 1.29). Save
 what should still be there with `atmos.state`. It stays while it plays sound,
 and while you say so: `atmos.surface.setBusy('unsaved', true)`, then `false`.
 
-`boot.js` runs all the time. If yours only answers commands, calls, keys and
+`boot.js` runs all the time. If yours only answers calls, keys and
 news from your other frames, let it sleep too: `"boot": { "sleeps": true }`.
 It starts again for those, but its own timers stop while it sleeps.
 
 Better still, don't start until something asks (SDK 1.31):
-`"boot": { "starts": "when-asked" }`. It's started for a command, a call, a key
+`"boot": { "starts": "when-asked" }`. It's started for a call, a key
 or its slot on the taskbar, sleeps again after 3 quiet minutes, and costs
 nothing until then. While its slot is on the taskbar it keeps running.
 
@@ -206,7 +206,7 @@ sees every other key first, and shortcuts you don't handle
 | `version` | `MAJOR.MINOR.PATCH` |
 | `publisher` | Who made it. Needed to package it |
 | `displayName`, `description` | Its name, and one line about it |
-| `contributes` | Its surfaces and commands (below) |
+| `contributes` | Its surfaces (below) |
 | `permissions` | Everything it uses ([section 7](#7-permissions-and-security)) |
 | `dependencies` | Other plugins it needs (below) |
 | `exports` | What it shares with other plugins ([section 7](#sharing-with-other-plugins)) |
@@ -371,54 +371,6 @@ Atmos draws the menu. Besides rows there are `toggle`, `range`, `number`,
 row can have an `icon`, a tick (`checked`), a danger colour
 (`tone: 'danger'`), or need a press and hold (`hold: true`). 50 rows at most.
 
-### Commands in the launcher
-
-Declare them in `plugin.json`, 30 at most:
-
-```json
-"contributes": {
-  "commands": [
-    { "name": "go", "about": "Open one of your rooms", "args": "room or person", "takesArgs": true, "suggests": true },
-    { "name": "mute", "about": "Mute this room" }
-  ]
-}
-```
-
-The launcher opens your app; it doesn't list your commands beside it. People
-type them after `rev/`, there or in a field of your app (below).
-
-A command is listed by its `about`, so write that as you'd want to
-read it. `aliases` gives it up to three other names.
-
-Then handle them:
-
-```js
-atmos.commands.handle('go', async ({ args, value }) => {
-  await openRoom(value);
-  await atmos.panel.show();
-  return { done: 'Opened.' };
-}, {
-  suggest: ({ args }) => rooms
-    .filter(room => room.name.includes(args))
-    .map(room => ({ title: room.name, sub: room.topic, value: room.id, complete: room.name })),
-});
-```
-
-- Handle them in `boot.js` if they should work when your panel is closed.
-- Return nothing to close the launcher, `{ done }` to say what happened, or
-  throw to show an error.
-- Mark a suggestion that destroys something with `danger: true`.
-- Show your panel only if there's something to look at. Pausing a song isn't.
-
-Commands can also be typed inside your own app:
-
-| Call | What it does |
-|---|---|
-| `atmos.commands.bar(element)` | The launcher opens over your panel's bottom bar |
-| `atmos.commands.field(input)` | A text field of yours also takes commands, with `rev/` in front |
-| `atmos.commands.open(text)` | Opens the bar with text in it |
-| `atmos.commands.refresh()` | Your suggestions changed: the bar asks again |
-
 ### A slot on the taskbar
 
 A few words by the clock, SDK 1.26. Declare it in `plugin.json`:
@@ -436,7 +388,7 @@ Then say what it shows, from `boot.js` so it's there with your panel closed:
 atmos.taskbar.set({ text: '4°', sub: 'Rain', title: 'Rain until six' });
 ```
 
-- If a slot is all your plugin is (no panel, no commands), it's on the taskbar
+- If a slot is all your plugin is (no panel), it's on the taskbar
   once it's approved, and its switch in Settings → Plugins takes it off and
   brings it back at once. If it has a panel too, its page there has "Show on the
   taskbar", off until the user turns it on. They drag slots into the order they like.
@@ -760,7 +712,7 @@ test('shows the stars', async () => {
 });
 ```
 
-`manifest` is your `plugin.json`: its permissions, commands and taskbar slot.
+`manifest` is your `plugin.json`: its permissions and taskbar slot.
 Without it, the fake has none of them. You can also start it with `state`, `fetch`, `location`,
 `appearance`, `wallpaper`, `plugin` and `surface`. Then `atmos.fake` lets a
 test act as the user or as Atmos:
@@ -769,7 +721,6 @@ test act as the user or as Atmos:
 |---|---|
 | `click()` | A click, so saving and copying are allowed. `click({ answer: null })` cancels the dialog |
 | `chooseFromMenu(id)` | What the next menu picks |
-| `runCommand(name, { args, value })` | Runs one of your commands |
 | `setState()`, `setLocation()`, `emit()`, `send()` | Changes from outside |
 | `handle()`, `exposeFor()` | Stands in for another plugin |
 | `playMidi([0x90, 60, 100])` | Plays a note |
@@ -806,6 +757,7 @@ use something new, ask for the Atmos that has it:
 | Atmos | SDK | New in it |
 |---|---|---|
 | 2.0.31 | 1.31 | `"starts": "when-asked"` for `boot.js`; `exports.config` and `atmos.config` |
+| 2.0.32 | 1.32 | `contributes.commands` and `atmos.commands` are gone: plugins no longer add commands to the launcher, which finds your app by its name. Old ones still start; their commands do nothing |
 | 2.0.30 | 1.30 | Taskbar slots: `tone`, `whenCaptured`, `onRightClick`; `plugin.json` (`extension.json` still works), `atmos.plugin` (`atmos.extension` still works), `plugin:<id>` for every plugin |
 | 2.0.28 | 1.29 | Idle panels sleep; `atmos.surface.setBusy`, `"sleeps"` for `boot.js` |
 | 2.0.20 | 1.27 | Taskbar slots with popups, pictures and clicks; `atmos.nowPlaying` |

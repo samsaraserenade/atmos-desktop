@@ -4,7 +4,6 @@
 //   - in the Atmos session, against a stand-in for Hyprland in the run's own
 //     runtime folder: its name typed lists it with its icon; Enter has
 //     Hyprland start it (`gtk-launch '<id>'` in an eval) and nothing else;
-//   - a bar a plugin opened with its name: Enter starts nothing.
 // Usage: node scripts/e2e/apps.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
@@ -65,7 +64,7 @@ async function launch() {
   await sleep(800);
   return { app, page };
 }
-const bar = (page, text = '', options = {}) => page.evaluate(async ({ text, options }) => (await import('atmos-core/launcher/command-bar.js')).openCommandBar(text, options), { text, options });
+const bar = page => page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).openCommandBar());
 const rows = page => page.evaluate(() => [...document.querySelectorAll('.command-bar-item')].map(item => ({
   title: item.querySelector('.command-bar-item-title')?.textContent, icon: item.querySelector('.command-bar-item-icon')?.getAttribute('src') || null,
 })));
@@ -88,13 +87,6 @@ const rows = page => page.evaluate(() => [...document.querySelectorAll('.command
     await sleep(800);
     check('Enter has Hyprland start it: gtk-launch with its id, nothing else', hypr.evals.length === 1 && hypr.evals[0] === `hl.dispatch(hl.dsp.exec_cmd("/usr/bin/gtk-launch 'atmos-e2e-app.desktop'"))`, hypr.evals);
 
-    current = 'from a plugin';
-    await bar(s.page, 'rev/atmos test', { source: 'plugin:dice' });
-    await sleep(800);
-    await s.page.keyboard.press('Enter');
-    await sleep(800);
-    check('a bar a plugin opened with its name: Enter starts nothing', hypr.evals.length === 1, hypr.evals);
-    await s.page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).closeBar());
     await s.app.close();
     s = null;
 

@@ -6,7 +6,7 @@
 // keyboard, the shell never getting it; Ctrl+Shift+V pasting the
 // clipboard and Ctrl+Shift+C copying a selection; tabs (Ctrl+Shift+T, exit
 // closing one, Ctrl+Shift+W, the last closing its window); Ctrl+W the shell's, Ctrl+Tab,
-// Alt+2, Ctrl+Shift+PageDown and Ctrl+= / Ctrl+0 the terminal's; rev/terminal new from the
+// Alt+2, Ctrl+Shift+PageDown and Ctrl+= / Ctrl+0 the terminal's; terminal new from the
 // command bar; a reload ending the page's shells; links: a web address and a
 // link a program made (OSC 8) opening in the browser on a click, a path shown
 // in Files, what's printed never followed past those, and a click's other
@@ -380,14 +380,14 @@ const shells = pid => spawnSync('pgrep', ['-P', String(pid), '-x', 'bash'], { en
     await sleep(800); // any others, come
     check('Enter in the panel then opens a new one, and only one however often it\'s asked before the shell starts', (await tabCount(page)) === 1);
 
-    // ── rev/terminal new ──
+    // ── terminal new ──
     await page.keyboard.press('Alt+Backslash');
     await page.waitForFunction(() => document.getElementById('sidebar-footer')?.classList.contains('is-commanding') === true, null, { timeout: 5000 }).catch(() => {});
     await page.keyboard.type('terminal new');
     await sleep(300);
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelectorAll('.terminal-tab').length === 2, null, { timeout: 10000 }).catch(() => {});
-    check('rev/terminal new opens a tab', (await tabCount(page)) === 2);
+    check('terminal new opens a tab', (await tabCount(page)) === 2);
 
     // ── A reload ends the page's shells ──
     const running = shells(mainPid);

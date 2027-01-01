@@ -1,7 +1,7 @@
 {
   "all": {
     "declared": "all",
-    "sdkVersion": "1.31.0",
+    "sdkVersion": "1.32.0",
     "api": [
       "SDK_VERSION",
       "appearance",
@@ -237,7 +237,7 @@
   },
   "none": {
     "declared": "none",
-    "sdkVersion": "1.31.0",
+    "sdkVersion": "1.32.0",
     "api": [
       "SDK_VERSION",
       "appearance",

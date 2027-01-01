@@ -15,7 +15,7 @@
 //   - "snip-screen-ready" (Super+Shift+F): the whole screen, no wait;
 //   - the picture after each: a card in the same window, in the corner; gone
 //     before the next is taken; clicked, the picture over the screen;
-//   - "snip" (rev/screenshot, or an older hyprland.lua): the pointer hidden
+//   - "snip" (screenshot, or an older hyprland.lua): the pointer hidden
 //     here and waited for, then the same overlay.
 // Usage: node scripts/e2e/shell-snip.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
@@ -209,7 +209,7 @@ const send = line => { for (const socket of hypr.sockets) socket.write(`${line}\
     const hid = hypr.evals.find(item => item.at >= from && item.text.includes('invisible = true'));
     await snipPage.keyboard.press('Escape');
     await waitFor(async () => placesOfSnip(from).at(-1), place => place?.y > 1728, 40, 50);
-    check('snip (rev/screenshot, an older hyprland.lua): the pointer hidden here and waited for (~0.6 s), then the same overlay',
+    check('snip (screenshot, an older hyprland.lua): the pointer hidden here and waited for (~0.6 s), then the same overlay',
       !!hid && late && late.at - hid.at >= 550, { hidAt: hid?.at, shownAt: late?.at });
 
     current = 'a notification on screen';

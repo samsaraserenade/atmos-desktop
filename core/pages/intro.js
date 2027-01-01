@@ -2,7 +2,7 @@
  * The shutdown animation: the desktop going back into the boot splash's mark,
  * before the real splash (linux/plymouth), which shows the mark in the same
  * place and size. Everything's a function of one clock, so it's run backwards
- * here; forwards it's the way back (rev/intro's preview). The taskbar's window
+ * here; forwards it's the way back (intro's preview). The taskbar's window
  * covers the whole screen while it runs (shell-host.cjs `fill`, main.js), so
  * the real taskbar and everything over it are in one page, and nothing has to be
  * kept in step across windows. Under it is the real desktop: this only ever puts

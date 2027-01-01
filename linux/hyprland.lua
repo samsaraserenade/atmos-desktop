@@ -1391,7 +1391,7 @@ local function coverAgain(window, all)
     end
 end
 
--- rev/restack (hypr.cjs rescue): whatever got stuck put right without a
+-- restack (hypr.cjs rescue): whatever got stuck put right without a
 -- log-out. A window Hyprland maximised becomes Atmos's maximise; a window
 -- covering its workspace (fullscreen) with another let over it is set so
 -- again, so what's drawn on top takes the clicks (not a game's, on 3: a game
@@ -2564,7 +2564,7 @@ hl.bind("CTRL + ALT + Delete", atmosLeave.press)
 -- The power button opens it too (atmos-run asks the system to leave the button to Atmos). Again does nothing: only
 -- the keys log out of a stuck Atmos. Not on the lock screen. Held for seconds, the computer cuts the power itself.
 hl.bind("XF86PowerOff", function() if not atmosLeave.open then atmosTell("leave") end end)
--- Super+L locks the screen (atmos-lock: hyprlock), as Atmos's rev/lock does.
+-- Super+L locks the screen (atmos-lock: hyprlock), as Atmos's lock does.
 hl.bind("SUPER + L", hl.dsp.exec_cmd("/usr/bin/atmos-lock"))
 -- Super+V: clipboard history, as Windows' (Atmos's: clipboard-history.cjs),
 -- opened above the taskbar with the keyboard; again closes it. Said through
@@ -2757,7 +2757,7 @@ end
 -- Atmos turns them on and off with it (hypr.cjs switcherKeys), and off as it
 -- starts (one left on by an Atmos that ended); they go off too as Atmos's
 -- switcher or desktop window closes (window.close, above), and with
--- rev/restack.
+-- restack.
 local SWITCHER_KEYS = {
     { "Escape", "cancel" }, { "Return", "commit" }, { "KP_Enter", "commit" }, { "Delete", "close" },
     { "Left", "left" }, { "Right", "right" }, { "Up", "up" }, { "Down", "down" },

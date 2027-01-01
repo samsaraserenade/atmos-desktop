@@ -230,9 +230,9 @@ async function forgetPrevious() {
 }
 
 /**
- * The user's own image (Settings, a paste, rev/wallpaper). Where it came from
+ * The user's own image (Settings, a paste, wallpaper). Where it came from
  * is remembered by the main process (wallpaper-source.cjs) for
- * rev/wallpaper next: a chosen file's folder; a pasted image has none.
+ * wallpaper next: a chosen file's folder; a pasted image has none.
  * `remembered`: it came from the main process (useFromMain), which
  * remembers where it came from itself.
  */
@@ -262,7 +262,7 @@ async function setVideoWallpaper(file) {
   paint();
 }
 
-/** rev/wallpaper next: the next image or video in the current one's folder. Resolves what to say when there is none, else null. */
+/** wallpaper next: the next image or video in the current one's folder. Resolves what to say when there is none, else null. */
 export async function nextWallpaper() {
   const reply = await window.atmosCore?.wallpaper?.next?.();
   if (!reply || reply.error) return reply?.error || 'There is no next wallpaper here.';
@@ -272,7 +272,7 @@ export async function nextWallpaper() {
 }
 
 /**
- * An image or a video the main process read or remembered (rev/wallpaper
+ * An image or a video the main process read or remembered (wallpaper
  * next; Set as Wallpaper in Atmos Files and Atmos Browser), as your own: an
  * image as { name, type, bytes }, a video as { name, type, video: { url, name } }.
  */

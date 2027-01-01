@@ -60,7 +60,6 @@ test('the fake Atmos takes plugin.json, and a failing test with a timer running 
   const manifestFile = path.join(folder, 'plugin.json');
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
   manifest.contributes.taskbar = { label: 'Hello' };
-  manifest.contributes.commands = [{ name: 'hi', about: 'Say hi' }];
   fs.writeFileSync(manifestFile, JSON.stringify(manifest));
   fs.writeFileSync(path.join(folder, 'tests', 'manifest.test.js'), `
 import { test } from 'node:test';
@@ -70,8 +69,6 @@ import manifest from '../plugin.json' with { type: 'json' };
 test('declared', async () => {
   const atmos = installFakeAtmos({ manifest });
   assert.equal(atmos.extension.version, manifest.version);
-  atmos.commands.handle('hi', () => 'hello');
-  assert.equal(await atmos.fake.runCommand('hi'), 'hello');
   await atmos.taskbar.set({ text: 'Hi' });
   assert.equal(atmos.fake.taskbarSlot.text, 'Hi');
 });

@@ -40,7 +40,7 @@
 #        entry, atmos-extension-install.desktop, Exec=atmos-control install
 #        %f): Atmos asks, then installs it and starts it at once
 #   atmos-control reload
-#        rev/reload: Atmos starts again if a newer one has been installed
+#        reload: Atmos starts again if a newer one has been installed
 #        since it started (dev-install.sh), else reloads its page
 #
 # Exits 1, saying so, if Atmos isn't there to hear it (within a second).

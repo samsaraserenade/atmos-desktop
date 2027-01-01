@@ -173,8 +173,6 @@ function createPluginDescribe({
       base: frames.extensionPath(entry),
       allow: frames.framePermissionsPolicy(trust?.permissions),
       contributions: frames.describeContributions(entry, _filesOf(entry)),
-      // rev/ commands for Atmos's command bar ("contributes.commands").
-      commands: frames.describeCommands(entry),
       // Its slot on the taskbar ("contributes.taskbar"), or null.
       slot: _describeSlot(entry),
       // What the plugins it declares share with it (the bridge checks these).

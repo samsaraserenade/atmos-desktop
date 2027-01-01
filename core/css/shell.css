@@ -421,7 +421,6 @@ html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shado
 .bar-window .command-bar-item-icon { width:22px; height:22px; }
 .bar-window .command-bar-item-icon :is(svg, .atmos-extension-icon) { width:22px; height:22px; stroke-width:2.1; opacity:.88; }
 .bar-window .command-bar-item-title { font-size:14px; }
-.bar-window .command-bar-heading { padding-left:16px; }
 .bar-window .command-bar-note { padding-left:16px; }
 /* The bar bends (command-bar-view.js rail): apps and commands up the screen's edge, as wide as the taskbar is tall, the best match next to the typing. Only the one chosen, or under the pointer, says its name, beside it. */
 .bar-window[data-rail] .bar-window-list { width:54px; min-width:0; }
@@ -436,7 +435,7 @@ html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shado
 /* What no longer matches, shrinking away where it was (its row's already gone). */
 .bar-rail-leaving { position:absolute; left:0; width:54px; overflow:hidden; pointer-events:none; }
 .bar-rail-ghost { position:absolute; left:0; width:53px; height:54px; display:grid; place-items:center; pointer-events:none; }
-.bar-window[data-rail] :is(.command-bar-item-text, .command-bar-item-source, .command-bar-item-action) { display:none; }
+.bar-window[data-rail] .command-bar-item-text { display:none; }
 .bar-window[data-rail] .command-bar-item:is(.active, :hover) .command-bar-item-text {
   position:absolute; left:calc(100% + 1px); top:0; bottom:0; flex:none; display:flex; align-items:center; gap:10px; width:max-content; max-width:490px; padding:0 20px 0 12px;
   /* The lit row's own two layers, so the wallpaper comes through both alike. */

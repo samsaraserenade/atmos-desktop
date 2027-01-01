@@ -465,7 +465,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       await relayout();
     },
     /**
-     * rev/restack: the shell's windows put right. The command bar, Alt+Tab
+     * restack: the shell's windows put right. The command bar, Alt+Tab
      * and a flyout let go (the keyboard left where it is), every shell
      * window and the desktop window placed again, Alt+Tab's keys off.
      */
