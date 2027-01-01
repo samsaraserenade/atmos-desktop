@@ -52,7 +52,7 @@ function createDoor({ start = () => new Worker(path.join(__dirname, 'reader.cjs'
 module.exports = context => {
   const door = createDoor();
   context.handle('snapshot', () => door.ask('snapshot'));
-  context.handle('about', () => door.ask('about'));
+  context.handle('about', async () => ({ ...await door.ask('about'), atmos: context.app?.getVersion() || null }));
   context.handle('open-temporary', () => door.ask('open-temporary'));
   context.handle('end', (_event, id, force) => door.ask('end', String(id), force === true));
 };

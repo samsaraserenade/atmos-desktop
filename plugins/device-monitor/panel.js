@@ -286,7 +286,7 @@ async function showPc() {
       ['Graphics', pc.gpus.join(', ')],
       ['Memory', pc.memory && fitted(pc.memory)],
       ...pc.drives.map(drive => [drive.target === '/' ? 'Storage' : drive.label, `${driveSize(drive.free)} free of ${driveSize(drive.size)}`]),
-      ['System', pc.system], ['Kernel', pc.kernel], ['On for', pc.uptime && onFor(pc.uptime)],
+      ['Atmos', pc.atmos], ['System', pc.system], ['Kernel', pc.kernel], ['On for', pc.uptime && onFor(pc.uptime)],
     ];
   } catch (error) { rows = [['Nothing could be read', error?.message || 'The reader stopped']]; }
   $('pc').replaceChildren(...rows.filter(([, value]) => value).map(([label, value]) => {
