@@ -1,6 +1,6 @@
 /**
  * Settings → System,
- * in the Atmos session: Wi-Fi, Bluetooth, speakers, the microphone, power
+ * in the Atmos session: Wi-Fi, Bluetooth, power
  * (the battery, the screen's brightness, the power mode), and (19 Dec) default apps,
  * storage and About this PC, and (20 Dec) Arch's updates. Each section only
  * where there's something to set: no Wi-Fi card, no Wi-Fi section; no
@@ -205,27 +205,46 @@ async function bluetoothSection(host, api, keep) {
   });
 }
 
-// ── Speakers and microphone: which one, its volume, muted ───────────────────
-async function audioSection(host, api, { title, keywords, list, key, cls }) {
-  let state = await api.get().catch(() => ({ available: false }));
-  if (!state.available) return;
-  const { element, card, say } = section(host, { title, keywords });
+// ── Audio (Settings → Devices): what sound comes out of and goes into, how loud, muted ───
+/** Devices → Audio, into `host`. */
+export async function renderAudio(host) {
+  const { speakers, mic } = window.atmosCore?.system || {};
+  const read = api => Promise.resolve(api?.get()).catch(() => null);
+  const kinds = [
+    { id: 'out', title: 'Output', api: speakers, list: 'outputs', key: 'sink' },
+    { id: 'in', title: 'Input', api: mic, list: 'inputs', key: 'source' },
+  ];
+  await Promise.all(kinds.map(async kind => { kind.state = await read(kind.api); }));
+  const here = kinds.filter(kind => kind.state?.available);
+  if (!here.length) return;
+  const { element, card, say } = section(host, { title: 'Audio', keywords: 'audio sound volume mute output speakers headphones input microphone mic recording' });
   const draw = () => {
-    const volume = state.volume?.percent ?? 100;
-    card.innerHTML = `
-      <div class="sa-row"><span class="sa-label">${title}</span><span class="sa-control"><select class="sa-select ${cls}" aria-label="${title}">${state[list].map(item => `<option value="${escapeHtml(item[key])}"${item.current ? ' selected' : ''}>${escapeHtml(item.label)}</option>`).join('')}</select></span></div>
-      <div class="sa-row"><span class="sa-label">Volume</span><span class="sa-control"><span class="sa-slider"><input type="range" class="crange ${cls}-volume" min="0" max="100" step="1" value="${volume}" aria-label="${title} volume"><output>${volume}%</output></span></span></div>
-      <div class="sa-row"><span class="sa-label">Muted</span><span class="sa-control">${toggle(state.volume?.muted === true, `${title} muted`, 'data-act="mute"')}</span></div>`;
+    card.innerHTML = here.map(({ id, title, list, key, state }) => {
+      const volume = state.volume?.percent ?? 100, muted = state.volume?.muted === true;
+      return `
+      <div class="sa-row"><span class="sa-label">${title}</span><span class="sa-control"><select class="sa-select ss-audio" data-kind="${id}" aria-label="${title}">${state[list].map(item => `<option value="${escapeHtml(item[key])}"${item.current ? ' selected' : ''}>${escapeHtml(item.label)}</option>`).join('')}</select></span></div>
+      <div class="sa-row"><span class="sa-label">${title} volume</span><span class="sa-control">${button(muted ? 'Unmute' : 'Mute', `data-mute="${id}" aria-label="${muted ? 'Unmute' : 'Mute'} ${title.toLowerCase()}"`)}<span class="sa-slider"><input type="range" class="crange ss-audio-volume" data-kind="${id}" min="0" max="100" step="1" value="${volume}" aria-label="${title} volume"><output>${volume}%</output></span></span></div>`;
+    }).join('');
   };
-  const take = result => { if (result[list]) state = result; say(result.ok === false ? result.error : ''); draw(); };
-  const failed = error => ({ ok: false, error: error.message });
-  element.addEventListener('change', async event => {
-    if (event.target.classList.contains(cls)) take(await api.choose(event.target.value).catch(failed));
-    else if (event.target.classList.contains(`${cls}-volume`)) take(await api.setVolume(Number(event.target.value)).catch(failed));
-    else if (event.target.dataset.act === 'mute') take(await api.toggleMute().catch(failed));
+  const act = async (id, what) => {
+    const kind = here.find(each => each.id === id);
+    if (!kind) return;
+    const result = await what(kind.api).catch(error => ({ ok: false, error: error.message }));
+    if (result[kind.list]) kind.state = result;
+    say(result.ok === false ? result.error : '');
+    draw();
+  };
+  element.addEventListener('change', event => {
+    const { classList, dataset, value } = event.target;
+    if (classList.contains('ss-audio')) void act(dataset.kind, api => api.choose(value));
+    else if (classList.contains('ss-audio-volume')) void act(dataset.kind, api => api.setVolume(Number(value)));
+  });
+  element.addEventListener('click', event => {
+    const mute = event.target.closest('[data-mute]');
+    if (mute) void act(mute.dataset.mute, api => api.toggleMute());
   });
   element.addEventListener('input', event => {
-    if (event.target.classList.contains(`${cls}-volume`)) event.target.nextElementSibling.textContent = `${event.target.value}%`;
+    if (event.target.classList.contains('ss-audio-volume')) event.target.nextElementSibling.textContent = `${event.target.value}%`;
   });
   draw();
 }
@@ -418,8 +437,6 @@ export async function renderSystemPage(host, context, onSection = () => {}) {
   const sections = [
     part => wifiSection(part, system.wifi, keep),
     part => bluetoothSection(part, system.bluetooth, keep),
-    part => audioSection(part, system.speakers, { title: 'Speakers', keywords: 'speakers headphones output sound audio volume', list: 'outputs', key: 'sink', cls: 'ss-out' }),
-    part => audioSection(part, system.mic, { title: 'Microphone', keywords: 'microphone mic input sound audio recording', list: 'inputs', key: 'source', cls: 'ss-mic' }),
     part => powerSection(part, system.power, system.brightness, keep),
     part => defaultsSection(part, system.defaults),
     part => storageSection(part, system.storage),

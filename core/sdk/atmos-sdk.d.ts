@@ -433,7 +433,7 @@ export interface CommandsApi {
 /** SDK 1.3 */
 export declare const commands: CommandsApi;
 
-/** A shortcut as Settings → Keyboard & Mouse lists it (SDK 1.8). */
+/** A shortcut as Settings → Devices lists it (SDK 1.8). */
 export interface ShortcutRow {
   id: string;
   label: string;

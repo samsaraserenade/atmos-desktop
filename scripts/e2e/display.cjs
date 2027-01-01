@@ -1,4 +1,4 @@
-// Settings → Desktop → Screen → Scale (display-scale.cjs; Display's page until 28 Oct, Appearance's until 29 Oct) in the Atmos session, on a
+// Settings → Devices → Monitor → Scale (display-scale.cjs; Display's page until 28 Oct, Appearance's until 29 Oct) in the Atmos session, on a
 // Wayland display, against a stand-in for Hyprland: a socket where hyprctl
 // looks for one ($XDG_RUNTIME_DIR/hypr/<signature>/.socket.sock, in a runtime
 // folder of this run's own), answering `monitors` and `eval` as Hyprland
@@ -8,10 +8,10 @@
 // `scale = 180/120` with the mouse's `sensitivity = 120/180 - 1` (one
 // count a real pixel) and saves "scale 1.5" in display.conf; 175% sends
 // 200/120; Hyprland refusing one says so and saves nothing. And Settings →
-// Keyboard & Mouse lists the session's own keys (Desktop) first. And the taskbar's
+// Devices lists the session's own keys (Desktop) first. And the taskbar's
 // auto-hide: Hyprland keeps no space for it, it slides away, the bottom
 // edge brings it back, and off again puts all back. And Settings →
-// Keyboard & Mouse → Mouse's cursor: your cursor themes and the system's listed; one chosen
+// Devices → Mouse's cursor: your cursor themes and the system's listed; one chosen
 // with a size goes to Hyprland (`setcursor`, its own arguments) and to the
 // apps Atmos starts, and is kept in display.conf; a theme that isn't there is
 // refused. (gsettings runs against a memory backend, never your desktop's.)
@@ -84,28 +84,28 @@ const server = net.createServer(socket => socket.once('data', data => {
 
     current = 'Settings → Appearance → Scale';
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).toggleSettingsMenu());
-    // Settings → Keyboard first (every shortcut): the session's own keys listed, first.
+    // Settings → Devices first (every shortcut): the session's own keys listed, first.
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('hotkeys'));
     const keys = await page.waitForFunction(() => {
       // The shortcuts' sections (data-group); the keyboard layout's section (.sm-keyboard) comes above them.
-      const sections = [...document.querySelectorAll('#sm-pages .sm-page[data-page="__hotkeys__"] .sa-section[data-group]')];
+      const sections = [...document.querySelectorAll('#sm-pages .sm-page[data-page="__devices__"] .sa-section[data-group]')];
       const headings = sections.map(section => section.querySelector('.sa-heading')?.textContent);
-      return headings.length ? { headings, desktop: sections[0]?.textContent.replace(/\s+/g, ' '), keyboard: !!document.querySelector('#sm-pages .sm-page[data-page="__hotkeys__"] .sm-keyboard') } : null;
+      return headings.length ? { headings, desktop: sections[0]?.textContent.replace(/\s+/g, ' '), keyboard: !!document.querySelector('#sm-pages .sm-page[data-page="__devices__"] .sm-keyboard') } : null;
     }, null, { timeout: 10000 }).then(handle => handle.jsonValue()).catch(() => null);
-    check('Settings → Keyboard lists the session\'s keys first (Desktop), under the keyboard layout', keys?.headings?.[0] === 'Desktop' && /Super\+Shift\+F/.test(keys.desktop) && /Ctrl\+Alt\+Delete/.test(keys.desktop), keys);
+    check('Settings → Devices lists the session\'s keys first (Desktop), after the devices', keys?.headings?.[0] === 'Desktop' && /Super\+Shift\+F/.test(keys.desktop) && /Ctrl\+Alt\+Delete/.test(keys.desktop), keys);
     // No Display page; its old name opens
-    // Desktop, the scale in its Screen section.
+    // Devices, the scale in its Monitor section.
     const navNames = await page.evaluate(() => [...document.querySelectorAll('#settings-menu .sm-nav-label')].map(label => label.textContent.trim()));
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('display'));
     await page.waitForSelector('.sm-display-scales [data-percent]', { timeout: 10000 });
     await sleep(700);
     const scaleNow = () => page.evaluate(() => ({
-      showing: !document.querySelector('#sm-pages .sm-page[data-page="__desktop__"]')?.hidden && !!document.querySelector('#sm-pages .sm-page[data-page="__desktop__"] [data-section="screen"]'),
+      showing: !document.querySelector('#sm-pages .sm-page[data-page="__devices__"]')?.hidden && !!document.querySelector('#sm-pages .sm-page[data-page="__devices__"] [data-section="screen"]'),
       pills: [...document.querySelectorAll('.sm-display-scales [data-percent]')].map(button => ({ text: button.textContent.replace(/\s+/g, ' ').trim(), active: button.classList.contains('active') })),
       note: document.querySelector('#sm-pages [data-section="screen"] .sm-display-note')?.textContent,
     }));
     const shown = await scaleNow();
-    check('no Display page in the list; "display" opens Desktop, its Screen', !navNames.includes('Display') && navNames.includes('Desktop') && shown.showing, { navNames, shown });
+    check('no Display page in the list; "display" opens Devices, its Monitor', !navNames.includes('Display') && navNames.includes('Desktop') && shown.showing, { navNames, shown });
     check('five scales, each as this screen really does it (175% is 167%)', JSON.stringify(shown.pills.map(pill => pill.text)) === JSON.stringify(['100%', '125%', '150%', '167%', '200%']), shown.pills);
     check('125%, the one in use, chosen; nothing said', shown.pills.filter(pill => pill.active).map(pill => pill.text).join() === '125%' && !shown.note, shown);
     await page.screenshot({ path: path.join(out, '1-display.png') });
@@ -172,7 +172,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     await sleep(1300);
     check('…and it goes again when the pointer leaves', (await layout()).barTop >= hidden.height);
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).toggleSettingsMenu());
-    await page.locator('#settings-menu .sm-nav-item[title="Desktop"]').click();
+    await page.locator('#settings-menu .sm-nav-item[title="Devices"]').click();
     await page.waitForSelector('.sm-display-autohide .sm-toggle', { timeout: 10000 });
     await sleep(700);
     await page.click('.sm-display-autohide .sm-toggle');
@@ -182,7 +182,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     const back = await layout();
     check('off again: Hyprland keeps 54, the bar back, panels above it', hypr.evals.at(-1) === 'if atmosScreens then atmosScreens.set({ autohide = false }) end' && !/taskbar-autohide/.test(fs.readFileSync(conf, 'utf8')) && back.barTop === back.height - 54 && back.panelsBottom === back.height - 54, { back, last: hypr.evals.at(-1) });
 
-    current = 'Settings → Keyboard & mouse → Mouse: the cursor';
+    current = 'Settings → Devices → Mouse: the cursor';
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('hotkeys'));
     await page.waitForSelector('.sa-pick[data-for~="sm-cursor-theme"] .sa-pick-button', { timeout: 10000 });
     // Found by Settings' search.
@@ -191,7 +191,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     const found = await page.evaluate(() => [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-section:not(.sm-search-miss) > .sa-heading')].map(heading => heading.textContent.trim()));
     check('Settings\' search for Cursor: the Mouse section', found.includes('Mouse'), found);
     const listed = await page.evaluate(() => ({ themes: [...document.querySelectorAll('.sm-cursor-theme option')].map(option => option.value), sizes: [...document.querySelectorAll('.sm-cursor-size option')].map(option => option.value), theme: document.querySelector('.sm-cursor-theme').value }));
-    check('Settings → Keyboard & mouse → Mouse: your cursor themes and the system\'s, their sizes; XCursor\'s default in use with none saved', listed.themes.includes('E2E-Cursors') && listed.themes.includes('Adwaita') && !listed.themes.includes('hicolor') && listed.sizes.join() === '24,32,40,48' && listed.theme === 'default', listed);
+    check('Settings → Devices → Mouse: your cursor themes and the system\'s, their sizes; XCursor\'s default in use with none saved', listed.themes.includes('E2E-Cursors') && listed.themes.includes('Adwaita') && !listed.themes.includes('hicolor') && listed.sizes.join() === '24,32,40,48' && listed.theme === 'default', listed);
     // Settings' drop-downs are pickers (select-picker.js): its button, then the option in its list.
     const choose = async (select, value) => { await page.click(`.sa-pick[data-for~="${select}"] .sa-pick-button`); await page.click(`.sa-font-pop:popover-open .sa-font-option[data-value="${value}"]`); };
     await choose('sm-cursor-size', '32');
@@ -207,18 +207,18 @@ const server = net.createServer(socket => socket.once('data', data => {
     const cursorRefused = await page.evaluate(async () => [await window.atmosCore.cursor.set({ theme: '../E2E-Cursors', size: 24 }), await window.atmosCore.cursor.set({ theme: 'Nope', size: 24 }), await window.atmosCore.cursor.set({ theme: 'E2E-Cursors', size: 300 })]);
     check('…a theme that isn\'t there, a path, or a size out of range: refused, Hyprland not told', cursorRefused.every(result => result.ok === false) && hypr.cursors.length === toldBefore, { cursorRefused, told: hypr.cursors });
 
-    current = 'Settings → Desktop, again';
-    // The search let go by going to a page: Desktop, its scales as they are.
-    await page.locator('#settings-menu .sm-nav-item[title="Desktop"]').click();
+    current = 'Settings → Devices, again';
+    // The search let go by going to a page: Devices, its scales as they are.
+    await page.locator('#settings-menu .sm-nav-item[title="Devices"]').click();
     await sleep(700);
-    await page.waitForSelector('#sm-pages .sm-page[data-page="__desktop__"] [data-percent]', { timeout: 10000 });
+    await page.waitForSelector('#sm-pages .sm-page[data-page="__devices__"] [data-percent]', { timeout: 10000 });
     const again = await page.evaluate(() => ({
       search: document.querySelector('#sm-search-input').value,
       shown: [...document.querySelectorAll('#sm-pages > .sm-page:not([hidden])')].map(element => element.dataset.page),
-      scales: [...document.querySelectorAll('#sm-pages .sm-page[data-page="__desktop__"] [data-percent]')].map(button => `${button.dataset.percent}${button.classList.contains('active') ? '*' : ''}`),
+      scales: [...document.querySelectorAll('#sm-pages .sm-page[data-page="__devices__"] [data-percent]')].map(button => `${button.dataset.percent}${button.classList.contains('active') ? '*' : ''}`),
       cursor: document.querySelector('#sm-pages .sm-cursor-theme')?.value,
     }));
-    check('a page chosen lets the search go: Desktop alone, its scales as they are, the cursor kept', again.search === '' && again.shown.join() === '__desktop__' && again.scales.length === 5 && again.scales.filter(scale => scale.endsWith('*')).length === 1 && again.cursor === 'E2E-Cursors', again);
+    check('a page chosen lets the search go: Devices alone, its scales as they are, the cursor kept', again.search === '' && again.shown.join() === '__devices__' && again.scales.length === 5 && again.scales.filter(scale => scale.endsWith('*')).length === 1 && again.cursor === 'E2E-Cursors', again);
     await page.screenshot({ path: path.join(out, '4-display.png') });
   } catch (error) {
     details.error = error.stack || String(error);

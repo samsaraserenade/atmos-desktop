@@ -1314,7 +1314,7 @@ export const web = Object.freeze({
 });
 
 /**
- * atmos.shortcuts (1.8): Atmos's keyboard shortcuts as Settings → Keyboard & Mouse
+ * atmos.shortcuts (1.8): Atmos's keyboard shortcuts as Settings → Devices
  * lists them, to show in a plugin's own page (Atmos Browser's new tab
  * shows its own). Read only: what's drawn, nothing that changes a key or
  * says anything about other plugins; Atmos sends the same rows to every

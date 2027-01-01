@@ -60,7 +60,7 @@ export QT_QPA_PLATFORMTHEME=${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}
 
 # The keyboard layout, for Hyprland (hyprland.lua reads these three)
 # and every app (XKB_DEFAULT_* are xkbcommon's own defaults): the one
-# Settings → Keyboard & Mouse chose (display.conf: "keyboard-layout de",
+# Settings → Devices chose (display.conf: "keyboard-layout de",
 # "keyboard-variant nodeadkeys"), else the system's, as the Arch installer or
 # `localectl` set it: /etc/vconsole.conf's XKBLAYOUT (systemd 258 and later),
 # the X11 file localectl writes, or the console's KEYMAP through systemd's

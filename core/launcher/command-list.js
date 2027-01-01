@@ -40,9 +40,17 @@ export const CORE_COMMANDS = Object.freeze([
 /**
  * Power: the Ctrl+Alt+Delete screen (pages/leave.js; where the shell's windows are, to draw it), which has lock,
  * sleep, restart, shut down and log out on it. The launcher lists it alone, found by any of their names
- * (31 Dec 2026: each had a row of its own, beside it).
+ * (31 Dec 2026: each had a row of its own, beside it), and they're inside it: `power sleep`. Those that end what
+ * you're doing are red, and never run by an Enter pressed before they could be read (command-bar.js seenLongEnough).
  */
-const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'leave', about: 'Lock, sleep, restart, shut down or log out (Ctrl+Alt+Delete)', aliases: ['lock', 'sleep', 'suspend', 'logout', 'log-out', 'reboot', 'restart', 'shutdown', 'poweroff', 'power-off'] });
+const POWER_INSIDE = Object.freeze([
+  { id: 'lock', label: 'Lock', about: 'Super+L', glyph: 'lock' },
+  { id: 'sleep', label: 'Sleep', about: 'Locked, and quick to wake', glyph: 'sleep', also: 'suspend' },
+  { id: 'reboot', label: 'Restart', about: 'Restart the computer', glyph: 'restart', also: 'reboot', danger: true },
+  { id: 'shutdown', label: 'Shut down', about: 'Turn the computer off', glyph: 'leave', also: 'shutdown poweroff off', danger: true },
+  { id: 'logout', label: 'Log out', about: 'Back to the login screen', glyph: 'logout', also: 'logout', danger: true },
+].map(Object.freeze));
+const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'leave', about: 'Lock, sleep, restart, shut down or log out (Ctrl+Alt+Delete)', optionalArgs: true, aliases: ['lock', 'sleep', 'suspend', 'logout', 'log-out', 'reboot', 'restart', 'shutdown', 'poweroff', 'power-off'] });
 
 /** `atmos lock` and `atmos sleep`, for scripts and keybinds: done at once (power.cjs), and never listed in the launcher (`suggest`'s `outside`). */
 export const POWER_COMMANDS = Object.freeze([
@@ -63,7 +71,7 @@ const AT_REST = Object.freeze(['terminal', 'files', 'device-monitor', 'settings'
 const TERMINAL_COMMAND = Object.freeze({ name: 'terminal', label: 'Terminal', glyph: 'terminal', args: 'new', about: 'Open the terminal, or a new tab in it', optionalArgs: true });
 
 /** rev/files: Atmos Files, listed only where it is (Linux; `suggest`'s `files`); a folder's path opens a tab there. */
-const FILES_COMMAND = Object.freeze({ name: 'files', label: 'Files', glyph: 'folder', args: 'folder', about: 'Open Atmos Files, or a folder in it', optionalArgs: true });
+const FILES_COMMAND = Object.freeze({ name: 'files', pathOnly: true, label: 'Files', glyph: 'folder', args: 'folder', about: 'Open Atmos Files, or a folder in it', optionalArgs: true });
 
 /**
  * rev/find: fast search (the file index): files in your home by name, as
@@ -190,18 +198,16 @@ export function choosableForUser(row, { typedBy = null, opener = null } = {}) {
 export const SETTINGS_PAGES = Object.freeze([
   { id: 'atmos', label: 'Atmos', about: 'Its version and updates, at the foot of Settings’ pages' },
   { id: 'appearance', label: 'Appearance' },
-  { id: 'desktop', label: 'Desktop', about: 'The taskbar, the clipboard, the screen' },
-  { id: 'system', label: 'System', about: 'Wi-Fi, Bluetooth, sound, power, default apps, storage and this PC' },
-  { id: 'keyboard', label: 'Keyboard & Mouse', about: 'Layout, shortcuts, mouse and cursor' },
+  { id: 'desktop', label: 'Desktop', about: 'The taskbar, windows, glass, the clipboard' },
+  { id: 'system', label: 'System', about: 'Wi-Fi, Bluetooth, power, default apps, storage and this PC' },
+  { id: 'devices', label: 'Devices', about: 'Audio, monitor, mouse, keyboard and its shortcuts',
+    also: 'audio sound output input microphone speakers headphones monitor display screen mouse cursor keyboard layout shortcuts hotkeys' },
   { id: 'extensions', label: 'Plugins' },
 ].map(Object.freeze));
 
 /** What Settings used to have that's elsewhere now: `rev/settings <name>` says where. */
 const SETTINGS_ELSEWHERE = Object.freeze([
   { id: 'browser', label: 'Browser', note: 'Atmos Browser (a plugin of its own, when it’s installed) has its settings on a page of its own, from its menu.' },
-  // Their names until 28 Oct.
-  { id: 'hotkeys', label: 'Hotkeys', note: 'Every shortcut is on Settings → Keyboard & Mouse.' },
-  { id: 'display', label: 'Display', note: 'The screen’s scale is on Settings → Desktop.' },
 ].map(Object.freeze));
 
 // Where Atmos's own commands sit among plugins' (see commandList()).
@@ -276,6 +282,7 @@ function matchTargets(query, targets) {
   return [...starts, ...wordStarts];
 }
 
+/** `target.also`: what else finds it, from three letters. */
 function targetMatches(query, targets) {
   const text = lower(query).trim();
   if (!text) return { starts: [...targets], wordStarts: [] };
@@ -283,7 +290,7 @@ function targetMatches(query, targets) {
   for (const target of targets) {
     const label = lower(target.label), id = lower(target.id);
     if (label.startsWith(text) || id.startsWith(text)) starts.push(target);
-    else if ([...words(label), ...words(id)].some(word => word.startsWith(text))) wordStarts.push(target);
+    else if ([...words(label), ...words(id), ...(text.length >= 3 ? words(target.also) : [])].some(word => word.startsWith(text))) wordStarts.push(target);
   }
   return { starts, wordStarts };
 }
@@ -422,14 +429,16 @@ function commandRow(item, typed = '') {
   // Something to type, or choices to pick from (rev/leave's "Leave X"):
   // Enter gives it a space. The rest run.
   const more = item.takesArgs || (item.source && item.suggests);
+  // Something to choose inside (Files takes a path and offers nothing: "files goes to atmos files lol").
+  const inside = more || (item.optionalArgs && !item.pathOnly);
   return {
     title: titleOf(item),
     glyph: item.glyph || 'command',
     ...(item.settings ? { settings: true } : {}),
     source: item.sourceLabel || '',
     enter: more ? completes(`${name} `, ownedBy(item)) : item.source ? runsPlugin(item, item.source) : runs(item.name),
-    tab: completes(`${name}${more || item.optionalArgs ? ' ' : ''}`, ownedBy(item)),
-    ...(more || item.optionalArgs ? { more: true } : {}),
+    tab: completes(`${name}${inside ? ' ' : ''}`, ownedBy(item)),
+    ...(inside ? { more: true } : {}),
   };
 }
 
@@ -746,6 +755,14 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     return { parsed, rows: rows.length ? rows : [{ note: 'Nothing to choose.' }], ask, options: answer.options };
   }
 
+  if (command.name === 'power') {
+    // By another of its names (`lock `) it's Power itself.
+    const inside = parsed.name === 'power' ? matchTargets(args, POWER_INSIDE) : [];
+    if (!inside.length) return parsed.name === 'power' ? result([{ note: 'Power takes lock, sleep, restart, shut down or log out.' }]) : railed([ownRow(command)]);
+    return result(inside.map(({ id, label, about, glyph, danger = false }) => ({
+      title: label, sub: about, glyph, action: label, danger, enter: runs('power', id), tab: danger ? null : completes(`power ${label.toLowerCase()}`),
+    })));
+  }
   if (command.name === 'screenshot') {
     const found = matchTargets(args, SCREENSHOT_MODES).map(mode => ({
       title: `Screenshot: ${mode.label}`, sub: mode.about, action: 'Take',
@@ -781,7 +798,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     // A path (from / or ~) is passed on as typed: the main process checks it; the bar lists no folders.
     // ("/" also parts a command from its args, so the path is read from the text itself, after the name.)
     const where = String(text).trimStart().replace(/^rev\//i, '').replace(/^\//, '').slice(parsed.name.length).trim();
-    if (!where) return result([{ title: 'Atmos Files', glyph: 'folder', action: 'Open', enter: runs('files'), tab: completes('files ') }]);
+    if (!where) return railed([ownRow(command)]);
     if (where.startsWith('/') || where === '~' || where.startsWith('~/')) {
       return result([{ title: `Open \u201c${where}\u201d`, sub: 'In Atmos Files, in a new tab', action: 'Open', enter: runs('files', where), tab: null }]);
     }

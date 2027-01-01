@@ -81,6 +81,6 @@ fi
 [ -n "${ATMOS_DEV_INSTALL:-}" ] && exit 0
 say "Done."
 note "Restart the computer: it starts on Atmos's lock screen; your password opens Atmos (atmos-setup --login-screen: the login screen instead)."
-note "Your keyboard layout is the system's (localectl); Settings → Keyboard & Mouse changes it."
+note "Your keyboard layout is the system's (localectl); Settings → Devices changes it."
 note "Escape hatch: Ctrl+Alt+F2 is a text console."
 note "To undo: atmos-remove"

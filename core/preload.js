@@ -338,12 +338,12 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // The taskbar, the command bar and Alt+Tab as windows of their own; from the next start.
     setShellWindows: on => ipcRenderer.invoke('display:set-shell-windows', on === true),
   },
-  // Settings → Keyboard & Mouse → Cursor (cursor-theme.cjs), in the Atmos session on Hyprland: the themes, and one chosen.
+  // Settings → Devices → Cursor (cursor-theme.cjs), in the Atmos session on Hyprland: the themes, and one chosen.
   cursor: {
     get: ()     => ipcRenderer.invoke('cursor:get'),
     set: choice => ipcRenderer.invoke('cursor:set', { theme: choice?.theme === undefined ? undefined : String(choice.theme), size: choice?.size === undefined ? undefined : Number(choice.size) }),
   },
-  // Settings → Keyboard & Mouse (keyboard-layout.cjs), in the Atmos session on Hyprland: the layouts, and one chosen.
+  // Settings → Devices (keyboard-layout.cjs), in the Atmos session on Hyprland: the layouts, and one chosen.
   keyboard: {
     get: ()     => ipcRenderer.invoke('keyboard:get'),
     set: choice => ipcRenderer.invoke('keyboard:set', { layout: String(choice?.layout ?? ''), variant: String(choice?.variant ?? '') }),
@@ -400,7 +400,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       toggleMute: () => ipcRenderer.invoke('system:mic:toggle-mute'),
     },
   },
-  // Settings → Keyboard & Mouse (mouse-settings.cjs), in the Atmos session on Hyprland: as it is, and a change.
+  // Settings → Devices (mouse-settings.cjs), in the Atmos session on Hyprland: as it is, and a change.
   mouse: {
     get: ()      => ipcRenderer.invoke('mouse:get'),
     set: changes => {

@@ -104,7 +104,7 @@ test('Atmos Browser\'s own table (its panel\'s keys) agrees with Core\'s (its pa
   assert.ok(compared > 500);
 });
 
-test('Settings → Keyboard & Mouse lists every shortcut once (the commands are the command bar\'s)', async () => {
+test('Settings → Devices lists every shortcut once (the commands are the command bar\'s)', async () => {
   const keymap = await load();
   const sections = keymap.shortcutSections();
   assert.deepEqual(sections.map(section => section.title), ['Atmos', 'Atmos Browser']);
@@ -129,7 +129,7 @@ test('Settings lists the desktop\'s own keys first', async () => {
 
 // Atmos Browser's new tab shows its shortcuts from the same table (the SDK's
 // atmos.shortcuts, from its frame's init): what's drawn, and nothing more.
-test('frames get the shortcuts to show: labels and keys only, the same rows as Settings → Keyboard & Mouse', async () => {
+test('frames get the shortcuts to show: labels and keys only, the same rows as Settings → Devices', async () => {
   const keymap = await load();
   const forFrames = keymap.shortcutsForFrames();
   assert.deepEqual(forFrames.map(section => section.group), ['atmos', 'browser'], 'never the session\'s own keys');

@@ -6,7 +6,7 @@
 //     the plugin never sees them; Tab, Ctrl+Tab and Ctrl+Shift+V are left alone;
 //   - Escape closes what's on top only (a menu over Settings);
 //   - Ctrl+R in a plugin's frame reloads that frame, not Atmos;
-//   - Settings → Keyboard listing the shortcuts (and no commands).
+//   - Settings → Devices listing the shortcuts (and no commands).
 // Usage: node scripts/e2e/keys.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path');
@@ -147,18 +147,18 @@ const check = (name, ok, detail) => {
     await wait(300);
     const afterOne = await ui();
     check('Esc closes the menu over Settings, not Settings', !afterOne.menu && afterOne.settings, afterOne);
-    // Every shortcut: Settings → Keyboard (Hotkeys until 28 Oct; still found by that name).
+    // Every shortcut: Settings → Devices (Hotkeys until 28 Oct; still found by that name).
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('hotkeys'));
     await wait(300);
     await page.screenshot({ path: path.join(out, '02-settings-hotkeys.png') });
     const listed = await page.evaluate(() => ({
       rows: [...document.querySelectorAll('.sm-keys-row')].map(row => [row.querySelector('.sa-label')?.textContent.trim(), [...row.querySelectorAll('kbd, code')].map(key => key.textContent).join(' ')]),
       title: document.querySelector('#sm-pages .sm-page:not([hidden]) .sm-page-title')?.textContent,
-      groups: [...document.querySelectorAll('#sm-pages .sm-page[data-page="__hotkeys__"] .sa-heading')].map(heading => heading.textContent),
+      groups: [...document.querySelectorAll('#sm-pages .sm-page[data-page="__devices__"] .sa-heading')].map(heading => heading.textContent),
       commands: document.querySelectorAll('#settings-menu code').length,
     }));
     report.details.listed = listed.rows.slice(0, 8);
-    check('Settings → Keyboard lists Atmos\'s shortcuts, no app\'s (Atmos Browser\'s are its own to show), and no commands (they\'re the command bar\'s)', listed.title === 'Keyboard & Mouse'
+    check('Settings → Devices lists Atmos\'s shortcuts, no app\'s (Atmos Browser\'s are its own to show), and no commands (they\'re the command bar\'s)', listed.title === 'Devices'
       && listed.rows.some(([label, keys]) => label === 'Launcher' && keys === 'Super')
       && listed.groups.includes('Atmos') && !listed.groups.includes('Atmos Browser')
       && !listed.rows.some(([label]) => label === 'New tab') && listed.commands === 0, listed);

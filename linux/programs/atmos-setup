@@ -309,6 +309,6 @@ fi
 say "Done."
 if [ "$BOOT" = lock ]; then note "Restart the computer: it starts on Atmos's lock screen; your password opens Atmos."
 else note "Restart the computer. At the login screen, sign in: the session is Atmos."; fi
-note "Your keyboard layout is the system's (localectl); Settings → Keyboard & Mouse changes it."
+note "Your keyboard layout is the system's (localectl); Settings → Devices changes it."
 note "Escape hatch: Ctrl+Alt+F2 is a text console."
 note "To undo: atmos-remove"

@@ -61,7 +61,7 @@ function createDevicesMain({ electron, page: _page, ROLE, runProgram: _runProgra
   _page.handle('cursor:set', [ROLE.desktop], async (_event, choice) => {
     try { return { ok: true, ...(await _cursor().set({ theme: typeof choice?.theme === 'string' ? choice.theme : undefined, size: Number.isInteger(choice?.size) ? choice.size : undefined })) }; } catch (error) { return { ok: false, error: error.message }; }
   });
-  // Settings → Keyboard & Mouse (keyboard-layout.cjs): the keyboard layout
+  // Settings → Devices (keyboard-layout.cjs): the keyboard layout
   // for every keyboard, applied at once and kept for the next login
   // (display.conf, which linux/programs/atmos-session reads).
   let _keyboardLayout = null;
@@ -76,7 +76,7 @@ function createDevicesMain({ electron, page: _page, ROLE, runProgram: _runProgra
   _page.handle('keyboard:set', [ROLE.desktop], async (_event, choice) => {
     try { return { ok: true, ...(await _keyboard().set({ layout: typeof choice?.layout === 'string' ? choice.layout : undefined, variant: typeof choice?.variant === 'string' ? choice.variant : '' })) }; } catch (error) { return { ok: false, error: error.message }; }
   });
-  // Settings → Keyboard & Mouse (mouse-settings.cjs, 17 Dec): the pointer's and the wheel's speed and the rest, for
+  // Settings → Devices (mouse-settings.cjs, 17 Dec): the pointer's and the wheel's speed and the rest, for
   // every mouse, applied at once and kept for the next login (display.conf, which linux/hyprland.lua reads).
   let _mouseSettings = null;
   function _mouse() {

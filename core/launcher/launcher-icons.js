@@ -18,6 +18,11 @@ const paths = {
   plugins: '<g fill="currentColor" stroke="none"><rect x="3" y="3" width="8" height="8" rx="2.2"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/></g><path stroke-width="2.6" d="M17 14.3v5.4M14.3 17h5.4"/>',
   // Power; the leave screen's `power` is thin, as the rest there (shared/taskbar-icons.js).
   leave: '<path stroke-width="3.6" d="M6.5 8.1a7.1 7.1 0 1 0 11 0"/><path stroke-width="3.6" d="M12 4.4V9.6"/>',
+  // What's inside Power.
+  lock: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M6.6 10H17.4A2.6 2.6 0 0 1 20 12.6V18.8A2.6 2.6 0 0 1 17.4 21.4H6.6A2.6 2.6 0 0 1 4 18.8V12.6A2.6 2.6 0 0 1 6.6 10ZM10.5 15.7a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z"/><path stroke-width="2.8" d="M7.9 10.6V7.6a4.1 4.1 0 0 1 8.2 0V10.6"/>',
+  sleep: '<path fill="currentColor" stroke-width="2" d="M20 14.6A8.4 8.4 0 1 1 9.4 4A6.9 6.9 0 0 0 20 14.6Z"/>',
+  restart: '<path stroke-width="3.4" d="M18.9 13.4A7 7 0 1 1 16.6 6.7"/><path fill="currentColor" stroke-width="2" d="M19.6 3.6V9.2H14Z"/>',
+  logout: '<path fill="currentColor" stroke="none" d="M6.4 3H11.6V21H6.4A2.8 2.8 0 0 1 3.6 18.2V5.8A2.8 2.8 0 0 1 6.4 3Z"/><path stroke-width="3" d="M14.6 12H20.4M17.4 8.4L20.8 12L17.4 15.6"/>',
   theme: '<g fill="currentColor" stroke="none"><circle cx="12" cy="12" r="4.9"/></g><path stroke-width="2.6" d="M12 2.9v1M12 20.1v1M2.9 12h1M20.1 12h1M5.57 5.57l.7.7M17.73 17.73l.7.7M5.57 18.43l.7-.7M17.73 6.27l.7-.7"/>',
   colour: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 2.6C15.1 6.4 18.9 10 18.9 14.4A6.9 6.9 0 0 1 5.1 14.4C5.1 10 8.9 6.4 12 2.6Z"/>',
   font: '<path stroke-width="3.6" d="M5.2 5.4H18.8M12 5.4V19.4"/>',

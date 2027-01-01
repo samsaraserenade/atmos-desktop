@@ -444,6 +444,26 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(300);
     check('…a second Enter mutes, and says so', (await sound()).at(-1) === 'mute' && await flashed() === 'Muted', await sound());
     await backToTheApp();
+    await sleep(1800);
+
+    // Inside Power (`power lock`). The power commands are a stand-in here: nothing is locked, or shut down.
+    const stood = await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('power:run'); globalThis.__power = []; ipcMain.handle('power:run', (_event, action) => { globalThis.__power.push(action); return { ok: true }; }); return true; });
+    if (stood) {
+      await toggle();
+      await sleep(400);
+      await bar.keyboard.type('power ', { delay: 15 });
+      await sleep(300);
+      state = await barState();
+      check('`power ` lists what is inside it', /^Lock/.test(state.rows[0]) && /^Log out/.test(state.rows.at(-1)) && state.rows.length === 5, state);
+      await bar.screenshot({ path: path.join(out, 'bar-power.png') }).catch(() => {});
+      await bar.keyboard.type('lock', { delay: 15 });
+      await sleep(300);
+      await bar.keyboard.press('Enter');
+      await sleep(300);
+      const asked = await app.evaluate(() => globalThis.__power);
+      check('…and `power lock` locks', asked.join() === 'lock', asked);
+      await backToTheApp();
+    }
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {

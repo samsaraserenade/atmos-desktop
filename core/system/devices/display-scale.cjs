@@ -32,7 +32,7 @@ const SCREEN_NAME = /^[A-Za-z0-9-]{1,32}$/;
 const cursorSizeOk = size => Number.isInteger(size) && size >= CURSOR_MIN && size <= CURSOR_MAX;
 // A scale of your own, in whole percents, as far as hyprland.lua takes one at login (1 to 3).
 const SCALE_MIN = 100, SCALE_MAX = 300;
-// Settings → Keyboard & Mouse (mouse-settings.cjs, 17 Dec): the pointer's speed and the wheel's, whole percents of
+// Settings → Devices (mouse-settings.cjs, 17 Dec): the pointer's speed and the wheel's, whole percents of
 // how Atmos moves them unasked (100: one count a real pixel, the wheel as Hyprland has it); hyprland.lua takes the same.
 const MOUSE_SPEED_MIN = 25, MOUSE_SPEED_MAX = 200, MOUSE_SCROLL_MIN = 25, MOUSE_SCROLL_MAX = 300;
 const percentIn = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
@@ -118,13 +118,13 @@ function readDisplayConf(text) {
     if (theme && CURSOR_THEME_NAME.test(theme[1])) saved.cursorTheme = theme[1];
     const size = /^\s*cursor-size\s+(\d+)\s*$/.exec(line);
     if (size && cursorSizeOk(Number(size[1]))) saved.cursorSize = Number(size[1]);
-    // The keyboard layout (Settings → Keyboard & Mouse; keyboard-layout.cjs), which atmos-session hands Hyprland at login.
+    // The keyboard layout (Settings → Devices; keyboard-layout.cjs), which atmos-session hands Hyprland at login.
     const layout = /^\s*keyboard-layout\s+(\S+)\s*$/.exec(line);
     if (layout && KEYBOARD_LAYOUT_NAME.test(layout[1])) saved.keyboardLayout = layout[1];
     const variant = /^\s*keyboard-variant\s+(\S+)\s*$/.exec(line);
     if (variant && KEYBOARD_VARIANT_NAME.test(variant[1])) saved.keyboardVariant = variant[1];
     if (/^\s*shell-windows\s+0\s*$/.test(line)) saved.shellWindows = false;
-    // The mouse (Settings → Keyboard & Mouse; mouse-settings.cjs), which hyprland.lua sets at login.
+    // The mouse (Settings → Devices; mouse-settings.cjs), which hyprland.lua sets at login.
     const speed = /^\s*mouse-speed\s+(\d+)\s*$/.exec(line);
     if (speed && percentIn(Number(speed[1]), MOUSE_SPEED_MIN, MOUSE_SPEED_MAX)) saved.mouseSpeed = Number(speed[1]);
     const wheel = /^\s*mouse-scroll\s+(\d+)\s*$/.exec(line);

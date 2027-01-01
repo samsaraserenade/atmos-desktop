@@ -52,7 +52,7 @@ function displayConf()
         local scale = tonumber(line:match("^%s*scale%s+(%d+%.?%d*)%s*$"))
         if scale and scale >= 1 and scale <= 3 then saved.scale = scale end
         if line:match("^%s*taskbar%-autohide%s+1%s*$") then saved.autohide = true end
-        -- The main screen, by its connector's name (Settings → Desktop → Screen, with several).
+        -- The main screen, by its connector's name (Settings → Devices → Monitor, with several).
         local screen = line:match("^%s*main%-screen%s+([%w%-]+)%s*$")
         if screen and #screen <= 32 then saved.mainScreen = screen end
         -- The window grid (Settings → Desktop → Windows): its points, display-scale.cjs WINDOW_GRIDS;
@@ -66,7 +66,7 @@ function displayConf()
         if theme and #theme <= 64 then saved.cursorTheme = theme end
         local size = tonumber(line:match("^%s*cursor%-size%s+(%d+)%s*$"))
         if size and size >= CURSOR_MIN and size <= CURSOR_MAX then saved.cursorSize = size end
-        -- The mouse (Settings → Keyboard & Mouse, mouse-settings.cjs): its ranges display-scale.cjs's.
+        -- The mouse (Settings → Devices, mouse-settings.cjs): its ranges display-scale.cjs's.
         local speed = tonumber(line:match("^%s*mouse%-speed%s+(%d+)%s*$"))
         if speed and speed >= 25 and speed <= 200 then saved.mouseSpeed = speed end
         local wheel = tonumber(line:match("^%s*mouse%-scroll%s+(%d+)%s*$"))
@@ -111,7 +111,7 @@ local CURSOR_THEME, CURSOR_SIZE = cursorTheme(DISPLAY)
 if CURSOR_THEME then hl.env("XCURSOR_THEME", CURSOR_THEME, true) end
 hl.env("XCURSOR_SIZE", CURSOR_SIZE, true)
 
--- The keyboard layout atmos-session chose (Settings → Keyboard & Mouse's,
+-- The keyboard layout atmos-session chose (Settings → Devices's,
 -- else the system's: the installer's or `localectl`'s; else us), as
 -- xkbcommon's own XKB_DEFAULT_* variables. Checked again here: only XKB's
 -- characters, up to four layouts. Settings changes it while you're logged
@@ -143,7 +143,7 @@ local KEYBOARD = keyboardLayout()
 -- 0 at 100%, -0.2 at 125%, -1/3 at 150%, -0.5 at 200%. Settings → Display
 -- sends the same with each new scale (display-scale.cjs pointerLua).
 -- (A global so linux/tests/hyprland.test.cjs can check it.)
--- At `speed` % of that (Settings → Keyboard & Mouse; 100 unless saved): hypr.cjs sensitivity.
+-- At `speed` % of that (Settings → Devices; 100 unless saved): hypr.cjs sensitivity.
 function pointerSensitivity(scale, speed)
     return math.max(-1, math.min(1, (speed or 100) / 100 / scale - 1))
 end
@@ -484,7 +484,7 @@ hl.config({
         -- Raw mouse movement, like Windows with "Enhance pointer precision"
         -- off: no acceleration (libinput's flat profile), one count a real
         -- pixel at the saved scale (pointerSensitivity). For every mouse.
-        -- Settings → Keyboard & Mouse changes these (mouse-settings.cjs).
+        -- Settings → Devices changes these (mouse-settings.cjs).
         accel_profile = DISPLAY.mouseAccel and "adaptive" or "flat",
         sensitivity   = pointerSensitivity(DISPLAY.scale, DISPLAY.mouseSpeed),
         scroll_factor = (DISPLAY.mouseScroll or 100) / 100,

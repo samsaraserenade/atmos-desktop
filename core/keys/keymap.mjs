@@ -171,7 +171,7 @@ export function shortcutSections() {
 }
 
 /**
- * What Settings → Keyboard lists (2 Nov): the desktop's keys and Atmos's. An
+ * What Settings → Devices lists (2 Nov): the desktop's keys and Atmos's. An
  * app's are its own to show (Atmos Browser's new tab, shortcutsForFrames).
  */
 export function settingsShortcutSections() {

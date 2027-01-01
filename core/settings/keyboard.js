@@ -1,15 +1,15 @@
 /**
- * Settings → Keyboard & Mouse: the layout, the mouse and cursor, every shortcut.
+ * Settings → Devices: where each device's settings go, the mouse and cursor, the keyboard's layout and every shortcut.
  */
 import { settingsShortcutSections } from '../keys/keymap.mjs';
 import { escapeHtml } from '../shared/escape-html.js';
 import { keysHtml } from './controls.js';
 
-// Settings → Keyboard & Mouse: every keyboard shortcut, from the same table the keys
+// Settings → Devices: every keyboard shortcut, from the same table the keys
 // come from (keymap.mjs). The commands are in the command bar, each with
 // what it does.
-/** Hotkeys: the keyboard's layout (in the session), then every shortcut: into `host` (its page). */
-export function drawHotkeys(host) {
+/** Devices into `host` (its page): a place each for Audio and Monitor (returned: others draw them), the mouse, the keyboard, then every shortcut. */
+export function drawDevices(host) {
   const sections = settingsShortcutSections().map(section => `
     <section class="sa-section" data-group="${escapeHtml(section.group)}">
       <div class="sa-heading">${escapeHtml(section.title)}</div>
@@ -20,12 +20,14 @@ export function drawHotkeys(host) {
         </div>`).join('')}</div>
     </section>`).join('');
   host.classList.add('sm-hotkeys');
-  host.innerHTML = sections;
-  if (window.atmosCore?.keyboard) void _renderKeyboardSection(host);
-  if (window.atmosCore?.mouse) void _renderMouseSection(host);
+  host.innerHTML = `${['audio', 'monitor', 'mouse', 'keyboard'].map(id => `<div data-device="${id}"></div>`).join('')}${sections}`;
+  const place = id => host.querySelector(`[data-device="${id}"]`);
+  if (window.atmosCore?.mouse) void _renderMouseSection(place('mouse'));
+  if (window.atmosCore?.keyboard) void _renderKeyboardSection(place('keyboard'));
+  return { audio: place('audio'), monitor: place('monitor') };
 }
 
-// Settings → Keyboard & Mouse, in the Atmos session on Hyprland: the
+// Settings → Devices, in the Atmos session on Hyprland: the
 // layout every keyboard types with, and its variant (keyboard-layout.cjs
 // applies and saves them; until one is chosen, the system's, as the
 // installer set it). Drawn above the shortcuts once the main process lists
@@ -34,7 +36,7 @@ async function _renderKeyboardSection(page) {
   if (!page) return;
   const section = document.createElement('section');
   section.className = 'sa-section sm-keyboard';
-  page.insertBefore(section, page.querySelector('.sa-section'));
+  page.append(section);
   const state = await window.atmosCore.keyboard.get().catch(error => ({ ok: false, error: error.message }));
   if (!section.isConnected) return;
   if (!state.ok) { section.remove(); return; }
@@ -72,15 +74,14 @@ async function _renderKeyboardSection(page) {
   variant.addEventListener('change', choose);
 }
 
-// Settings → Keyboard & Mouse, in the Atmos session
-// on Hyprland, under Keyboard: every mouse's speed, acceleration, wheel and buttons (mouse-settings.cjs applies and
+// Settings → Devices, in the Atmos session
+// on Hyprland: every mouse's speed, acceleration, wheel and buttons (mouse-settings.cjs applies and
 // saves them); a touchpad's own rows only while one is there. Unchanged, the mouse is as it always was: raw, 1:1.
 async function _renderMouseSection(page) {
   if (!page) return;
   const section = document.createElement('section');
   section.className = 'sa-section sm-mouse';
-  const keyboard = page.querySelector('.sm-keyboard');
-  page.insertBefore(section, keyboard ? keyboard.nextSibling : page.querySelector('.sa-section'));
+  page.append(section);
   const cursor = window.atmosCore?.cursor;
   const [state, pointer] = await Promise.all([
     window.atmosCore.mouse.get().catch(error => ({ ok: false, error: error.message })),

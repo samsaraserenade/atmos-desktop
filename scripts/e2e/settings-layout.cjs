@@ -96,10 +96,15 @@ const server = net.createServer(socket => socket.once('data', data => {
     check('Appearance: System asked nothing; a search for one of its settings draws it and finds it', unasked === 0 && found.join() === 'Bluetooth' && await app.evaluate(() => globalThis.__stand.wifi) === 1, { unasked, found });
     await open('system');
     let seen = await layout();
-    check('System: no line under a section\'s last row', seen.sections >= 5 && !seen.lined.length, seen);
+    check('System: no line under a section\'s last row', seen.sections >= 4 && !seen.lined.length, seen);
     check('System: Updates\' note under its row, not its title', seen.notes.length === 1 && Math.abs(seen.notes[0].left) < 1 && seen.notes[0].gap >= 0 && seen.notes[0].gap < 20, seen.notes);
     check('System: every drop-down shows its text whole', !seen.cut.length, seen.cut);
     await page.screenshot({ path: path.join(out, 'system.png') });
+    await open('devices');
+    const devices = await layout();
+    const headings = await page.evaluate(() => [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-section')].filter(section => section.getClientRects().length).map(section => section.querySelector('.sa-heading').textContent));
+    check('Devices: Audio first (Output and Input in one), no line under a last row, every drop-down whole', headings[0] === 'Audio' && !headings.includes('Microphone') && !devices.lined.length && !devices.cut.length && await page.locator('.ss-audio').count() === 2 && await page.locator('[data-mute]').count() === 2, { headings, devices });
+    await page.screenshot({ path: path.join(out, 'devices.png') });
     const lefts = () => page.evaluate(() => ['.sa-pick-button', '.sa-slider'].map(what => [...document.querySelectorAll(`#sm-pages .sm-page:not([hidden]) ${what}`)].filter(element => element.getClientRects().length).map(element => Math.round(element.getBoundingClientRect().left))));
     const uneven = [];
     for (const width of [1500, 1250, 900, 640]) {
@@ -109,7 +114,8 @@ const server = net.createServer(socket => socket.once('data', data => {
     }
     await page.screenshot({ path: path.join(out, 'narrow.png') });
     await page.setViewportSize({ width: 1500, height: 1500 }); await pause(250);
-    check('System: drop-downs and sliders start on one line, at any width', !uneven.length, uneven);
+    check('Devices: drop-downs and sliders start on one line, at any width', !uneven.length, uneven);
+    await open('system');
     const row = () => page.evaluate(() => [...document.querySelectorAll('.ss-section')].find(section => section.querySelector('.sa-heading').textContent === 'Bluetooth').querySelector('.sa-row').innerText.replace(/\s+/g, ' '));
     const before = await row();
     await page.click('[data-act="set-up"]'); await pause(300);

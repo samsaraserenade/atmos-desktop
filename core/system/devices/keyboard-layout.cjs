@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The keyboard layout (Settings → Keyboard & Mouse), in the Atmos session
+ * The keyboard layout (Settings → Devices), in the Atmos session
  * on Hyprland: one XKB layout and, if you like, one of its variants, for
  * every keyboard.
  *

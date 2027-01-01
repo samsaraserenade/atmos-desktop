@@ -9,8 +9,8 @@
  * Plain pages: a list of them on the left under a search that finds a
  * setting on any page, with Atmos's name, version and updates at its foot
  * (renderAtmos): Appearance (the mode, the accent, the font and Blur, then
- * Bars and Windows, each its opacity and tint), Desktop, System, Keyboard &
- * Mouse and Plugins (approvals, updates, what's available and the sources at
+ * Bars and Windows, each its opacity and tint), Desktop, System,
+ * Devices and Plugins (approvals, updates, what's available and the sources at
  * the top, then the installed plugins by name).
  * Settings is Atmos's alone:
  * a plugin's
@@ -51,24 +51,24 @@ import { managerAttentionCount, refreshPlugins, loadManager } from './manager.js
 import { mountLookControls, LOOK_GROUPS } from '../theme/appearance.js';
 import { listSettingsPanels, mountSettingsPanel, unmountSettingsPanel } from './settings-registry.js';
 import { renderPluginManagerPage } from './plugins.js';
-import { renderDesktopSession, renderScreen, renderRecording } from './desktop.js';
-import { drawHotkeys } from './keyboard.js';
-import { renderSystemPage } from './system.js';
+import { renderDesktopSession, renderMonitor, renderRecording } from './desktop.js';
+import { drawDevices } from './keyboard.js';
+import { renderAudio, renderSystemPage } from './system.js';
 
 // Asked for here by the rest of Atmos.
 export { openPluginCard, openPluginSettings } from './manager.js';
 
 // Static pages, handled directly by _renderNav()/_renderList().
 
-// A static, non-registry page: the taskbar, the clipboard, the screen.
+// A static, non-registry page: the taskbar, windows, glass, the clipboard, recording.
 const _DESKTOP_PAGE_ID = '__desktop__';
 
 // Theme, fonts, glass, the wallpaper.
 const _APPEARANCE_PAGE_ID = '__appearance__';
-// Wi-Fi, Bluetooth, speakers, the microphone, power (settings/system.js, 18 Dec), in the Atmos session.
+// Wi-Fi, Bluetooth, power (settings/system.js, 18 Dec), in the Atmos session.
 const _SYSTEM_PAGE_ID = '__system__';
-// The keyboard's shortcuts (keymap.mjs): Desktop (in the session) and Atmos's.
-const _HOTKEYS_PAGE_ID = '__hotkeys__';
+// Audio, the monitor, the mouse, the keyboard and its shortcuts (31 Dec; Keyboard & Mouse until then).
+const _DEVICES_PAGE_ID = '__devices__';
 
 let _navEl      = null;
 
@@ -80,6 +80,7 @@ let _headerEl   = null;
 // again as it changes, in #settings-menu-list (_renderList).
 let _pagesEl = null;
 let _systemBody = null;     // the System page's, until it's drawn
+let _audioBody = null;      // …and Devices' Audio
 let _pagesDrawn = false;
 let _pagesCleanups = [];
 const _pagesContext = {
@@ -87,7 +88,7 @@ const _pagesContext = {
   onCleanup: fn => _pagesCleanups.push(fn),
 };
 
-const _HOTKEYS_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`;
+const _DEVICES_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>`;
 // Plugins (17 Dec; a box until then): three apps' tiles and a plus where the
 // fourth goes -- something added to Atmos.
 const _PACKAGE_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><path d="M17 13.5v7M13.5 17h7"/></svg>`;
@@ -288,7 +289,7 @@ const _PAGES = {
   [_APPEARANCE_PAGE_ID]: { label: 'Appearance', icon: _APPEARANCE_NAV_ICON, tile: 'appearance' },
   [_DESKTOP_PAGE_ID]: { label: 'Desktop', icon: _DESKTOP_NAV_ICON, tile: 'desktop' },
   [_SYSTEM_PAGE_ID]: { label: 'System', icon: _SYSTEM_NAV_ICON, tile: 'system' },
-  [_HOTKEYS_PAGE_ID]: { label: 'Keyboard & Mouse', icon: _HOTKEYS_NAV_ICON, tile: 'hotkeys' },
+  [_DEVICES_PAGE_ID]: { label: 'Devices', icon: _DEVICES_NAV_ICON, tile: 'devices' },
   [EXTENSIONS_PAGE_ID]: { label: 'Plugins', icon: _PACKAGE_NAV_ICON, tile: 'extensions' },
 };
 const _pageLabel = id => _PAGES[id]?.label || '';
@@ -299,7 +300,7 @@ function _renderNav() {
   _navEl.innerHTML = '';
 
   // Appearance if a stale session value no longer names a page.
-  const validPages = new Set([_APPEARANCE_PAGE_ID, _DESKTOP_PAGE_ID, _HOTKEYS_PAGE_ID, EXTENSIONS_PAGE_ID, _SYSTEM_PAGE_ID]);
+  const validPages = new Set([_APPEARANCE_PAGE_ID, _DESKTOP_PAGE_ID, _DEVICES_PAGE_ID, EXTENSIONS_PAGE_ID, _SYSTEM_PAGE_ID]);
   if (!view.page || !validPages.has(view.page)) {
     view.page = _APPEARANCE_PAGE_ID;
   }
@@ -327,7 +328,7 @@ function _renderNav() {
   item(_APPEARANCE_PAGE_ID);
   item(_DESKTOP_PAGE_ID);
   item(_SYSTEM_PAGE_ID);
-  item(_HOTKEYS_PAGE_ID);
+  item(_DEVICES_PAGE_ID);
   divider();
   const attention = managerAttentionCount();
   item(EXTENSIONS_PAGE_ID, attention ? `<span class="sm-nav-count sm-nav-attention">${attention}</span>` : '');
@@ -440,40 +441,49 @@ function _renderPages() {
   left.append(byCard('theme'), ...sections.querySelectorAll(':scope > .sm-appearance-contribution'));
   right.append(...LOOK_GROUPS.map(group => byCard(group.id)).filter(Boolean));
 
-  // Desktop (29 Oct): the taskbar, the clipboard and the screen (in the session). In the list's order.
+  // Desktop (29 Oct): the taskbar and the clipboard (in the session). In the list's order.
   const desktop = page(_DESKTOP_PAGE_ID);
   const session = doc.createElement('div');
   session.className = 'sm-desktop-session';
   desktop.append(session);
   void renderDesktopSession(session).then(() => {
-    // The clipboard and the screen after it: the taskbar's section stays first.
+    // The clipboard after it: the taskbar's section stays first.
     const clipboard = session.querySelector('.sm-display-clipboard');
     if (clipboard) desktop.append(clipboard);
-    const screen = doc.createElement('div');
-    desktop.append(screen);
-    void renderScreen(screen);
     const recording = doc.createElement('div');
     desktop.append(recording);
     void renderRecording(recording);
   });
   // Drawn once it's shown or searched (_drawSystem): it asks some 40 programs what's connected, and for updates.
   _systemBody = page(_SYSTEM_PAGE_ID);
-  drawHotkeys(page(_HOTKEYS_PAGE_ID));
+  // Audio drawn as System is, once it's looked at; the monitor, the mouse and the keyboard now.
+  const devices = drawDevices(page(_DEVICES_PAGE_ID));
+  _audioBody = devices.audio;
+  void renderMonitor(devices.monitor);
 }
 
 function _unmountPages() {
   for (const cleanup of _pagesCleanups) { try { cleanup(); } catch (_error) { /* best effort */ } }
   _pagesCleanups = [];
   _pagesDrawn = false;
-  _systemBody = null;
+  _systemBody = _audioBody = null;
   _pagesEl?.replaceChildren();
 }
 
+/** System, and Devices' Audio: each asked for when its page is first looked at, or a search is. */
 function _drawSystem() {
-  if (!_systemBody || !(view.searchTerm || view.page === _SYSTEM_PAGE_ID)) return;
-  const body = _systemBody;
-  _systemBody = null;
-  void renderSystemPage(body, _pagesContext, () => { if (view.searchTerm && body.isConnected) _applySearch(); });
+  const wanted = id => view.searchTerm || view.page === id;
+  const again = body => () => { if (view.searchTerm && body.isConnected) _applySearch(); };
+  if (_systemBody && wanted(_SYSTEM_PAGE_ID)) {
+    const body = _systemBody;
+    _systemBody = null;
+    void renderSystemPage(body, _pagesContext, again(body));
+  }
+  if (_audioBody && wanted(_DEVICES_PAGE_ID)) {
+    const body = _audioBody;
+    _audioBody = null;
+    void renderAudio(body).then(again(body));
+  }
 }
 
 /** The page showing: one of the pages drawn once, or the list page (drawn now). */
@@ -585,11 +595,11 @@ export function openPluginManager() {
 // Settings' pages by the names the command bar uses (command-list.js: SETTINGS_PAGES), and their names before 28 Oct.
 // "atmos" (it was a page, then a card) is Atmos's block at the foot of the list.
 const _PAGES_BY_NAME = Object.freeze({
-  appearance: _APPEARANCE_PAGE_ID, desktop: _DESKTOP_PAGE_ID, keyboard: _HOTKEYS_PAGE_ID,
-  extensions: EXTENSIONS_PAGE_ID, display: _DESKTOP_PAGE_ID, scale: _DESKTOP_PAGE_ID, screen: _DESKTOP_PAGE_ID, cursor: _HOTKEYS_PAGE_ID, mouse: _HOTKEYS_PAGE_ID,
-  taskbar: _DESKTOP_PAGE_ID, hotkeys: _HOTKEYS_PAGE_ID,
+  appearance: _APPEARANCE_PAGE_ID, desktop: _DESKTOP_PAGE_ID, devices: _DEVICES_PAGE_ID, keyboard: _DEVICES_PAGE_ID,
+  extensions: EXTENSIONS_PAGE_ID, display: _DEVICES_PAGE_ID, scale: _DEVICES_PAGE_ID, screen: _DEVICES_PAGE_ID, monitor: _DEVICES_PAGE_ID, audio: _DEVICES_PAGE_ID, sound: _DEVICES_PAGE_ID, cursor: _DEVICES_PAGE_ID, mouse: _DEVICES_PAGE_ID,
+  taskbar: _DESKTOP_PAGE_ID, hotkeys: _DEVICES_PAGE_ID,
   system: _SYSTEM_PAGE_ID, wifi: _SYSTEM_PAGE_ID, network: _SYSTEM_PAGE_ID, bluetooth: _SYSTEM_PAGE_ID, battery: _SYSTEM_PAGE_ID,
-  power: _SYSTEM_PAGE_ID, brightness: _SYSTEM_PAGE_ID, microphone: _SYSTEM_PAGE_ID, mic: _SYSTEM_PAGE_ID, speakers: _SYSTEM_PAGE_ID, headphones: _SYSTEM_PAGE_ID, about: _SYSTEM_PAGE_ID, storage: _SYSTEM_PAGE_ID, disk: _SYSTEM_PAGE_ID, defaults: _SYSTEM_PAGE_ID,
+  power: _SYSTEM_PAGE_ID, brightness: _SYSTEM_PAGE_ID, microphone: _DEVICES_PAGE_ID, mic: _DEVICES_PAGE_ID, speakers: _DEVICES_PAGE_ID, headphones: _DEVICES_PAGE_ID, about: _SYSTEM_PAGE_ID, storage: _SYSTEM_PAGE_ID, disk: _SYSTEM_PAGE_ID, defaults: _SYSTEM_PAGE_ID,
 });
 
 /** Settings, opened on a page by name (rev/settings appearance); an unknown name opens where it was. */

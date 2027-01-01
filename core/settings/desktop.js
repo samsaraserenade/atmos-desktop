@@ -1,5 +1,5 @@
 /**
- * Settings → Desktop: the taskbar, windows, glass, the clipboard, the screen and recording.
+ * Settings → Desktop: the taskbar, windows, glass, the clipboard and recording, and Devices' Monitor.
  */
 import { escapeHtml } from '../shared/escape-html.js';
 import { keysHtml, toggleHtml } from './controls.js';
@@ -54,11 +54,11 @@ export async function renderRecording(host) {
   bitrate.addEventListener('change', () => { void save({ bitrate: bitrate.value }); });
 }
 
-// Settings → Desktop → Screen, in the Atmos session on Hyprland (29 Oct; until then Appearance's Scale and Cursor):
+// Settings → Devices → Monitor, in the Atmos session on Hyprland (29 Oct; until then Appearance's Scale and Cursor):
 // the whole screen's scale (display-scale.cjs: at once through Hyprland, kept for the next login; Atmos's own zoom is
 // separate), one of the choices or your own. The Cursor went to Hotkeys → Mouse (17 Dec). Only what a change
 // couldn't do is said, under it.
-export async function renderScreen(host) {
+export async function renderMonitor(host) {
   const here = () => host.isConnected;
   const display = window.atmosCore?.display;
   const scale = display ? await display.get().catch(() => ({ ok: false })) : { ok: false };
@@ -82,15 +82,15 @@ export async function renderScreen(host) {
     rows.unshift(`<div class="sa-row"><span class="sa-label">Main screen</span><span class="sa-control">
       <select class="sa-select sm-main-screen" aria-label="Main screen">${screens.map(({ name, description }) => `<option value="${escapeHtml(name)}"${name === scale.monitor.name ? ' selected' : ''}>${escapeHtml(description ? `${description} (${name})` : name)}</option>`).join('')}</select></span></div>`);
   }
-  host.innerHTML = `<section class="sa-section" data-section="screen" data-keywords="display scale">
-    <div class="sa-heading">Screen</div><div class="sa-card">${rows.join('')}</div>
+  host.innerHTML = `<section class="sa-section" data-section="screen" data-keywords="display screen scale">
+    <div class="sa-heading">Monitor</div><div class="sa-card">${rows.join('')}</div>
     <div class="sm-display-note" role="status" hidden></div></section>`;
   const note = host.querySelector('.sm-display-note');
   const say = (message, error = true) => { note.textContent = message || ''; note.hidden = !message; note.classList.toggle('is-error', !!message && error); };
   host.querySelector('.sm-main-screen')?.addEventListener('change', async event => {
     const result = await display.setMain(event.target.value);
     if (!here()) return;
-    if (result.ok) { void renderScreen(host); return; }
+    if (result.ok) { void renderMonitor(host); return; }
     event.target.value = scale.monitor.name;
     say(result.error);
   });
@@ -101,7 +101,7 @@ export async function renderScreen(host) {
       host.querySelectorAll('[data-percent], .sm-display-custom-value').forEach(control => { control.disabled = true; });
       const result = await display.set(percent);
       if (!here()) return;
-      if (result.ok) { void renderScreen(host); return; }
+      if (result.ok) { void renderMonitor(host); return; }
       host.querySelectorAll('[data-percent], .sm-display-custom-value').forEach(control => { control.disabled = false; });
       say(result.error);
     };

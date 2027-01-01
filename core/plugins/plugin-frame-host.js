@@ -1375,7 +1375,7 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
         // the key itself (never both).
         atmosKeys: atmosKeysForFrames(),
         globalKeys: [..._globalKeyCodes],
-        // The shortcuts to show, as Settings → Keyboard & Mouse lists them (SDK 1.8
+        // The shortcuts to show, as Settings → Devices lists them (SDK 1.8
         // atmos.shortcuts): labels and keys as text, read only, the same for
         // every plugin.
         shortcuts: shortcutsForFrames(),

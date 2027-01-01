@@ -256,6 +256,8 @@ function rowKey(row) {
  * were about to type "leave now").
  */
 function choosableForUser(row) {
+  // Atmos's own destructive rows (power shut down) not after any plugin's text, nor in a bar one opened.
+  if (row?.danger && !row.enter?.run?.source && (opener || typedBy)) return false;
   // command-list.js: also never a row that changes a setting (rev/theme, rev/font…).
   return choosableFor(row, { typedBy, opener });
 }
@@ -624,11 +626,13 @@ function run({ command, target }, go = false) {
       .catch(error => flash(error.message, where));
     return;
   }
-  if (POWER_COMMANDS.some(item => item.name === command)) {
+  // `power sleep`, or `atmos sleep`.
+  const power = command === 'power' ? target : POWER_COMMANDS.some(item => item.name === command) ? command : null;
+  if (power) {
     // Said where the bar was if it can't be done (atmos-lock not installed, say).
     const where = barRect();
     closeBar({ restoreFocus: false, focus: 'back' });
-    window.atmosCore?.power?.(command)
+    window.atmosCore?.power?.(power)
       .then(reply => { if (reply && !reply.ok) flash(reply.error || 'That didn’t work', where); })
       .catch(error => flash(error.message, where));
     return;
@@ -929,6 +933,7 @@ async function runTyped(text) {
   const step = row.enter;
   if (step.run && !step.run.source) {
     if (step.run.command === 'copy') return { ok: true, text: row.title }; // a sum: said, not copied
+    if (row.danger) return { ok: false, text: `${row.title}: that one is only done from the launcher` };
     // The wallpaper says whether it changed (core/system/wallpaper/boot.js: what went wrong, or nothing): waited for,
     // so "done" means done.
     if (step.run.command === 'wallpaper') {
