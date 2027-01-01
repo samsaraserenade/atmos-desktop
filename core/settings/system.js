@@ -2,7 +2,7 @@
  * Settings → System,
  * in the Atmos session: Wi-Fi, Bluetooth, power
  * (the battery, the screen's brightness, the power mode), and (19 Dec) default apps,
- * storage and About this PC, and (20 Dec) Arch's updates. Each section only
+ * storage and About this PC, and updates: Atmos's and Arch's. Each section only
  * where there's something to set: no Wi-Fi card, no Wi-Fi section; no
  * battery, no battery row. What's done goes through the main process
  * (system-settings.cjs: the system's own services); what it couldn't do is
@@ -12,6 +12,7 @@
  * power every half minute), never while a password is being typed.
  */
 import { escapeHtml } from '../shared/escape-html.js';
+import { mountAtmos } from './atmos.js';
 
 const ICONS = {
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
@@ -288,13 +289,17 @@ async function storageSection(host, api) {
   });
 }
 
-// ── Updates: Arch's, through pacman (system-updates.cjs) ────────────────────
+// ── Updates: Atmos's (atmos.js), and Arch's through pacman (system-updates.cjs) ──
 const sizeText = bytes => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
 const agoText = at => { const minutes = Math.round((Date.now() - at) / 60000); return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `at ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
 async function updatesSection(host, api) {
-  let state = await api.get().catch(() => ({ available: false }));
+  let state = await api?.get().catch(() => ({ available: false })) ?? { available: false };
+  const { element, card, say } = section(host, { title: 'Updates', keywords: 'updates update upgrade atmos version pacman arch packages system software' });
+  element.classList.add('ss-updates');
+  card.innerHTML = '<div class="ss-atmos"></div>';
+  mountAtmos(card.firstElementChild);
   if (!state.available) return;
-  const { element, card, say } = section(host, { title: 'Updates', keywords: 'updates update upgrade pacman arch packages system software' });
+  const arch = card.appendChild(card.ownerDocument.createElement('div'));
   let checking = false;
   const draw = () => {
     let summary;
@@ -306,7 +311,7 @@ async function updatesSection(host, api) {
     else summary = `${state.count} update${state.count === 1 ? '' : 's'}${state.download ? ` · ${sizeText(state.download)} to download` : ''}`;
     const may = !checking && !state.stale && state.count > 0 && !state.blocked?.length && !state.refused && !state.error;
     const names = state.count ? state.packages.map(item => item.name).join(', ') : '';
-    card.innerHTML = `<div class="sa-row"><span class="sa-label">Arch Linux<small${names ? ` title="${escapeHtml(names)}"` : ''}>${escapeHtml(summary)}</small></span>
+    arch.innerHTML = `<div class="sa-row"><span class="sa-label">Arch Linux<small${names ? ` title="${escapeHtml(names)}"` : ''}>${escapeHtml(summary)}</small></span>
       <span class="sa-control">${button(checking ? 'Checking…' : 'Check', 'data-updates="check"', { disabled: checking })}${may ? button('Update', 'data-updates="run"') : ''}</span></div>`;
     if (state.error) say(state.error);
     else if (state.blocked?.length) {
@@ -349,7 +354,6 @@ async function aboutSection(host, api) {
     ['Memory', state.memory ? `${memoryText(state.memory)} GB` : null],
     ['System', state.system],
     ['Kernel', state.kernel],
-    ['Atmos', state.atmos],
     ['On for', Number.isFinite(state.uptime) ? uptimeText(state.uptime) : null],
   ].filter(([, value]) => value);
   card.innerHTML = lines.map(([label, value]) => `<div class="sa-row ss-info"><span class="sa-label">${label}</span><span class="sa-control ss-value" title="${escapeHtml(value)}">${escapeHtml(value)}</span></div>`).join('');
@@ -440,7 +444,7 @@ export async function renderSystemPage(host, context, onSection = () => {}) {
     part => powerSection(part, system.power, system.brightness, keep),
     part => defaultsSection(part, system.defaults),
     part => storageSection(part, system.storage),
-    part => system.updates && updatesSection(part, system.updates),
+    part => updatesSection(part, system.updates),
     part => aboutSection(part, system.about),
   ].map(draw => {
     const part = document.createDocumentFragment();

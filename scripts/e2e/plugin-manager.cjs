@@ -280,16 +280,16 @@ const r = { home };
   r['6-pending'] = await s.page.evaluate(async () => (await window.atmosCore.extensionManager.status()).status.pending.length);
 
   // 7. The source's signed index names a newer Atmos: the Atmos button's dot
-  //    and the top of Settings (Atmos's block, above the page list) say so,
+  //    and Settings → System → Updates say so,
   //    with an Update button (not pressed: it runs the installer).
   fs.rmSync(path.join(source, 'sample-0.9.2.atmos'));
   buildIndex(source, key.privateKey, 'Test source', { core: { version: '99.0.0' } });
   await s.page.click('#sm-header-actions [data-manager-action="check"]'); // the Plugins page's own
   await s.page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openAtmosSettings());
-  await waitFor(s.page, () => /Atmos 99\.0\.0 is available/.test(document.getElementById('sm-atmos').textContent));
+  await waitFor(s.page, () => /99\.0\.0 is available/.test(document.querySelector('.ss-atmos')?.textContent));
   await s.page.screenshot({ path: path.join(out, '70-atmos-update.png') });
-  r['7-atmosRow'] = await s.page.evaluate(() => document.querySelector('.sm-manager-row[data-key="atmos"]')?.innerText.replace(/\s+/g, ' ').trim() ?? null);
-  r['7-update'] = await s.page.evaluate(() => !!document.querySelector('.sm-manager-row[data-key="atmos"] [data-manager-action="update-atmos"]'));
+  r['7-atmosRow'] = await s.page.evaluate(() => document.querySelector('.ss-atmos [data-key="atmos"]')?.innerText.replace(/\s+/g, ' ').trim() ?? null);
+  r['7-update'] = await s.page.evaluate(() => !!document.querySelector('.ss-atmos [data-key="atmos"] [data-manager-action="update-atmos"]'));
   r['7-dot'] = await dot(s.page);
   r['errors'] = s.errors;
 

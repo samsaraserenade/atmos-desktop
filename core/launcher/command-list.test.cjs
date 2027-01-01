@@ -152,7 +152,7 @@ test('settings opens Settings, or a page of it', async () => {
   const keyboard = suggest('settings key');
   assert.deepEqual(titles(keyboard), ['Devices']);
   assert.deepEqual(keyboard.rows[0].enter, { run: { command: 'settings', target: 'devices' } });
-  // Atmos's version and updates: at the foot of Settings' pages, no page of their own any more, still found by name.
+  // Atmos's version and updates: on System, no page of their own, still found by name.
   const atmos = suggest('settings atmos');
   assert.deepEqual(titles(atmos), ['Atmos']);
   assert.match(atmos.rows[0].sub, /version and updates/);

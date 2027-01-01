@@ -12,7 +12,7 @@ export const view = {
   scrollEl: null,        // the page, heading and all, scrolls as one
   headerActionsEl: null, // that page's own buttons
   searchEl: null,
-  atmosEl: null,         // Atmos's version and updates, at the foot of the page list (atmos.js)
+  atmosEl: null,         // Atmos's rows in System → Updates (atmos.js), once they're drawn
   appVersion: null,
   page: '__appearance__', // the page showing, kept from one open to the next
   searchTerm: '',        // every page's settings whose names have it are shown, while there's any

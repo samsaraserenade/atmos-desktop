@@ -48,29 +48,6 @@
 .sm-scale-row .sa-control { flex-wrap: wrap; }
 .sa-input.sm-display-custom-value { width: 64px; }
 
-/* ── Atmos at the foot of the page list (settings-menu.js): its name, version and updates. ── */
-/* One line: the version, then the check and the switch, each said by its tooltip. What needs reading (an update, no sandbox) takes a line of its own. */
-.sm-atmos {
-  margin-top: auto; padding: 10px 4px 0 10px; border-top: 1px solid rgba(var(--ink-rgb),.08);
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; transition: background .4s;
-}
-.sm-atmos-body, .sm-atmos-updates { display: contents; }
-.sm-atmos-version { margin-right: auto; font-size: .6rem; color: rgba(var(--ink-rgb),.55); }
-.sm-atmos-number { font-variant-numeric: tabular-nums; color: rgba(var(--ink-rgb),.85); }
-/* What shouldn't wait: the version in the accent (a newer Atmos, no sandbox, no keyring). */
-.sm-atmos:is([data-attention="update"], [data-attention="sandbox"], [data-attention="keyring"]) .sm-atmos-number { color: rgb(var(--ink-rgb)); }
-.sm-atmos.sm-atmos-highlight { background: color-mix(in srgb, rgb(var(--ink-rgb)) 10%, transparent); }
-.sm-atmos-status { display: flex; align-items: center; }
-.sm-atmos[data-attention="check"] .sm-atmos-status .sm-mark { color: rgb(248,113,113); }
-.sm-atmos-status .sm-mark:disabled svg { animation: sm-mark-spin 1s linear infinite; }
-@keyframes sm-mark-spin { to { transform: rotate(360deg); } }
-.sm-atmos-update { order: 1; flex-basis: 100%; min-width: 0; padding: 9px 10px; border: 1px solid rgba(var(--ink-rgb),.15); border-radius: 3px; background: transparent; display: flex; flex-direction: column; gap: 3px; }
-.sm-atmos-update-name { font-size: .64rem; color: rgb(var(--ink-rgb)); }
-.sm-atmos-update-detail { font-size: .58rem; line-height: 1.45; color: rgba(var(--ink-rgb),.55); }
-.sm-atmos-update .sm-manager-actions { margin-top: 5px; flex-wrap: wrap; }
-.sm-atmos-update .sm-trust-error { margin: 2px 0 0; font-size: .6rem; }
-.sm-atmos-updates > .sm-trust-error { order: 1; flex-basis: 100%; margin: 0; font-size: .6rem; }
-
 /* ── Hotkeys page: every keyboard shortcut (keymap.mjs) ───────────────── */
 /* 5 Dec (a tester on 2.0.7): kept on one line, a row's keys ran left over its label in a narrower window or at a
    bigger scale. Now each combination stays whole and they wrap, right-aligned, in at most 60% of the row. */
@@ -268,10 +245,6 @@ html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0
 .sm-nav-item .sm-nav-icon { opacity: .75; }
 .sm-nav-item.active .sm-nav-icon, .sm-nav-item:hover .sm-nav-icon { opacity: 1; }
 .sm-nav-divider { margin: 10px 10px; background: var(--sm-line); }
-.sm-atmos { padding: 12px 6px 0 10px; border-top-color: var(--sm-line); }
-.sm-atmos-version { font-size: .66rem; letter-spacing: .01em; }
-.sm-atmos-app { color: rgba(var(--ink-rgb),.85); font-weight: 600; }
-.sm-atmos-number { color: rgba(var(--ink-rgb),.5); }
 /* The page */
 #settings-menu-scroll { padding-left: 36px; padding-right: 36px; }
 .sm-page-header { padding: 30px 0 22px; }
@@ -280,6 +253,7 @@ html[data-app-scheme="light"] .sm-toggle-thumb { background: #fff; box-shadow: 0
 .sa-heading { font-size: .58rem; font-weight: 500; letter-spacing: .12em; color: rgba(var(--ink-rgb),.45); padding: 0 0 10px; border-bottom: 0; }
 .sa-card > * { border-bottom: 1px solid var(--sm-line); }
 .sa-card > *:first-child { border-top: 1px solid var(--sm-line); }
+.ss-atmos > * + * { border-top: 1px solid var(--sm-line); }
 .sa-row { min-height: 50px; padding: 8px 0; gap: 18px; }
 .sa-label { font-size: .74rem; color: rgba(var(--ink-rgb),.88); letter-spacing: 0; }
 .sa-label small { margin-top: 4px; font-size: .62rem; color: rgba(var(--ink-rgb),.5); }

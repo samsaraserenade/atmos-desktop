@@ -172,7 +172,7 @@ export const SETTINGS_PAGES = Object.freeze([
   { id: 'devices', label: 'Devices', glyph: 'keyboard', about: 'Audio, monitor, mouse, keyboard and its shortcuts',
     also: 'audio sound volume output input microphone speakers headphones monitor display screen scale mouse cursor keyboard layout shortcuts hotkeys' },
   { id: 'extensions', label: 'Plugins', glyph: 'plugins' },
-  { id: 'atmos', label: 'Atmos', glyph: 'info', about: 'Its version and updates, at the foot of Settings’ pages' },
+  { id: 'atmos', label: 'Atmos', glyph: 'info', about: 'Its version and updates, on System' },
 ].map(Object.freeze));
 
 /** What Settings used to have that's elsewhere now: `settings <name>` says where. */

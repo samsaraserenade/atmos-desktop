@@ -17,7 +17,6 @@ function createComputerMain({
   electron, page: _page, ROLE, runProgram: _runProgram, answer: _answer,
   appCatalog: _appCatalog, openInFiles: _openInFiles, runInTerminal: _runInTerminal,
 }) {
-  const { app } = electron;
 
   // About this PC, its drives, and the default apps (system-about.cjs, 19 Dec).
   let _systemAboutMade = null;
@@ -28,7 +27,6 @@ function createComputerMain({
       exists: file => fs.existsSync(file),
       readFile: file => { try { return fs.readFileSync(file, 'utf8').slice(0, 65536); } catch { return null; } },
       os: require('os'),
-      version: app.getVersion(),
       entryFor: id => _appCatalog().entryFor(id),
       listed: id => _appCatalog().list().some(item => item.id === id),
       runsIt: id => { try { const exec = _appCatalog().execFor(id); return typeof exec === 'string' && handlerRuns(exec); } catch { return true; } },

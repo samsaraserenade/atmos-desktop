@@ -37,7 +37,7 @@ test('default apps: listed apps only, set for every type of the group that lists
   const calls = [];
   const mime = { 'image/png': 'Default application for “image/png”: brave-browser.desktop\nRegistered applications:\n\timv.desktop\n\tbrave-browser.desktop\n\tkrita_png.desktop\n', 'image/jpeg': 'Registered applications:\n\timv.desktop\n' };
   const run = async (file, args) => { calls.push(args); return args.length === 3 ? { code: 0, stdout: mime[args[2]] || '', stderr: '' } : { code: 0, stdout: '', stderr: '' }; };
-  const about = A.createSystemAbout({ run, exists: () => true, readFile: () => null, os: {}, version: '1',
+  const about = A.createSystemAbout({ run, exists: () => true, readFile: () => null, os: {},
     entryFor: id => ({ name: id.replace('.desktop', '') }), listed: id => id !== 'krita_png.desktop', runsIt: id => id === 'wine.desktop' });
   const pictures = (await about.defaults.get()).groups.find(group => group.id === 'pictures');
   assert.deepEqual(pictures.apps.map(app => app.id), ['imv.desktop', 'brave-browser.desktop'], 'the hidden helper left out, most types first');

@@ -3,7 +3,7 @@
  * Settings → System's last three sections, read from the system's own tools,
  * never Atmos's (atmos-dont-rebuild-wheel):
  *
- *   about      this PC: CPU, graphics (lspci), memory, the system (os-release), kernel, Atmos's version, how long
+ *   about      this PC: CPU, graphics (lspci), memory, the system (os-release), kernel, how long
  *              it's been on. Read only; the values can be selected and copied.
  *   storage    the drives in use (findmnt --real): how full each is, one row per drive (a drive mounted twice is
  *              shown once), /boot and the EFI partition left out. Open shows it in Files.
@@ -109,11 +109,11 @@ function readGioMime(text) {
 
 /**
  * `run(file, args)` → { code, stdout, stderr } (never throws); `readFile(file)` → text or null; `os` (Node's);
- * `version`: Atmos's. `entryFor(id)` → { name } for an installed app, or null; `runsIt(id)` → whether that app runs
+ * `entryFor(id)` → { name } for an installed app, or null; `runsIt(id)` → whether that app runs
  * what it opens (files-open.cjs handlerRuns); `listed(id)` → whether it's in the app list (not a NoDisplay helper,
  * like Krita's six krita_png-style entries).
  */
-function createSystemAbout({ run, exists, readFile, os, version, entryFor = () => null, runsIt = () => false, listed = () => true }) {
+function createSystemAbout({ run, exists, readFile, os, entryFor = () => null, runsIt = () => false, listed = () => true }) {
   const about = async () => {
     const gpus = exists(LSPCI)
       ? (await Promise.all(['::0300', '::0302', '::0380'].map(kind => run(LSPCI, ['-mm', '-d', kind])))).flatMap(result => (result.code === 0 ? readGpus(result.stdout) : []))
@@ -126,7 +126,6 @@ function createSystemAbout({ run, exists, readFile, os, version, entryFor = () =
       memory: os.totalmem(),
       system: readOsName(readFile('/etc/os-release')),
       kernel: plain(os.release(), 60),
-      atmos: plain(version, 40),
       uptime: Math.round(os.uptime()),
       name: plain(os.hostname(), 64),
     };

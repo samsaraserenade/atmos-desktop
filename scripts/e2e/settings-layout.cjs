@@ -99,6 +99,11 @@ const server = net.createServer(socket => socket.once('data', data => {
     check('System: no line under a section\'s last row', seen.sections >= 4 && !seen.lined.length, seen);
     check('System: Updates\' note under its row, not its title', seen.notes.length === 1 && Math.abs(seen.notes[0].left) < 1 && seen.notes[0].gap >= 0 && seen.notes[0].gap < 20, seen.notes);
     check('System: every drop-down shows its text whole', !seen.cut.length, seen.cut);
+    const updates = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.ss-updates .sa-row')];
+      return { names: rows.map(row => row.querySelector('.sa-label').firstChild.textContent.trim()), check: !!rows[0]?.querySelector('[data-manager-action="check"]'), foot: document.querySelector('.sm-sidebar').lastElementChild.id };
+    });
+    check('System: Updates starts with Atmos (its version, a check), then Arch; nothing under the page list', /^Atmos \d/.test(updates.names[0]) && updates.names.at(-1) === 'Arch Linux' && updates.check && updates.foot === 'sm-nav', updates);
     await page.screenshot({ path: path.join(out, 'system.png') });
     await open('devices');
     const devices = await layout();

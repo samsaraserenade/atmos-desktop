@@ -7,9 +7,8 @@
  * settings module merely to let the user disable that plugin.
  *
  * Plain pages: a list of them on the left under a search that finds a
- * setting on any page, with Atmos's name, version and updates at its foot
- * (renderAtmos): Appearance (the mode, the accent, the font and Blur, then
- * Bars and Windows, each its opacity and tint), Desktop, System,
+ * setting on any page: Appearance (the mode, the accent, the font and Blur, then
+ * Bars and Windows, each its opacity and tint), Desktop, System (Atmos's version and updates among it),
  * Devices and Plugins (approvals, updates, what's available and the sources at
  * the top, then the installed plugins by name).
  * Settings is Atmos's alone:
@@ -42,7 +41,7 @@
 
 import { SETTINGS_ICON } from './settings-icon.mjs';
 import { view, EXTENSIONS_PAGE_ID } from './state.js';
-import { renderAtmos, wireAtmosActions } from './atmos.js';
+import { atmosNeedsYou, renderAtmos } from './atmos.js';
 import { upgradeSelects } from './select-picker.js';
 import { onEscape } from '../keys/shortcuts.js';
 import { openSurfaceWindow, drawTitleBar, surfaceWindowsHere } from '../desktop/surface-window.js';
@@ -101,9 +100,6 @@ const _DESKTOP_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentC
 const _SYSTEM_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10a11 11 0 0 1 15 0"/><path d="M7.5 13.2a6.6 6.6 0 0 1 9 0"/><path d="M10.5 16.4a2.2 2.2 0 0 1 3 0"/><path d="M12 19.5h.01" stroke-width="2.4"/></svg>`;
 // Nav icon for the Appearance page -- a paint brush.
 const _APPEARANCE_NAV_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.37 2.63 14 7l-1.5 4L9 13.5l-3.5 3.5 3.5 3.5L12.5 17l4-1.5 4.37-4.37a2.12 2.12 0 0 0-3-3z"/><path d="M9 13.5 3 21"/></svg>`;
-
-// ── Atmos, at the foot of the page list ───────────────────────────────────
-const APP_NAME = 'ATMOS';
 
 let _versionPromise = null;
 
@@ -170,15 +166,6 @@ function _build() {
         </div>
       </div>
     </div>`;
-  // The search at the top of the page list, nothing over it; Atmos's name with its version and updates at its foot.
-  view.atmosEl = document.createElement('section');
-  view.atmosEl.className = 'sm-atmos';
-  view.atmosEl.id = 'sm-atmos';
-  view.atmosEl.setAttribute('aria-label', 'Atmos version and updates');
-  view.atmosEl.innerHTML = `
-    <div class="sm-atmos-version"><span class="sm-atmos-app">${APP_NAME}</span> <span class="sm-atmos-number">\u2014</span></div>
-    <div class="sm-atmos-body" id="sm-atmos-body"></div>`;
-  view.overlay.querySelector('.sm-sidebar').append(view.atmosEl);
   // Every drop-down here drawn as Appearance → Font is (select-picker.js), Chromium's own list never.
   upgradeSelects(view.overlay);
   // Each slider's track filled in the accent up to its thumb (css/settings-pages.css: --fill), as it's drawn and as it moves.
@@ -221,7 +208,6 @@ function _build() {
     _applySearch();
   });
 
-  wireAtmosActions();
 
   // Esc closes it over Atmos's window; its own window stays, as an app's does.
   onEscape({ priority: 70, isOpen: () => !view.window && view.overlay.classList.contains('open'),
@@ -327,7 +313,7 @@ function _renderNav() {
 
   item(_APPEARANCE_PAGE_ID);
   item(_DESKTOP_PAGE_ID);
-  item(_SYSTEM_PAGE_ID);
+  item(_SYSTEM_PAGE_ID, atmosNeedsYou() ? '<span class="sm-nav-count sm-nav-attention">1</span>' : '');
   item(_DEVICES_PAGE_ID);
   divider();
   const attention = managerAttentionCount();
@@ -466,7 +452,7 @@ function _unmountPages() {
   for (const cleanup of _pagesCleanups) { try { cleanup(); } catch (_error) { /* best effort */ } }
   _pagesCleanups = [];
   _pagesDrawn = false;
-  _systemBody = _audioBody = null;
+  _systemBody = _audioBody = view.atmosEl = null;
   _pagesEl?.replaceChildren();
 }
 
@@ -477,7 +463,7 @@ function _drawSystem() {
   if (_systemBody && wanted(_SYSTEM_PAGE_ID)) {
     const body = _systemBody;
     _systemBody = null;
-    void renderSystemPage(body, _pagesContext, again(body));
+    void renderSystemPage(body, _pagesContext, () => { again(body)(); _showUpdates(); });
   }
   if (_audioBody && wanted(_DEVICES_PAGE_ID)) {
     const body = _audioBody;
@@ -568,23 +554,17 @@ function _redrawKeepingState() {
 
 // ── Public API ───────────────────────────────────────────────────────────
 
-/**
- * Settings, for Atmos's version and updates (the footer's version, the
- * reminder of an update left waiting): they're at the foot of the page list,
- * on every page, so Settings opens where it was, that block lit for a moment.
- */
+/** Settings, for Atmos's version and updates (`settings atmos`, the reminder of an update left waiting): System, at Updates. */
 export function openAtmosSettings() {
-  openSettingsMenu();
-  const light = () => {
-    if (!view.atmosEl?.isConnected) return false;
-    view.atmosEl.classList.remove('sm-atmos-highlight');
-    void view.atmosEl.offsetWidth;
-    view.atmosEl.classList.add('sm-atmos-highlight');
-    setTimeout(() => view.atmosEl.classList.remove('sm-atmos-highlight'), 1600);
-    return true;
-  };
-  // Its own window may still be opening.
-  if (!light()) setTimeout(light, 400);
+  _toUpdates = true;
+  openSettingsPage('system');
+  _showUpdates();
+}
+let _toUpdates = false; // until its section is drawn
+function _showUpdates() {
+  if (!_toUpdates || !view.atmosEl?.isConnected) return;
+  _toUpdates = false;
+  view.atmosEl.closest('.sa-section').scrollIntoView({ block: 'start' });
 }
 
 /** Settings, opened on the plugin manager (the footer's Plugins button). */
@@ -593,7 +573,7 @@ export function openPluginManager() {
 }
 
 // Settings' pages by the names the command bar uses (command-list.js: SETTINGS_PAGES), and their names before 28 Oct.
-// "atmos" (it was a page, then a card) is Atmos's block at the foot of the list.
+// "atmos" is Updates, on System.
 const _PAGES_BY_NAME = Object.freeze({
   appearance: _APPEARANCE_PAGE_ID, desktop: _DESKTOP_PAGE_ID, devices: _DEVICES_PAGE_ID, keyboard: _DEVICES_PAGE_ID,
   extensions: EXTENSIONS_PAGE_ID, display: _DEVICES_PAGE_ID, scale: _DEVICES_PAGE_ID, screen: _DEVICES_PAGE_ID, monitor: _DEVICES_PAGE_ID, audio: _DEVICES_PAGE_ID, sound: _DEVICES_PAGE_ID, cursor: _DEVICES_PAGE_ID, mouse: _DEVICES_PAGE_ID,
