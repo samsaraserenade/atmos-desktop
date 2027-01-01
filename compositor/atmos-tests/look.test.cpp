@@ -131,9 +131,6 @@ TEST("what goes to Lua and to Atmos: an address and fixed words only") {
     CHECK(!actionLua(0x1f, "close') os.execute('x").has_value());
     CHECK(!actionLua(0x1f, "").has_value());
     CHECK(shownLua(0xab) == "if atmosBars and atmosBars.shown then atmosBars.shown('0xab') end");
-    CHECK(snapLayoutsLine(0x2a, 1203.4, 37.6) == "snap-layouts 0x2a 1203 38\n");
-    CHECK(snapLayoutsLine(0x2a, -10.6, 0) == "snap-layouts 0x2a -11 0\n");
-    CHECK(snapLayoutsLeaveLine(0x2a) == "snap-layouts-leave 0x2a\n");
     CHECK(stateOf("maximised") == EState::MAXIMISED);
     CHECK(stateOf("snapped") == EState::SNAPPED);
     CHECK(stateOf("window") == EState::WINDOW);

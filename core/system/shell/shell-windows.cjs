@@ -148,36 +148,6 @@ function snapRect(zone, area) {
 }
 
 /**
- * The snap layouts flyout of an Atmos window's maximise button:
- * split layouts, each part a zone on a 2×2 grid (column, row, and how many of
- * each it spans) that a click snaps the window to. The flyout's page draws
- * them from this; the main process takes back only a zone's name.
- */
-const SNAP_LAYOUTS = Object.freeze([
-  { id: 'columns', label: 'Left / Right', zones: [{ zone: 'left', label: 'Left', at: [1, 1, 1, 2] }, { zone: 'right', label: 'Right', at: [2, 1, 1, 2] }] },
-  { id: 'rows', label: 'Top / Bottom', zones: [{ zone: 'top-half', label: 'Top', at: [1, 1, 2, 1] }, { zone: 'bottom-half', label: 'Bottom', at: [1, 2, 2, 1] }] },
-  { id: 'right-stack', label: 'Left + Right Stack', zones: [{ zone: 'left', label: 'Left', at: [1, 1, 1, 2] }, { zone: 'top-right', label: 'Top right', at: [2, 1, 1, 1] }, { zone: 'bottom-right', label: 'Bottom right', at: [2, 2, 1, 1] }] },
-  { id: 'left-stack', label: 'Left Stack + Right', zones: [{ zone: 'top-left', label: 'Top left', at: [1, 1, 1, 1] }, { zone: 'bottom-left', label: 'Bottom left', at: [1, 2, 1, 1] }, { zone: 'right', label: 'Right', at: [2, 1, 1, 2] }] },
-  { id: 'quad', label: 'Four Way', zones: [{ zone: 'top-left', label: 'Top left', at: [1, 1, 1, 1] }, { zone: 'top-right', label: 'Top right', at: [2, 1, 1, 1] }, { zone: 'bottom-left', label: 'Bottom left', at: [1, 2, 1, 1] }, { zone: 'bottom-right', label: 'Bottom right', at: [2, 2, 1, 1] }] },
-].map(layout => Object.freeze({ ...layout, zones: Object.freeze(layout.zones.map(zone => Object.freeze({ ...zone, at: Object.freeze(zone.at) }))) })));
-
-/**
- * The snap layouts flyout on `screen`: just below the maximise button
- * (`anchor`: the middle of its bottom edge, in layout points), centred on
- * it and kept on the screen; `width`×`height`, what it draws. Below the
- * screen when not shown.
- */
-function snapLayoutsPlace(screen, { shown = false, anchor = { x: 0, y: 0 }, width: drawnWidth = 480, height: drawnHeight = 120 } = {}) {
-  const width = Math.min(fit(drawnWidth, 1, FLYOUT_MAX.width), Math.max(1, Math.round(screen.width) - 2 * BAR_MARGIN));
-  const height = Math.min(fit(drawnHeight, 1, FLYOUT_MAX.height), Math.max(1, Math.round(screen.height) - 2 * BAR_MARGIN));
-  const x = Math.max(BAR_MARGIN, Math.min(Math.round(screen.width) - BAR_MARGIN - width, Math.round(anchor.x - width / 2)));
-  if (!shown) return { x, y: Math.round(screen.height) + OFF_SCREEN, width, height };
-  const below = Math.round(anchor.y) + 4;
-  const y = below + height <= Math.round(screen.height) - BAR_MARGIN ? below : Math.max(BAR_MARGIN, Math.round(screen.height) - BAR_MARGIN - height);
-  return { x, y, width, height };
-}
-
-/**
  * What a click on a native window's taskbar entry does, as on Windows:
  * focused → minimise; minimised → put back; otherwise → bring to the front.
  */
@@ -334,6 +304,6 @@ function checkMessage(table, topic, payload) {
 }
 
 module.exports = {
-  SHELL_TITLES, SURFACES, PER_SCREEN, SCREEN_NAME, kindOf, screenOf, titleOf, surfaceOfTitle, snipPlace, shotPlace, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapLayoutsPlace, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
+  SHELL_TITLES, SURFACES, PER_SCREEN, SCREEN_NAME, kindOf, screenOf, titleOf, surfaceOfTitle, snipPlace, shotPlace, SNAP_ZONES, snapRect, DESKTOP_TITLE, TASKBAR_HEIGHT, OFF_SCREEN, MINIMISED, BAR_SIZE,
   checkFlyout, taskbarPlace, barPlace, switcherPlace, flyoutPlace, taskbarClick, TO_DESKTOP, TO_SHELL, checkMessage,
 };

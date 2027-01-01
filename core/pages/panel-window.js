@@ -10,9 +10,8 @@
  *
  * The title bar is dragged to move the window (Hyprland moves it; to the
  * screen's edge, it snaps: hyprland.lua atmosSnap); its buttons minimise,
- * maximise (Atmos's: above the taskbar; a double-click on the title too;
- * the pointer resting on it shows the snap layouts) and close it. Atmos's own keys typed here do what they
- * do in the desktop window (window-keys.js); Ctrl+R reloads the panel's
+ * maximise (Atmos's: above the taskbar; a double-click on the title too)
+ * and close it. Atmos's own keys typed here do what they do in the desktop window (window-keys.js); Ctrl+R reloads the panel's
  * frame (main's, as in the desktop window).
  *
  * A plugin's settings page has a window for it alone (`info.settings`:
@@ -22,7 +21,6 @@
 import { followLook } from './look.js';
 import { ICON_DATA } from '../shared/icons.js';
 import { forwardAtmosKeys } from '../keys/window-keys.js';
-import { snapLayoutsOnHover } from '../desktop/snap-layouts-hover.js';
 
 const api = window.atmosCore?.panelWindow;
 const body = document.getElementById('panel-body');
@@ -94,8 +92,6 @@ document.addEventListener('keydown', event => {
 });
 // Maximised or snapped: square corners, as Hyprland draws them then (window-look.cjs tellSquare).
 api?.onSquare?.((square, maximised) => { document.documentElement.toggleAttribute('data-square', square); document.documentElement.toggleAttribute('data-maximised', maximised); });
-// The pointer resting on maximise: the snap layouts below it.
-snapLayoutsOnHover(document.querySelector('.panel-titlebar-buttons [data-action="maximise"]'), box => { void api?.snapLayouts?.(box)?.catch?.(() => false); });
 document.querySelector('.panel-titlebar').addEventListener('dblclick', event => {
   if (!event.target.closest('.panel-titlebar-buttons')) void api?.control('maximise');
 });

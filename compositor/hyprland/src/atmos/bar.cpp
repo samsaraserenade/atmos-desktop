@@ -115,12 +115,6 @@ CAtmosBar::CAtmosBar(PHLWINDOW window) : IHyprWindowDecoration(window), m_window
     m_mouseMove   = Event::bus()->m_events.input.mouse.move.listen([this](Vector2D coords, Event::SCallbackInfo&) { onMouseMove(coords); });
     m_mouseButton = Event::bus()->m_events.input.mouse.button.listen([this](IPointer::SButtonEvent e, Event::SCallbackInfo&) { onMouseButton(e); });
 
-    m_snapTimer = makeShared<CEventLoopTimer>(std::nullopt, [this](SP<CEventLoopTimer>, void*) {
-        if (m_hover == EPart::MAXIMISE && m_pressed == EPart::NONE)
-            snapLayouts(true);
-    }, nullptr);
-    g_pEventLoopManager->addTimer(m_snapTimer);
-
     if (window->backend().isX11())
         requestMotif();
 
@@ -139,14 +133,10 @@ CAtmosBar::~CAtmosBar() {
         Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_UNKNOWN);
         g_bars->cursorOwner = nullptr;
     }
-    if (m_snapShown)
-        tellAtmos(snapLayoutsLeaveLine(m_id));
-    for (auto& timer : {m_snapTimer, m_pollTimer}) {
-        if (!timer)
-            continue;
-        timer->cancel();
+    if (m_pollTimer) {
+        m_pollTimer->cancel();
         if (g_pEventLoopManager)
-            g_pEventLoopManager->removeTimer(timer);
+            g_pEventLoopManager->removeTimer(m_pollTimer);
     }
     if (g_bars)
         std::erase_if(g_bars->bars, [this](const auto& bar) { return !bar || bar.get() == this; });
@@ -621,25 +611,6 @@ void CAtmosBar::setHover(EPart part) {
     if (isButton(before) || isButton(part))
         damageEntire();
     setCursor(part);
-    // Resting on maximise: the snap layouts under it (snap-layouts-hover.js), as on Atmos's own windows.
-    if (part == EPart::MAXIMISE && m_pressed == EPart::NONE)
-        m_snapTimer->updateTimeout(std::chrono::milliseconds(SNAP_REST_MS));
-    else {
-        m_snapTimer->updateTimeout(std::nullopt);
-        if (before == EPart::MAXIMISE)
-            snapLayouts(false);
-    }
-}
-
-void CAtmosBar::snapLayouts(bool show) {
-    if (show) {
-        const auto box = assignedBoxGlobal();
-        tellAtmos(snapLayoutsLine(m_id, box.x + buttonLeft(EPart::MAXIMISE, box.w) + BUTTON_WIDTH / 2, box.y + BAR_HEIGHT));
-        m_snapShown = true;
-    } else if (m_snapShown) {
-        tellAtmos(snapLayoutsLeaveLine(m_id));
-        m_snapShown = false;
-    }
 }
 
 void CAtmosBar::onMouseMove(const Vector2D& global) {
@@ -703,8 +674,6 @@ void CAtmosBar::press(uint32_t button, EPart part, const Vector2D& global) {
     if (Desktop::focusState()->window() != window)
         Desktop::focusState()->fullWindowFocus(window, Desktop::FOCUS_REASON_CLICK);
     Desktop::windowState()->raise(window);
-    m_snapTimer->updateTimeout(std::nullopt);
-    snapLayouts(false);
     if (button != MOUSE_LEFT)
         return;
 

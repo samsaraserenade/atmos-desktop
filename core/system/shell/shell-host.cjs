@@ -25,15 +25,13 @@
  */
 const { createKeyboardOwner } = require('./keyboard-owner.cjs');
 const { lua, GAMES_WORKSPACE } = require('../windows/hypr.cjs');
-const { SHELL_TITLES, PER_SCREEN, SCREEN_NAME, kindOf, screenOf, titleOf, surfaceOfTitle, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, SNAP_ZONES, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snapLayoutsPlace, snipPlace, shotPlace, taskbarClick } = require('./shell-windows.cjs');
+const { SHELL_TITLES, PER_SCREEN, SCREEN_NAME, kindOf, screenOf, titleOf, surfaceOfTitle, DESKTOP_TITLE, TASKBAR_HEIGHT, MINIMISED, BAR_SIZE, taskbarPlace, barPlace, switcherPlace, flyoutPlace, snipPlace, shotPlace, taskbarClick } = require('./shell-windows.cjs');
 
 const SAME_COMMAND_MS = 600; // what was just asked of a window isn't asked again before Hyprland can show it
-/** The layouts flyout stays this long once the pointer has left both it and the maximise button (on its way from one to the other). */
-const SNAP_LAYOUTS_LINGER_MS = 200;
 /** A monitor back: this long for Hyprland to set its mode and hand its workspaces back before the shell's windows are looked at. */
 const MONITOR_SETTLE_MS = 1500;
 
-function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onFlyoutGone = () => {}, onBarJoin = () => {}, onScreens = () => {} }) {
+function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = () => ({}), hyprEval, readScreen, model, selfPid = process.pid, warn = console.warn, log = console.log, setTimer = setTimeout, clearTimer = clearTimeout, onFailure = () => {}, onBarJoin = () => {}, onScreens = () => {} }) {
   const windows = new Map();   // surface -> BrowserWindow
   const named = new Map();     // address -> surface, for another screen's: known by its first title
   const lastOn = new Map();    // address -> the screen's id a window was last on
@@ -47,9 +45,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   const bar = { shown: false, on: null, height: BAR_SIZE.height, standing: 0, tall: 0 }; // the command bar's window; how tall its page draws
   let switcherShown = false;                   // Alt+Tab's window
   let switcherSize = { width: 160, height: 160 }; // what its page draws
-  // A flyout's window: a taskbar flyout ('taskbar', above its button, `anchor` and `align`), or an Atmos window's snap
-  // layouts ('snap', below its maximise button, `at`; `snapFor` the window, the pointer over the button or the flyout).
-  const flyout = { shown: false, on: null, owner: null, kind: 'taskbar', anchor: 0, align: 'right', at: { x: 0, y: 0 }, width: 240, height: 120, snapFor: null, overButton: false, overFlyout: false };
+  // A taskbar flyout's window, above its button (`anchor` and `align`).
+  const flyout = { shown: false, on: null, owner: null, anchor: 0, align: 'right', width: 240, height: 120 };
   // A shell popup with the keyboard (the command bar opened for typing, a
   // taskbar flyout): while one is open the keyboard doesn't follow the mouse
   // (hyprland.lua atmosShell.barOpen), or the pointer still over the taskbar
@@ -57,7 +54,6 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
   // 2026, the volume); put back only once none is open, whichever closes first.
   const holdsKeyboard = () => keyboard.has('bar') || keyboard.has('flyout');
   const keyboardHeldLua = () => lua.barOpen(holdsKeyboard());
-  let lingering = null;
   // The windows that cover the whole screen: the snipping tool's overlay and the Ctrl+Alt+Delete screen.
   const covers = { snip: { shown: false }, leave: { shown: false } };
   let shot = null;     // the picture just taken, in the snip's window: { width, height }
@@ -209,7 +205,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     const above = areaOf(flyout.on);
     const taskbarShown = !state.autohide && !fullscreenOn(surface === 'flyout' ? above : areaOf(null));
     if (surface === 'switcher') return switcherPlace(screen, { shown: switcherShown, ...switcherSize });
-    if (surface === 'flyout') return flyout.kind === 'snap' ? snapLayoutsPlace(screen, { ...flyout, anchor: flyout.at }) : place(above, flyoutPlace(above, { ...flyout, taskbarShown }));
+    if (surface === 'flyout') return place(above, flyoutPlace(above, { ...flyout, taskbarShown }));
     if (surface === 'snip' && shot && !covers.snip.shown && !state.fullscreen) return shotPlace(screen, { ...shot, taskbarShown });
     if (covers[surface]) return snipPlace(screen, covers[surface]);
     return null;
@@ -678,10 +674,9 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const window = surfaceWindow('flyout');
       if (!window || !screen) return false;
       keyboard.take('flyout');
-      clearTimer(lingering);
       // One open above another screen's taskbar gives way: that one is told.
       if (from && flyout.owner && flyout.owner !== from && !flyout.owner.isDestroyed()) flyout.owner.send('shell:message', 'flyout', { type: 'hide' });
-      Object.assign(flyout, { shown: true, on: screenOfPage(from), owner: from, kind: 'taskbar', snapFor: null, anchor: Math.round(anchor), align: align === 'left' ? 'left' : 'right' });
+      Object.assign(flyout, { shown: true, on: screenOfPage(from), owner: from, anchor: Math.round(anchor), align: align === 'left' ? 'left' : 'right' });
       placeNow(window, targetFor('flyout'), `${keyboardHeldLua()}; ${lua.focusWindow(window.address)}; ${lua.raiseWindow(window.address)}`);
       return true;
     },
@@ -697,61 +692,11 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       const window = surfaceWindow('flyout');
       const held = holdsKeyboard();
       flyout.shown = false;
-      flyout.snapFor = null;
-      clearTimer(lingering);
       const back = keyboard.letGo('flyout');
       const give = [held ? keyboardHeldLua() : '', focus === 'none' ? '' : giveLua(back)].filter(Boolean).join('; ');
       if (window && screen) placeNow(window, targetFor('flyout'), give);
       else if (give) void hyprEval(give).catch(() => {});
       return true;
-    },
-    /**
-     * An Atmos window's snap layouts (the pointer resting on its maximise
-     * button): the flyout's window just below the button (`anchor`, the
-     * middle of its bottom edge on the screen), not taking the keyboard,
-     * for that window (`address`). It goes once the pointer has left both.
-     */
-    showSnapLayouts({ address, anchor }) {
-      const window = surfaceWindow('flyout');
-      if (!window || !screen || !/^0x[0-9a-f]{1,16}$/.test(address ?? '') || !Number.isFinite(anchor?.x) || !Number.isFinite(anchor?.y)) return false;
-      clearTimer(lingering);
-      const held = holdsKeyboard();
-      keyboard.letGo('flyout'); // a taskbar flyout it takes the window of
-      Object.assign(flyout, { shown: true, on: null, kind: 'snap', at: { x: Math.round(anchor.x), y: Math.round(anchor.y) }, snapFor: address, overButton: true, overFlyout: false });
-      placeNow(window, targetFor('flyout'), held ? `${keyboardHeldLua()}; ${lua.raiseWindow(window.address)}` : lua.raiseWindow(window.address));
-      return true;
-    },
-    /** The pointer over (or off) the maximise button (`part` 'button') or the layouts flyout ('flyout'). */
-    snapLayoutsPointer(part, inside) {
-      if (!flyout.shown || flyout.kind !== 'snap') return false;
-      if (part === 'button') flyout.overButton = inside === true;
-      else if (part === 'flyout') flyout.overFlyout = inside === true;
-      else return false;
-      clearTimer(lingering);
-      if (!flyout.overButton && !flyout.overFlyout) {
-        lingering = setTimer(() => {
-          if (!flyout.shown || flyout.kind !== 'snap' || flyout.overButton || flyout.overFlyout) return;
-          this.hideFlyout('none');
-          onFlyoutGone();
-        }, SNAP_LAYOUTS_LINGER_MS);
-      }
-      return true;
-    },
-    /** The layouts flyout gone at once, if it's shown. */
-    snapLayoutsGone() {
-      if (!flyout.shown || flyout.kind !== 'snap') return false;
-      clearTimer(lingering);
-      this.hideFlyout('none');
-      onFlyoutGone();
-      return true;
-    },
-    /** A zone chosen in the layouts flyout: { address, zone } for the window it's for (the flyout gone), or null. */
-    chooseSnap(zone) {
-      if (!flyout.shown || flyout.kind !== 'snap' || !flyout.snapFor || !SNAP_ZONES.includes(zone)) return null;
-      const address = flyout.snapFor;
-      this.hideFlyout('none');
-      log(`[snap] layouts: ${zone} for ${address}`);
-      return { address, zone };
     },
     openSnip: () => cover('snip').open(),
     showSnip: screen => cover('snip').show(screen),

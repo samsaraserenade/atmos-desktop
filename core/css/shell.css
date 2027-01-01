@@ -324,24 +324,6 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 .clipboard-turn-on { margin-top:12px; }
 
 
-/* ── Snapping ───────────────────────────────────────────────────── */
-/* The snap layouts flyout (pages/flyout.js, kind snap): today's split
-   layouts in a row, each a small screen of zones; the zone under the
-   pointer lit. */
-.snap-layouts { padding:10px; }
-.snap-layouts-row { display:flex; gap:10px; }
-.snap-layout {
-  display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:3px;
-  width:84px; height:54px; padding:4px; box-sizing:border-box;
-  border:1px solid rgba(var(--ink-rgb),.14); border-radius:7px; background:rgba(var(--ink-rgb),.04);
-}
-.snap-zone {
-  min-width:0; min-height:0; margin:0; padding:0; border:0; border-radius:4px; cursor:default;
-  background:rgba(var(--ink-rgb),.16);
-  transition:background-color .12s ease;
-}
-.snap-zone:hover, .snap-zone:focus-visible { background:rgba(var(--ink-rgb),.62); outline:none; }
-
 /* ── The snipping tool's overlay (pages/snip.js) ──────────────────────── */
 /* The frozen screen, a still dim, and one bright box: the area dragged or
    the window under the pointer (its shadow dims everything around it).

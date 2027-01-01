@@ -84,8 +84,6 @@ class CAtmosBar : public IHyprWindowDecoration {
     Vector2D                m_pressAt;
     std::optional<Time::steady_tp> m_lastClick;
     Vector2D                m_lastClickAt;
-    bool                    m_snapShown  = false;
-    SP<CEventLoopTimer>     m_snapTimer;
     SP<CEventLoopTimer>     m_pollTimer;
 
     // What's drawn over the glass: the icon, the title, the buttons, the line below.
@@ -114,7 +112,6 @@ class CAtmosBar : public IHyprWindowDecoration {
     void                    act(std::string_view action);
     void                    setHover(AtmosBars::EPart part);
     void                    setCursor(AtmosBars::EPart part);
-    void                    snapLayouts(bool show);
     void                    pollMotif();
     void                    requestMotif();
     void                    motifAnswered(bool title);

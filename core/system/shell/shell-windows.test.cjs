@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { taskbarPlace, taskbarClick, checkMessage, TO_DESKTOP, TO_SHELL, SHELL_TITLES, MINIMISED, SNAP_ZONES, SNAP_LAYOUTS, snapRect, snapLayoutsPlace } = require('./shell-windows.cjs');
+const { taskbarPlace, taskbarClick, checkMessage, TO_DESKTOP, TO_SHELL, SHELL_TITLES, MINIMISED, snapRect } = require('./shell-windows.cjs');
 
 const SCREEN = { width: 3072, height: 1728 }; // 3840×2160 at 125%
 
@@ -157,23 +157,4 @@ test('snapping\'s zones: halves and quarters of the work area that meet exactly,
   assert.equal(bottom.y + bottom.height, area.y + area.height);
   assert.deepEqual(snapRect('bottom-right', area), { x: right.x, y: bottom.y, width: right.width, height: bottom.height });
   for (const bad of ['middle', '', null, 'toString', '__proto__']) assert.equal(snapRect(bad, area), null, String(bad));
-});
-
-test('the snap layouts: today\'s split layouts, each filling its little screen with zones snapping knows; the flyout below the button, on the screen', () => {
-  assert.deepEqual(SNAP_LAYOUTS.map(layout => layout.id), ['columns', 'rows', 'right-stack', 'left-stack', 'quad']);
-  for (const layout of SNAP_LAYOUTS) {
-    const cells = new Set();
-    for (const { zone, at: [column, row, columns, rows] } of layout.zones) {
-      assert.ok(SNAP_ZONES.includes(zone), zone);
-      for (let c = column; c < column + columns; c++) for (let r = row; r < row + rows; r++) { assert.ok(!cells.has(`${c},${r}`), `${layout.id} overlaps`); cells.add(`${c},${r}`); }
-      // The zone's place on the grid is its part of the screen.
-      const rect = snapRect(zone, { x: 0, y: 0, width: 2, height: 2 });
-      assert.deepEqual([rect.x + 1, rect.y + 1, rect.width, rect.height], [column, row, columns, rows], `${layout.id} ${zone}`);
-    }
-    assert.equal(cells.size, 4, `${layout.id} fills its screen`);
-  }
-  assert.deepEqual(snapLayoutsPlace(SCREEN, { shown: true, anchor: { x: 1000, y: 120 }, width: 480, height: 80 }), { x: 760, y: 124, width: 480, height: 80 });
-  assert.equal(snapLayoutsPlace(SCREEN, { shown: true, anchor: { x: 3060, y: 40 }, width: 480, height: 80 }).x, SCREEN.width - 8 - 480, 'kept on the screen');
-  assert.equal(snapLayoutsPlace(SCREEN, { shown: true, anchor: { x: 1000, y: 1700 }, width: 480, height: 80 }).y, SCREEN.height - 8 - 80, 'no room below: above the screen\'s bottom');
-  assert.equal(snapLayoutsPlace(SCREEN, { shown: false, anchor: { x: 1000, y: 120 } }).y, SCREEN.height + 4000);
 });

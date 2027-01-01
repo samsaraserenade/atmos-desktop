@@ -1,23 +1,19 @@
 'use strict';
 /**
- * The taskbar's flyouts in the main process: one opened, closed and given the keyboard, the snap layouts
- * below a maximise button, and each shell window the size of what it draws
+ * The taskbar's flyouts in the main process: one opened, closed and given the keyboard, and each shell window the size of what it draws
  * (the launcher's and Alt+Tab's too). Where each stands is shell-host.cjs,
  * beside this; the page that draws them is core/pages/flyout.js.
  *
- *   createFlyoutsMain({ page, ROLE, shell, windows, panelWindows, settingsWindow, toShell, hyprEval, ... })
+ *   createFlyoutsMain({ page, ROLE, shell, toShell, ... })
  *     page, ROLE          the gate every channel is registered through
- *     shell(), windows(), panelWindows()   main.js's own, as they are now
- *     settingsWindow      Settings' window's id among the apps' windows
+ *     shell()             main.js's own, as it is now
  *     taskbarPanel, taskbarProgramName, taskbarNativeWindows, openSlotPopup   taskbar-main.cjs's
  *     clipboardHidden()   another flyout, or none: clipboard history isn't showing
- *   → { snapLayoutsOfApp, snapLayoutsGone }   an app's window's, from the title bar the compositor draws; gone at once
  */
-const { lua: hyprLua } = require('../windows/hypr.cjs');
-const { checkFlyout, SNAP_LAYOUTS } = require('./shell-windows.cjs');
+const { checkFlyout } = require('./shell-windows.cjs');
 
 function createFlyoutsMain({
-  page: _page, ROLE, shell: _shell, windows: _windows, panelWindows: _panelWindows, settingsWindow: _SETTINGS_WINDOW, toShell: _toShell, hyprEval: _hyprEval,
+  page: _page, ROLE, shell: _shell, toShell: _toShell,
   taskbarPanel: _taskbarPanel, taskbarProgramName: _taskbarProgramName, taskbarNativeWindows: _taskbarNativeWindows, openSlotPopup: _openSlotPopup,
   clipboardHidden: _clipboardHidden,
 }) {
@@ -54,67 +50,14 @@ function createFlyoutsMain({
     _toShell('flyout', { type: 'show', kind: flyout.kind, data: flyout.data });
     return _shell().showFlyout(flyout);
   });
-  // An Atmos window's snap layouts, just below its maximise button
-  // while the pointer rests there (`button`: its place in the window; null as
-  // the pointer leaves it). Shown for the window the button is in, as the
-  // window model has it, read again first (it may have just been moved); a zone chosen there snaps that window (hyprland.lua
-  // atmosSnap), never one the page names.
-  const _buttonRect = box => (box && [box.x, box.y, box.width, box.height].every(n => Number.isFinite(n) && Math.abs(n) <= 100000) && box.width > 0 && box.height > 0 ? box : null);
-  let _resting = 0; // which rest on a button is the last: one left meanwhile shows nothing
-  async function _snapLayouts(window, button) {
-    if (!_shell() || !window?.address) return false;
-    const box = _buttonRect(button);
-    const resting = ++_resting;
-    if (!box) return _shell().snapLayoutsPointer('button', false);
-    await _windows()?.resync();
-    if (resting !== _resting || !_shell()) return false;
-    window = _windows()?.list().find(item => item.address === window.address);
-    if (!Array.isArray(window?.at)) return false;
-    return _showSnapLayouts(window.address, { x: window.at[0] + box.x + box.width / 2, y: window.at[1] + box.y + box.height });
-  }
-  function _showSnapLayouts(address, anchor) {
-    _resting += 1;
-    const showing = _shell().state().flyout;
-    if (showing.shown && showing.kind === 'snap' && showing.snapFor === address) return _shell().snapLayoutsPointer('button', true);
-    _clipboardHidden();
-    _toShell('flyout', { type: 'show', kind: 'snap', data: { layouts: SNAP_LAYOUTS } });
-    return _shell().showSnapLayouts({ address, anchor });
-  }
-  // The same for an app's window, its title bar Atmos's (drawn by the compositor, through the control channel):
-  // only a native window the window model has, the point on its screen (layout points) where the compositor says.
-  function _snapLayoutsOfApp({ address, at, leave }) {
-    if (!_shell() || !_windows()) return false;
-    const window = _windows().list().find(item => item.address === address);
-    if (!window || window.kind !== 'native') return false;
-    if (leave) return _shell().snapLayoutsPointer('button', false);
-    return _showSnapLayouts(address, at);
-  }
-  _page.handle('panel-window:snap-layouts', [ROLE.panel], (event, button) => _snapLayouts(_panelWindows()?.windowFor(event), button));
-  _page.handle('surface-window:snap-layouts', [ROLE.desktop], (_event, kind, button) => (kind === 'settings' ? _snapLayouts(_panelWindows()?.windowOfId(_SETTINGS_WINDOW), button) : false));
   // A taskbar flyout's window lost the keyboard as it opened: given it back (flyout.js; shell-host.cjs refocusFlyout).
   _page.handle('flyout:refocus', [ROLE.shell], () => _shell()?.refocusFlyout() ?? false);
-  _page.handle('flyout:snap-pointer', [ROLE.shell], (_event, inside) => _shell()?.snapLayoutsPointer('flyout', inside === true) ?? false);
-  _page.handle('flyout:snap', [ROLE.shell], (_event, zone) => {
-    const chosen = _shell()?.chooseSnap(typeof zone === 'string' ? zone : '');
-    if (!chosen) return false;
-    _toShell('flyout', { type: 'hide' });
-    void _hyprEval(hyprLua.snapWindow(chosen.address, chosen.zone)).catch(() => {});
-    return true;
-  });
   _page.handle('flyout:size', [ROLE.shell], (_event, size) => (_drawnSize(size?.width) && _drawnSize(size?.height) ? _shell()?.flyoutSize(size) ?? null : null));
   _page.handle('flyout:close', [ROLE.shell], (_event, focus) => {
     _clipboardHidden();
     _toShell('flyout', { type: 'hide' });
     return _shell()?.hideFlyout(focus === 'none' ? 'none' : 'back') ?? null;
   });
-
-  /** A window taken hold of: the layouts would stay where its button was. */
-  function _snapLayoutsGone() {
-    _resting += 1;
-    return _shell()?.snapLayoutsGone() ?? false;
-  }
-
-  return { snapLayoutsOfApp: _snapLayoutsOfApp, snapLayoutsGone: _snapLayoutsGone };
 }
 
 module.exports = { createFlyoutsMain };

@@ -15,7 +15,6 @@
 import { listenForShortcuts } from '../keys/shortcuts.js';
 import { closeOpenMenu, openMenuOwner } from '../shared/context-menu.js';
 import { setSurfaceDocument } from './surface-document.js';
-import { snapLayoutsOnHover } from './snap-layouts-hover.js';
 
 // The child windows maximised or snapped now (window-look.cjs tellSquare), by kind, and how to draw each again.
 const squareKinds = new Set();
@@ -47,8 +46,6 @@ export function drawTitleBar(doc, kind, { label, iconSvg = '' }) {
   const control = action => { void window.atmosCore?.surfaceWindow?.control?.(kind, action)?.catch?.(() => false); };
   for (const button of bar.querySelectorAll('button[data-action]')) button.addEventListener('click', () => control(button.dataset.action));
   bar.addEventListener('dblclick', event => { if (!event.target.closest('.atmos-surface-titlebar-buttons')) control('maximise'); });
-  // The pointer resting on maximise: the snap layouts below it.
-  snapLayoutsOnHover(bar.querySelector('button[data-action="maximise"]'), box => { void window.atmosCore?.surfaceWindow?.snapLayouts?.(kind, box)?.catch?.(() => false); });
   doc.body.prepend(bar);
   return bar;
 }

@@ -406,13 +406,6 @@ function createPanelWindowHost({
     },
     /** The page of a panel's window ({ contents, adopted }: an adopted one's is the desktop page's child), or null. */
     pageOf: id => { const entry = open.get(id); return entry && !entry.win.isDestroyed() ? { contents: entry.contents, adopted: entry.adopted === true } : null; },
-    /** The window model's window for the sender's own window (its title bar's snap layouts), or null. */
-    windowFor(event) {
-      const found = entryOf(event?.sender);
-      return found && !found[1].adopted ? windowOf(found[0]) : null;
-    },
-    /** The window model's window for one the desktop page made (`adopt`: Settings'), or null. */
-    windowOfId: id => (open.get(id)?.adopted ? windowOf(id) : null),
     /**
      * What its own page shows in its title bar: { id, label, ref, icon, app (its engine here too), titleBar (its panel is it), web (its web pages here), settings }.
      */

@@ -1078,8 +1078,7 @@ test('the taskbar\'s corners are square, the overlays\' and panels\' round: no l
 
 // Snapping (atmosSnap), run on stand-in windows that follow what's
 // dispatched: the keys, a drag to the screen's edges seen through the left
-// button's pass-through binds and the compositor's drag calls, the layouts flyout's
-// zones (hypr.cjs snapWindow), Super+D.
+// button's pass-through binds and the compositor's drag calls, Super+D.
 test('snapping: Super and the arrows, a drag to the screen\'s edges with the preview said as it changes, back to its size when dragged off; Super+D', options, () => {
   const { lua: built } = require('../../core/system/windows/hypr.cjs');
   const luaString = text => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
@@ -1172,7 +1171,8 @@ step('to the top', function() cursor = { x = 1700, y = 200 }; drag(foot, { { 160
 step('off the top', function() cursor = { x = 1500, y = 10 }; drag(foot, { { 1500, 300 }, { 1500, 600 } }) end)
 step('to a bottom corner', function() cursor = { x = 900, y = 900 }; drag(foot, { { 400, 1500 }, { 0, 1727 } }) end)
 step('there and back', function() cursor = { x = 300, y = 850 }; drag(foot, { { 0, 600 }, { 700, 600 } }) end)
-step('layouts flyout', function() run(${luaString(built.snapWindow('0xb2', 'bottom-right'))}) end)
+-- Music in a quarter, for what follows.
+atmosSnap.snap(music, 'bottom-right')
 step('area narrower', function() run(${luaString(built.workArea({ x: 0, y: 0, width: 2782, height: 1674 }))}) end)
 step('super d', function() active = music; key('D') end)
 step('super d again', function() active = desktop; key('D') end)
@@ -1230,7 +1230,6 @@ step('strip again', function() active = taskbar; key('D') end)
   assert.equal(lines['to a bottom corner'], `${snapped('0xb1', 0, 837, 1536, 837)} preview 8,845 1520x821 10,away`);
   assert.equal(lines['there and back'], 'window.resize 0xb1 1000,600|window.move 0xb1 505,587 preview 8,8 1520x1658 10,away',
     'from a quarter to the edge and away before letting go: the preview comes and goes, and it\'s dragged off (its size back), not snapped');
-  assert.equal(lines['layouts flyout'], snapped('0xb2', 1536, 837, 1536, 837), 'a zone from the layouts flyout (an Atmos window\'s, Music\'s)');
   assert.equal(lines['area narrower'], 'window.resize 0xb2 1391,837|window.move 0xb2 1391,837', 'the work area narrower: a snapped window follows to its part of it');
   assert.equal(lines['log click'], '0', 'a plain click logs nothing');
   assert.equal(lines['log drag'], 'foot (0xb1) snapped to left: true (0,0 1391x1674)');

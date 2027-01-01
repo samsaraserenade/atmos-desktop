@@ -7,10 +7,7 @@
  * dev-install.sh's reload come this way; and a folder another app opens
  * with Atmos Files (its desktop entry runs `atmos-control open-folder
  * <URI>`: one line "open-folder file:///…" or "open-folder /…", checked
- * in main.js before Files goes there); and the title bars Atmos puts on
- * apps' windows (Atmos's compositor, compositor/hyprland/src/atmos, which
- * writes here itself) say the pointer resting on a window's maximise button and leaving
- * it ("snap-layouts 0x… x y", "snap-layouts-leave 0x…"): its snap layouts.
+ * in main.js before Files goes there).
  * Anything else written there is ignored.
  *
  * Opened read-write so it never waits for a writer and never ends when one
@@ -37,8 +34,6 @@ const CONTROL_COMMANDS = Object.freeze(['play-pause', 'next', 'previous', 'reloa
   'square',
   // Windows moved or resized, and still again (hyprland.lua atmosMoved): the same.
   'moved',
-  // A window taken hold of by its title (hyprland.lua atmosSnap.began): the snap layouts go.
-  'grabbed',
   // The main screen has another size (hyprland.lua atmosScreens): laid out again.
   'screens',
   // Super+V (hyprland.lua): clipboard history (clipboard-history.cjs), opened or closed.
@@ -76,11 +71,6 @@ const installLine = line => line.startsWith(INSTALL) && line.length <= INSTALL.l
 const DO = /^do ([a-z0-9]{6,24}) ([^\s\u0000-\u001f\u007f][^\u0000-\u001f\u007f]{0,499})$/;
 const WALLPAPER_FILE = /^wallpaper-file ([a-z0-9]{6,24}) (\/[^\u0000-\u001f\u007f]{1,4095})$/;
 
-// An app's window's maximise button (the compositor's title bar): the pointer resting on it, the snap layouts' place
-// below it in layout points; and the pointer gone from it. A window's address, two integers; nothing else.
-const SNAP_LAYOUTS = /^snap-layouts (0x[0-9a-f]{1,16}) (-?\d{1,6}) (-?\d{1,6})$/;
-const SNAP_LAYOUTS_LEAVE = /^snap-layouts-leave (0x[0-9a-f]{1,16})$/;
-
 /**
  * What's been written, line by line: { commands, rest }, `rest` being a line
  * not finished yet (at most MAX_LINE characters of it kept). Only the known
@@ -92,18 +82,10 @@ function readCommands(text, rest = '') {
   const commands = [];
   for (const raw of lines) {
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-    if (DO.test(line) || WALLPAPER_FILE.test(line) || openFolderLine(line) || installLine(line) || SNAP_LAYOUTS.test(line) || SNAP_LAYOUTS_LEAVE.test(line)) commands.push(line);
+    if (DO.test(line) || WALLPAPER_FILE.test(line) || openFolderLine(line) || installLine(line)) commands.push(line);
     else if (CONTROL_COMMANDS.includes(line.trim())) commands.push(line.trim());
   }
   return { commands, rest: unfinished };
-}
-/** A snap-layouts command: { address, at: { x, y } } or { address, leave: true }; null for any other command. */
-function snapLayoutsOf(command) {
-  if (typeof command !== 'string') return null;
-  const shown = SNAP_LAYOUTS.exec(command);
-  if (shown) return { address: shown[1], at: { x: Number(shown[2]), y: Number(shown[3]) } };
-  const left = SNAP_LAYOUTS_LEAVE.exec(command);
-  return left ? { address: left[1], leave: true } : null;
 }
 /** A line from the `atmos` command: { id, text } ("do") or { id, file } ("wallpaper-file"); null for any other. */
 function atmosCommandOf(command) {
@@ -185,4 +167,4 @@ function fileReplaced(before, now) {
 }
 
 module.exports = {
-  atmosCommandOf, replyPath, writeReply, openFolderOf, installFileOf, snapLayoutsOf, CONTROL_COMMANDS, controlPath, readCommands, listenForControl, stampFile, fileReplaced };
+  atmosCommandOf, replyPath, writeReply, openFolderOf, installFileOf, CONTROL_COMMANDS, controlPath, readCommands, listenForControl, stampFile, fileReplaced };

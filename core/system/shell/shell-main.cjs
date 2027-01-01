@@ -41,8 +41,6 @@ function createShellMain({
         _relaunchAtmos();
         app.quit();
       },
-      // The snap layouts flyout gone by itself (the pointer left it): its page emptied.
-      onFlyoutGone: () => { _clipboardHidden(); _toShell('flyout', { type: 'hide' }); },
       // The launcher standing on the taskbar (or not): the taskbar draws no edge under it.
       onBarJoin: (join, onTaskbar, screen) => {
         _shellCache.set('bar-join', { join, onTaskbar, screen });

@@ -12,11 +12,6 @@
  *              the main process puts over this one (taskbar-main.cjs _openSlotPopup);
  *              this draws the glass under it, its size, and leaves the
  *              keyboard and closing to the main process
- *   snap       an Atmos window's snap layouts, below its maximise
- *              button while the pointer rests there: today's split layouts,
- *              each part a zone a click snaps that window to; it never takes
- *              the keyboard, and goes once the pointer has left it and the
- *              button (shell-host.cjs)
  *   clipboard  clipboard history (Super+V; clipboard-main.cjs, clipboard-history.cjs),
  *              above the taskbar's right end: what was copied, newest
  *              first; Enter or a click pastes one in the window that had
@@ -120,21 +115,6 @@ function clipboard(data) {
   clipboardList(data);
 }
 
-// The snap layouts (shell-windows.cjs SNAP_LAYOUTS, from the main process): each a 2×2 grid of zones.
-const CELL = value => Number.isInteger(value) && value >= 1 && value <= 2;
-function snapLayouts(data) {
-  root.classList.add('snap-layouts');
-  root.setAttribute('aria-label', 'Snap layouts');
-  const layouts = (Array.isArray(data?.layouts) ? data.layouts : []).filter(layout => Array.isArray(layout?.zones));
-  root.innerHTML = `<div class="snap-layouts-row">${layouts.map(layout => `
-    <div class="snap-layout" role="group" aria-label="${escapeHtml(layout.label)}">${layout.zones.filter(zone => Array.isArray(zone.at) && zone.at.every(CELL)).map(zone => `
-      <button type="button" class="snap-zone" data-zone="${escapeHtml(zone.zone)}" aria-label="${escapeHtml(`${layout.label}: ${zone.label}`)}"
-        style="grid-column:${zone.at[0]} / span ${zone.at[2]};grid-row:${zone.at[1]} / span ${zone.at[3]}"></button>`).join('')}
-    </div>`).join('')}</div>`;
-}
-root.addEventListener('pointerenter', () => { if (kind === 'snap') void core?.flyout?.snapPointer(true); });
-root.addEventListener('pointerleave', () => { if (kind === 'snap') void core?.flyout?.snapPointer(false); });
-
 core?.shellLink?.onMessage((topic, payload) => {
   if (topic !== 'flyout') return;
   // Clipboard history changed while it's open: redrawn in place.
@@ -151,10 +131,9 @@ core?.shellLink?.onMessage((topic, payload) => {
     root.style.height = `${payload.data.height}px`;
     return;
   }
-  if (kind !== 'snap') grace.opened(); // the snap layouts never take the keyboard
+  grace.opened();
   if (kind === 'windows' && payload.data) windows(payload.data);
   else if (kind === 'app' && payload.data) appMenu(payload.data);
-  else if (kind === 'snap' && payload.data) snapLayouts(payload.data);
   else if (kind === 'clipboard' && payload.data) clipboard(payload.data);
 });
 root.addEventListener('click', event => {
@@ -168,9 +147,6 @@ root.addEventListener('click', event => {
     else if (target.hasAttribute('data-turn-on')) void core?.clipboardHistory?.setOn(true);
     return;
   }
-  // A zone of a snap layout: the window it's for goes there (the main process knows which).
-  const zone = event.target.closest('.snap-zone');
-  if (zone && kind === 'snap') { void core?.flyout?.snap(zone.dataset.zone); return; }
   const item = event.target.closest('.taskbar-window-item');
   if (!item) return;
   // The window chosen takes the keyboard (the main process does as the taskbar would).

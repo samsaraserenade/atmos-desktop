@@ -13,7 +13,7 @@ const { createPluginPreferences } = require('./plugins/plugin-preferences.cjs');
 const { createPluginCatalog } = require('./plugins/plugin-catalog.cjs');
 const { createPluginTrust } = require('./plugins/plugin-trust.cjs');
 const { resolveDependencies, dependentsOf, refOf } = require('./plugins/plugin-dependencies.cjs');
-const { controlPath, listenForControl, stampFile, openFolderOf, installFileOf, snapLayoutsOf, atmosCommandOf, writeReply } = require('./system/command/session-control.cjs');
+const { controlPath, listenForControl, stampFile, openFolderOf, installFileOf, atmosCommandOf, writeReply } = require('./system/command/session-control.cjs');
 const { terminalEnv } = require('./system/terminal/terminal-host.cjs');
 const { createTerminalMain } = require('./system/terminal/terminal-main.cjs');
 const { createSnipMain } = require('./system/snip/snip-main.cjs');
@@ -344,9 +344,6 @@ function createWindow() {
       // A .atmos file opened from another app (atmos-extension-install.desktop): Files shows it, and installs it (preview.js).
       const extensionFile = installFileOf(command);
       if (extensionFile !== null) { void _filesMain.openFromApp(extensionFile, { asTyped: true }); return; }
-      // An app's window's maximise button, in the title bar Atmos's compositor puts on it: its snap layouts.
-      const snap = snapLayoutsOf(command);
-      if (snap) { _snapLayoutsOfApp(snap); return; }
       if (command === 'reload') _reloadAtmos(win);
       // The snipping tool's keys; "-ready": hyprland.lua has hidden the pointer already (atmosSnip), so no wait.
       else if (command.startsWith('snip')) {
@@ -360,7 +357,6 @@ function createWindow() {
       // A window's corners went square or round in Hyprland (maximised, snapped, back: hypr.cjs squareSignal):
       // the window list read again, so its page draws its edge for it (_windowLook.tellSquare). Or windows moved.
       else if (command === 'square' || command === 'moved') void _windows?.resync();
-      else if (command === 'grabbed') _snapLayoutsGone();
       else if (command === 'screens') _layOut();
       // Super+V: clipboard history, opened or closed (with the shell's windows only: it's drawn in one).
       else if (command === 'clipboard') _toggleClipboard();
@@ -1073,10 +1069,9 @@ const _toShell = (topic, payload) => {
   for (const contents of _roles.contentsOf([ROLE.shell])) contents.send('shell:message', topic, payload);
 };
 
-// ── The taskbar's flyouts, and snap layouts (system/shell/flyouts-main.cjs) ───
-const { snapLayoutsOfApp: _snapLayoutsOfApp, snapLayoutsGone: _snapLayoutsGone } = createFlyoutsMain({
-  page: _page, ROLE, shell: () => _shell, windows: () => _windows, panelWindows: () => _panelWindows, settingsWindow: _SETTINGS_WINDOW,
-  toShell: _toShell, hyprEval: _hyprEval,
+// ── The taskbar's flyouts (system/shell/flyouts-main.cjs) ───
+createFlyoutsMain({
+  page: _page, ROLE, shell: () => _shell, toShell: _toShell,
   taskbarPanel: _taskbarPanel, taskbarProgramName: _taskbarProgramName, taskbarNativeWindows: _taskbarNativeWindows, openSlotPopup: _openSlotPopup,
   clipboardHidden: () => _clipboardHidden(),
 });

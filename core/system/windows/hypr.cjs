@@ -281,11 +281,9 @@ function workArea({ x, y, width, height }) {
 }
 /**
  * Snapped to a part of the work area (hyprland.lua atmosSnap: the same
- * names): a half, a quarter, or "top", maximised. The layouts flyout of an
- * Atmos window's maximise button.
+ * names): a half, a quarter, or "top", maximised.
  */
 const SNAP_ZONES = Object.freeze(['left', 'right', 'top', 'top-half', 'bottom-half', 'top-left', 'top-right', 'bottom-left', 'bottom-right']);
-const snapWindow = (addr, zone) => withWindow(addr, `if atmosSnap and atmosSnap.snap then atmosSnap.snap(w, '${oneOf(zone, SNAP_ZONES, 'a snap zone')}') end`);
 const closeWindow = addr => withWindow(addr, 'hl.dispatch(hl.dsp.window.close({ window = w }))');
 /**
  * Paste in a window (clipboard history, Super+V: clipboard-history.cjs
@@ -449,5 +447,5 @@ function windowGrid(points) {
 module.exports = {
   ADDRESS, SPECIAL_WORKSPACES, GAMES_WORKSPACE, TASKBAR_HEIGHT, HYPRCTL, OWN_HYPRCTL, hyprctlOn,
   DESKTOP_ID, SNAP_ZONES, ATMOS_ROLES, PID_MAX,
-  lua: { underAll, squareWindow, noBlurWindow, blurWindow, snapWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, pointerAgain, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
+  lua: { underAll, squareWindow, noBlurWindow, blurWindow, scale, mainScreen, pointer, keyboard, reserved, windowGrid, cursorVisible, luaReport, focusWindow, pointerAgain, canvasGrab, canvasZoom, canvasFit, orderRead, orderGo, orderUndo, showDesktop, launcherShape, raiseWindow, maximiseWindow, placeOnOpen, placeUnlessOpened, squareSignal, workArea, rescue, shellPaused, blur, corners, mouse, shadow, barStyle, closeWindow, paste, pinWindow, placeWindow, keepWindow, registerAtmos, forgetAtmos, switcherKeys, leaveOpen, barOpen, fullscreen, toWorkspace, launchApp },
 };

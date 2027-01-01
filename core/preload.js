@@ -120,8 +120,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     name: kind => { try { return ipcRenderer.sendSync('surface-window:name', String(kind)); } catch { return null; } },
     // Its window's buttons, and bringing it forward when opened again (Settings'): minimise, maximise, close, focus.
     control: (kind, action) => ipcRenderer.invoke('surface-window:control', String(kind), String(action)),
-    // Its maximise button's snap layouts: the pointer resting on it (the button's place in the window), or gone (null).
-    snapLayouts: (kind, button) => ipcRenderer.invoke('surface-window:snap-layouts', String(kind), plainRect(button)),
     // One of them maximised or snapped (Settings'): its corners square, or round again; `maximised`: filling the work area.
     onSquare: on('surface-window:square', (kind, square, maximised) => [String(kind), square === true, maximised === true]),
   },
@@ -133,8 +131,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     open: (id, options = {}) => ipcRenderer.invoke('panel-window:open', String(id), { newTab: options?.newTab === true, path: typeof options?.path === 'string' ? options.path : null }),
     info: () => ipcRenderer.invoke('panel-window:info'),
     control: action => ipcRenderer.invoke('panel-window:control', String(action)),
-    // Its maximise button's snap layouts: the pointer resting on it (the button's place in the window), or gone (null).
-    snapLayouts: button => ipcRenderer.invoke('panel-window:snap-layouts', plainRect(button)),
     // Maximised or snapped (or fullscreen): its corners square, as Hyprland's (true), or round again (false); `maximised`: filling the work area.
     onSquare: on('panel-window:square', (square, maximised) => [square === true, maximised === true]),
     // Its mode: 'window' or 'fullscreen' (its title bar hidden).
@@ -187,9 +183,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     close: (focus = 'back') => ipcRenderer.invoke('flyout:close', focus === 'none' ? 'none' : 'back'),
     // It lost the keyboard as it opened (Hyprland settling): given it back, once.
     refocus: () => ipcRenderer.invoke('flyout:refocus'),
-    // The snap layouts flyout: the pointer over it or not; a zone chosen for the window it's for.
-    snapPointer: inside => ipcRenderer.invoke('flyout:snap-pointer', inside === true),
-    snap: zone => ipcRenderer.invoke('flyout:snap', String(zone)),
   },
   // A slot's small panel (slot.html): how tall what it draws is.
   slotPopup: { size: height => ipcRenderer.invoke('slot-popup:size', Number(height)) },

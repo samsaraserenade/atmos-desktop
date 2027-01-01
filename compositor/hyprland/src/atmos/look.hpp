@@ -40,7 +40,6 @@ namespace AtmosBars {
     constexpr double RESIZE_CORNER    = 20;  // along the top, this near an end: the corner
     constexpr int    DOUBLE_CLICK_MS  = 500; // Chromium's on Linux (a double-click on Atmos's bar maximises)
     constexpr double DOUBLE_CLICK_SLOP = 4;  // points the second click may be from the first
-    constexpr int    SNAP_REST_MS     = 400; // snap-layouts-hover.js RESTING_MS
 
     enum class EPart : uint8_t {
         NONE,
@@ -235,18 +234,6 @@ namespace AtmosBars {
     /** The Lua for a bar that has just appeared (hyprland.lua atmosBars.shown: kept on the screen). */
     inline std::string shownLua(uintptr_t window) {
         return std::format("if atmosBars and atmosBars.shown then atmosBars.shown('{}') end", address(window));
-    }
-
-    /**
-     * Atmos's control channel (session-control.cjs): the snap layouts under
-     * a window's maximise button, at a point in layout coordinates, and
-     * the pointer gone from it.
-     */
-    inline std::string snapLayoutsLine(uintptr_t window, double x, double y) {
-        return std::format("snap-layouts {} {} {}\n", address(window), static_cast<long>(std::lround(x)), static_cast<long>(std::lround(y)));
-    }
-    inline std::string snapLayoutsLeaveLine(uintptr_t window) {
-        return std::format("snap-layouts-leave {}\n", address(window));
     }
 
     /** A word hyprland.lua may tell Atmos through the bars (hl.atmos.tell): one of atmos-control's, lower case, no spaces, short. */

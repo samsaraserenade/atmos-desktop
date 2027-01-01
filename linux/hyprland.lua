@@ -936,9 +936,7 @@ end
 --   - dragged by its title until the pointer meets the screen's edge: the
 --     left or right half, a quarter near a corner, maximised at the top;
 --     a preview shows where (hl.atmos.preview) and the window goes there when you let go;
---   - Super+Left/Right/Up/Down (SNAP_KEYS, below);
---   - a layout chosen in the flyout of an Atmos window's maximise button
---     (hypr.cjs snapWindow).
+--   - Super+Left/Right/Up/Down (SNAP_KEYS, below).
 -- Dragged off again, or put back with the keys, it gets back the size it
 -- had before. The compositor says when a window's drag begins, meets the
 -- screen's edge or leaves it, and ends (atmosSnap.began, moved, ended:
@@ -1282,7 +1280,6 @@ function atmosSnap.began(address, x, y, left, top, width, height)
     local window = windowByAddress(address)
     if not snappable(window) then return end
     local bar = atmosBars and atmosBars.height(window) or 0
-    atmosTell("grabbed")
     atmosSnap.drag = { address = address, cursor = { x = x, y = y }, from = { x = left, y = top - bar, width = width, height = height + bar } }
 end
 local function zoneNow(x, y) return atmosMax.area and atmosSnap.zoneAt({ x = x, y = y }, screenRect()) or nil end
@@ -1771,8 +1768,7 @@ function atmosGrid.tick()
 end
 
 -- Windows moved or resized, however (dragged, by their edges, with the desktop, by a key): Atmos told once they're
--- still, to read where they are. Hyprland says nothing of it, and Atmos went by where they last were (31 Dec 2026: the
--- snap layouts opened below where the button had been).
+-- still, to read where they are. Hyprland says nothing of it, and Atmos went by where they last were.
 atmosMoved = {}
 -- Whether every window in `places` (by address) stands where it does in `others`, and there are no more there.
 local function samePlaces(places, others)

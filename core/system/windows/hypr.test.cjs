@@ -32,7 +32,7 @@ test('a window is named by its address only: anything else is refused before any
   const builders = [
     value => lua.focusWindow(value), value => lua.raiseWindow(value), value => lua.closeWindow(value), value => lua.pinWindow(value),
     value => lua.placeWindow(value, { x: 1, y: 1 }), value => lua.fullscreen(value, 'maximized'),
-    value => lua.toWorkspace(value, 2), value => lua.snapWindow(value, 'left'), value => lua.paste(value, 'plain'),
+    value => lua.toWorkspace(value, 2), value => lua.paste(value, 'plain'),
     value => lua.registerAtmos(value, 'taskbar'), value => lua.forgetAtmos(value),
   ];
   for (const value of [...HOSTILE, ...fuzz, null, undefined, 42, {}, ['0x1'], { toString: () => '0x1' }]) {
@@ -186,17 +186,6 @@ test('Atmos\'s look for the bars on apps\' windows: integers, an opacity in thou
     assert.throws(() => lua.barStyle({ ink: '1,1,1', surface: bad, opacity: 0.5 }), /Not a colour/, JSON.stringify(bad));
   }
   for (const bad of [-0.1, 1.1, NaN, '0.5', null]) assert.throws(() => lua.barStyle({ ink: '1,1,1', surface: '1,1,1', opacity: bad }), /Not an opacity/, JSON.stringify(bad));
-});
-
-test('a window snapped (the layouts flyout): its address, and a zone from the fixed list only', () => {
-  for (const zone of SNAP_ZONES) {
-    const text = lua.snapWindow('0x55aa01', zone);
-    wellFormed(text);
-    assert.match(text, new RegExp(`atmosSnap\\.snap\\(w, '${zone}'\\)`));
-  }
-  for (const value of [...HOSTILE, ...fuzz, 'LEFT', 'left ', 'maximise', 'none', null, undefined, 1, {}]) {
-    assert.throws(() => lua.snapWindow('0x55aa01', value), /Not a snap zone/, JSON.stringify(value));
-  }
 });
 
 test('Atmos\'s own windows told to Lua by address, with a role from the fixed list only: never a title, never a window\'s string', () => {

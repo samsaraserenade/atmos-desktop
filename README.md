@@ -47,7 +47,7 @@ More in [docs/INSTALL.md](docs/INSTALL.md), and how to
 ### Desktop
 
 - Taskbar and launcher
-- Floating windows with snap layouts
+- Floating windows that snap to edges and corners
 - Alt+Tab for windows, Super+Tab to see everything at once
 - Video, GIF and image wallpapers
 - Snipping Tool and screen recorder

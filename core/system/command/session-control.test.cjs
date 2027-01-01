@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { controlPath, readCommands, listenForControl, stampFile, fileReplaced, snapLayoutsOf, installFileOf } = require('./session-control.cjs');
+const { controlPath, readCommands, listenForControl, stampFile, fileReplaced, installFileOf } = require('./session-control.cjs');
 
 test('the pipe is in the runtime folder', () => {
   assert.equal(controlPath({ XDG_RUNTIME_DIR: '/run/user/1000' }), '/run/user/1000/atmos/control');
@@ -67,21 +67,6 @@ test('every word atmos-control sends Atmos is one Atmos takes, and the other way
   // 12 Oct: "square" was sent and dropped, so pages kept a stale edge.
   assert.deepEqual(sent.filter(word => !taken.includes(word)), [], 'sent but not taken');
   assert.deepEqual(taken.filter(word => !sent.includes(word)), [], 'taken but never sent');
-});
-
-test('an app\'s window\'s maximise button (its title bar drawn by the compositor): its snap layouts at a point, and left; an address and two integers only', () => {
-  const lines = ['snap-layouts 0x55aa10 1203 38', 'snap-layouts 0x1 -11 0', 'snap-layouts-leave 0x55aa10'];
-  const bad = ['snap-layouts 0x55aa10 1203', 'snap-layouts 0X1 1 1', 'snap-layouts 0x1 1.5 2', 'snap-layouts 0x1 1 2 3', 'snap-layouts 0x1 1 2; rm -rf ~',
-    'snap-layouts 0x1 1234567 1', 'snap-layouts-leave', 'snap-layouts-leave 0x1 now', ' snap-layouts 0x1 1 1', 'snap-layouts 0x' + 'f'.repeat(17) + ' 1 1'];
-  assert.deepEqual(readCommands(`${[...lines, ...bad].join('\n')}\n`).commands, lines);
-  assert.deepEqual(snapLayoutsOf(lines[0]), { address: '0x55aa10', at: { x: 1203, y: 38 } });
-  assert.deepEqual(snapLayoutsOf(lines[1]), { address: '0x1', at: { x: -11, y: 0 } });
-  assert.deepEqual(snapLayoutsOf(lines[2]), { address: '0x55aa10', leave: true });
-  for (const other of [...bad, 'next', 'open-folder /tmp', null, 7]) assert.equal(snapLayoutsOf(other), null, String(other));
-  // The compositor writes them so (src/atmos/look.hpp snapLayoutsLine, snapLayoutsLeaveLine).
-  const look = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'compositor', 'hyprland', 'src', 'atmos', 'look.hpp'), 'utf8');
-  assert.match(look, /"snap-layouts \{\} \{\} \{\}\\n"/);
-  assert.match(look, /"snap-layouts-leave \{\}\\n"/);
 });
 
 test('install: one .atmos file, as a path or a file:// URI, one line', () => {

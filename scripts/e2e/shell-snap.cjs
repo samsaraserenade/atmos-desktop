@@ -1,4 +1,4 @@
-// Snapping (hyprland.lua atmosSnap, shell-host.cjs showSnapLayouts), in the Atmos session with the shell's windows, on a
+// Snapping (hyprland.lua atmosSnap), in the Atmos session with the shell's windows, on a
 // Wayland display (headless sway will do), against a model of Hyprland 0.56
 // (hypr-model.lua: linux/hyprland.lua itself, and the Lua Atmos sends, run
 // against windows kept there; what hyprland.lua runs through atmos-control
@@ -13,20 +13,14 @@
 //   - dragged off again: its size back; to the top: maximised (Atmos's way);
 //   - Super+Right from the left half: back where it was; Super+Up: maximised;
 //     Super+Down: back;
-//   - the pointer resting on Finance's maximise button: the snap layouts
-//     (today's split layouts) in the flyout's window just below the button,
-//     not taking the keyboard; a zone clicked: Finance there; the pointer
-//     leaving both: the flyout goes; a click on maximise still maximises;
 //   - Super+D: Finance minimised and the desktop given the keyboard; again:
 //     Finance back;
-//   - the flyout's page can't snap a window it wasn't shown for, nor name a
-//     zone that isn't one.
 // Usage: node scripts/e2e/shell-snap.cjs [outDir]
 const { _electron: electron } = require('playwright-core');
 const fs = require('fs'), path = require('path'), net = require('net');
 const { spawn } = require('child_process');
 const { isolatedEnv, atmosWindow } = require('./isolate.cjs');
-const { snapRect, SNAP_LAYOUTS } = require('../../core/system/shell/shell-windows.cjs');
+const { snapRect } = require('../../core/system/shell/shell-windows.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const { optionalPluginsRoot } = require('./isolate.cjs');
@@ -179,68 +173,6 @@ const same = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every(key => 
     check('Super+Down from maximised: back; Super+Left: the left half; Super+Right: back where it was; Super+Up: maximised; Super+Down: back',
       down.width === placed.width && same(keyLeft, snapRect('left', area)) && same(keyBack, down) && same(keyMax, area) && same(keyRestored, down),
       { down, keyLeft, keyBack, keyMax, keyRestored });
-    // Where Atmos's window model has it now (hyprland.lua moved it; Atmos reads the list again).
-    send('movewindowv2>>b1,1,1');
-    await sleep(600);
-
-    current = 'the snap layouts';
-    const before = rectOf(await windowIn('0xb1'));
-    const button = await finance.evaluate(() => { const box = document.querySelector('.panel-titlebar-buttons [data-action="maximise"]').getBoundingClientRect(); return { x: box.left, y: box.top, width: box.width, height: box.height }; });
-    await finance.hover('.panel-titlebar-buttons [data-action="maximise"]');
-    const flyoutAt = await waitFor(async () => rectOf(await windowIn('0xc4')), rect => rect?.y < 1728, 40, 100);
-    const layouts = await waitFor(() => flyoutPage.evaluate(() => [...document.querySelectorAll('.snap-layout')].map(layout => layout.querySelectorAll('.snap-zone').length)), list => Array.isArray(list) && list.length > 0);
-    const keyboard = await ask('focused');
-    const middle = before.x + button.x + button.width / 2;
-    check('the pointer resting on maximise: today\'s split layouts in the flyout\'s window just below the button, the keyboard left with Finance',
-      JSON.stringify(layouts) === JSON.stringify(SNAP_LAYOUTS.map(layout => layout.zones.length)) && flyoutAt
-        && Math.abs(flyoutAt.y - (before.y + button.y + button.height + 4)) <= 2 && Math.abs(flyoutAt.x + flyoutAt.width / 2 - middle) <= 2 && keyboard === '0xb1',
-      { layouts, flyoutAt, before, button, keyboard });
-
-    current = 'a zone chosen';
-    // A zone that isn't one, and a choice for a window it wasn't shown for: nothing.
-    const refused = await flyoutPage.evaluate(() => window.atmosCore.flyout.snap('middle'));
-    await finance.hover('.panel-titlebar-buttons [data-action="maximise"]', { force: true });
-    await sleep(700);
-    await flyoutPage.evaluate(() => document.querySelector('.snap-layout:nth-child(5) .snap-zone[data-zone="bottom-right"]').click());
-    const chosen = await waitFor(async () => rectOf(await windowIn('0xb1')), rect => same(rect, snapRect('bottom-right', area)), 30, 100);
-    const flyoutGone = await waitFor(async () => rectOf(await windowIn('0xc4')), rect => rect?.y >= 1728, 30, 100);
-    const twice = await flyoutPage.evaluate(() => window.atmosCore.flyout.snap('left'));
-    check('a zone clicked (Four Way, bottom right): Finance there, the flyout gone; a zone that isn\'t one, or a choice with no flyout shown, does nothing',
-      same(chosen, snapRect('bottom-right', area)) && flyoutGone?.y >= 1728 && refused === false && twice === false, { chosen, flyoutGone, refused, twice });
-
-    current = 'the pointer leaving';
-    send('movewindowv2>>b1,1,1');
-    await sleep(600);
-    // Off the button and on it again, by its own events (see below: the page isn't told of either by the mouse here).
-    await finance.dispatchEvent('.panel-titlebar-buttons [data-action="maximise"]', 'pointerleave');
-    await sleep(200);
-    await finance.dispatchEvent('.panel-titlebar-buttons [data-action="maximise"]', 'pointerenter');
-    const shownAgain = await waitFor(async () => rectOf(await windowIn('0xc4')), rect => rect?.y < 1728, 40, 100);
-    // The pointer off the button (not onto the flyout). Sway gives the flyout's window the keyboard as it
-    // shows, and Playwright's mouse then moves without the page seeing it leave: the button's own event.
-    await finance.dispatchEvent('.panel-titlebar-buttons [data-action="maximise"]', 'pointerleave');
-    const leftAlone = await waitFor(async () => rectOf(await windowIn('0xc4')), rect => rect?.y >= 1728, 40, 100);
-    await finance.click('.panel-titlebar-buttons [data-action="maximise"]');
-    await sleep(600);
-    const maximised = rectOf(await windowIn('0xb1'));
-    check('the pointer off the button (not onto the flyout): the flyout goes; a click on maximise still maximises',
-      shownAgain?.y < 1728 && leftAlone?.y >= 1728 && same(maximised, area), { shownAgain, leftAlone, maximised });
-    await finance.click('.panel-titlebar-buttons [data-action="maximise"]');
-    await sleep(400);
-
-    current = 'grabbed with the layouts showing';
-    await finance.dispatchEvent('.panel-titlebar-buttons [data-action="maximise"]', 'pointerenter');
-    const beforeGrab = await waitFor(async () => rectOf(await windowIn('0xc4')), rect => rect?.y < 1728, 40, 100);
-    const held = rectOf(await windowIn('0xb1'));
-    await ask(`pointer ${held.x + 300} ${held.y + 18}`);
-    await ask('press');
-    await ask('tick');
-    await ask(`drag ${held.x + 340} ${held.y + 48}`);
-    const grabbed = await waitFor(async () => rectOf(await windowIn('0xc4')), rect => rect?.y >= 1728, 40, 100);
-    await ask('release');
-    await finance.dispatchEvent('.panel-titlebar-buttons [data-action="maximise"]', 'pointerleave');
-    check('the window taken hold of with the layouts showing: they go, before the pointer is said to have left the button', beforeGrab?.y < 1728 && grabbed?.y >= 1728, { beforeGrab, grabbed });
-
     current = 'Super+D';
     await focusIn('0xb1');
     await ask('key SUPER + D');

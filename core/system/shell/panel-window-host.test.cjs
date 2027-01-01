@@ -64,10 +64,6 @@ test('a window the desktop page made (Settings\'): kept as a panel\'s, placed on
   assert.equal(panelHost.controlOf('terminal', 'close'), false, 'only a window it adopted');
   assert.equal(panelHost.control({ sender: win.webContents }, 'close'), false, 'not through a panel\'s own channel');
   assert.equal(panelHost.infoFor({ sender: win.webContents }), null);
-  // Its maximise button's snap layouts: the window model's window for it, by the id the page said (never one a page names).
-  assert.equal(panelHost.windowOfId('atmos-settings')?.address, '0xc5');
-  assert.equal(panelHost.windowOfId('terminal'), null);
-  assert.equal(panelHost.windowFor({ sender: win.webContents }), null, 'an adopted window has no channel of its own');
 
   assert.equal(panelHost.controlOf('atmos-settings', 'close'), true);
   assert.deepEqual(panelHost.apps(), [], 'closed: it quits, off the taskbar');
