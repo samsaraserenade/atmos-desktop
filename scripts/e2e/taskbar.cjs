@@ -136,7 +136,7 @@ async function header(page) {
       const go = async name => {
         await page.keyboard.press('Alt+Backslash');
         await sleep(300);
-        await page.keyboard.type(`switch ${name}`);
+        await page.keyboard.type(name);
         await sleep(400);
         await page.keyboard.press('Enter');
         await sleep(900);
@@ -154,7 +154,7 @@ async function header(page) {
       check('…Atmos Browser leaves no room for a header (--br-top 0px)', shown.brTop === '0px', shown.brTop);
       check('…its tabs meet the top of the screen (no gap above them)', shown.tabTop === 0, shown.tabTop);
       if (second !== 'browser') await go(second);
-      await go('chat');
+      await go('device monitor');
       const three = await entries();
       check('opened from the command bar: added at the end', three.length === 3 && three[0] === firstId && three[2].endsWith('*'), three);
       const look = await page.evaluate(() => {

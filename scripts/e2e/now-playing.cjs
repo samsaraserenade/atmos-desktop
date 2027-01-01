@@ -145,7 +145,7 @@ const keys = async bar => (await slots(bar)).map(item => item.key).join();
     });
     const own = await until(async () => (await slots(bar)).find(item => item.key === 'plugin:now-playing'), 12000);
     check('Atmos\'s own playing (Chromium\'s player, no pretence): there too', own?.text === 'Its own song' && own.sub === 'Someone', await slots(bar));
-    check('…called Atmos', (await bar.getAttribute('[data-tray="plugin:now-playing"]', 'title')).endsWith('· Atmos'));
+    check('…called Atmos', (await bar.getAttribute('[data-tray="plugin:now-playing"]', 'aria-label')).endsWith('· Atmos'));
     await bar.click('[data-tray="plugin:now-playing"]');
     check('…and a click pauses it', await until(() => page.evaluate(() => window.__tone.paused)));
 
