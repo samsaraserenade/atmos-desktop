@@ -68,10 +68,10 @@ const SWITCH_COMMAND = Object.freeze({ name: 'switch', label: 'Switch to an app'
 const AT_REST = Object.freeze(['terminal', 'files', 'device-monitor', 'settings', 'power']);
 
 /** rev/terminal: Atmos's Terminal panel, listed only where it is (Linux; `suggest`'s `terminal`). */
-const TERMINAL_COMMAND = Object.freeze({ name: 'terminal', label: 'Terminal', glyph: 'terminal', args: 'new', about: 'Open the terminal, or a new tab in it', optionalArgs: true });
+const TERMINAL_COMMAND = Object.freeze({ name: 'terminal', noInside: true, label: 'Terminal', glyph: 'terminal', args: 'new', about: 'Open the terminal, or a new tab in it', optionalArgs: true });
 
 /** rev/files: Atmos Files, listed only where it is (Linux; `suggest`'s `files`); a folder's path opens a tab there. */
-const FILES_COMMAND = Object.freeze({ name: 'files', pathOnly: true, label: 'Files', glyph: 'folder', args: 'folder', about: 'Open Atmos Files, or a folder in it', optionalArgs: true });
+const FILES_COMMAND = Object.freeze({ name: 'files', noInside: true, label: 'Files', glyph: 'folder', args: 'folder', about: 'Open Atmos Files, or a folder in it', optionalArgs: true });
 
 /**
  * rev/find: fast search (the file index): files in your home by name, as
@@ -196,13 +196,13 @@ export function choosableForUser(row, { typedBy = null, opener = null } = {}) {
  * shown by it. Atmos Browser's settings are on its new tab (SETTINGS_ELSEWHERE).
  */
 export const SETTINGS_PAGES = Object.freeze([
-  { id: 'atmos', label: 'Atmos', about: 'Its version and updates, at the foot of Settings’ pages' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'desktop', label: 'Desktop', about: 'The taskbar, windows, glass, the clipboard' },
   { id: 'system', label: 'System', about: 'Wi-Fi, Bluetooth, power, default apps, storage and this PC' },
   { id: 'devices', label: 'Devices', about: 'Audio, monitor, mouse, keyboard and its shortcuts',
     also: 'audio sound output input microphone speakers headphones monitor display screen mouse cursor keyboard layout shortcuts hotkeys' },
   { id: 'extensions', label: 'Plugins' },
+  { id: 'atmos', label: 'Atmos', about: 'Its version and updates, at the foot of Settings’ pages' },
 ].map(Object.freeze));
 
 /** What Settings used to have that's elsewhere now: `rev/settings <name>` says where. */
@@ -429,8 +429,8 @@ function commandRow(item, typed = '') {
   // Something to type, or choices to pick from (rev/leave's "Leave X"):
   // Enter gives it a space. The rest run.
   const more = item.takesArgs || (item.source && item.suggests);
-  // Something to choose inside (Files takes a path and offers nothing: "files goes to atmos files lol").
-  const inside = more || (item.optionalArgs && !item.pathOnly);
+  // A real choice inside: Files takes a path and Terminal `new`, typed, and neither has a list worth going in for.
+  const inside = more || (item.optionalArgs && !item.noInside);
   return {
     title: titleOf(item),
     glyph: item.glyph || 'command',
@@ -649,7 +649,6 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const listed = app.commands.filter(item => item !== own && (!rest.trim() || item.name.startsWith(lower(rest.trim())) || wordsMatch(rest, commandWords(item))));
     const rows = after(app.label, listed.map(item => ({ ...commandRow(item), source: '' })));
     if (own) { const answer = ask(own, rest); return { ...answer, rows: [...answer.rows, ...rows] }; }
-    if (!rest.trim() && app.panel) rows.unshift({ ...panelRow(app.panel, activePanel), tab: null });
     return result(rows.length ? rows : [{ note: `${app.label} has nothing called \u201c${rest.trim()}\u201d.` }]);
   }
   // A sum: its answer alone, which Enter copies (sum.js).
@@ -779,11 +778,9 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     return result(found.length ? found : [{ note: 'Sort takes undo, or nothing.' }]);
   }
   if (command.name === 'terminal') {
-    const rows = [
-      { title: 'Terminal', glyph: 'terminal', action: 'Open', enter: runs('terminal'), tab: completes('terminal '), id: '' },
-      { title: 'New terminal tab', glyph: 'terminal', action: 'New', enter: runs('terminal', 'new'), tab: completes('terminal new'), id: 'new' },
-    ].filter(row => !args || row.id.startsWith(lower(args)) && row.id).map(({ id, ...row }) => row);
-    return result(rows.length ? rows : [{ note: 'Terminal takes new, or nothing.' }]);
+    if (!args) return railed([ownRow(command)]);
+    return result('new'.startsWith(lower(args).trim()) ? [{ title: 'New terminal tab', glyph: 'terminal', action: 'New', enter: runs('terminal', 'new'), tab: completes('terminal new') }]
+      : [{ note: 'Terminal takes new, or nothing.' }]);
   }
   if (command.name === 'find') {
     const query = args.trim();
@@ -811,8 +808,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     return result(said.length ? said : [{ note: `No panel is called “${args}”.` }]);
   }
   if (command.name === 'settings') {
-    const found = matchTargets(args, pages).map(pageRow);
-    if (!args) found.unshift({ title: 'Settings', glyph: 'settings', action: 'Open', enter: runs('settings'), tab: completes('settings ') });
+    const found = matchTargets(args, pages).map(page => ({ ...pageRow(page), title: page.label }));
     const elsewhere = args ? matchTargets(args, SETTINGS_ELSEWHERE).map(item => ({ note: item.note })) : [];
     return result(found.length || elsewhere.length ? [...found, ...elsewhere] : [{ note: `Settings has no page called “${args}”.` }]);
   }

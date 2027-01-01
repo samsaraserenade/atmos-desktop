@@ -123,7 +123,7 @@ test('words find a command: its label, what it says it does, and what it\'s also
   assert.deepEqual(titles(suggest('switch the font')), ['Font'], 'no panel by that name: what it says it does');
   assert.deepEqual(titles(suggest('nope nope')), []);
   assert.deepEqual(titles(suggest('browser panel', { panels: PANELS })), [], 'every word has to match');
-  assert.deepEqual(titles(suggest('settings keyboard'))[0], 'Settings → Devices', 'a page, as before');
+  assert.deepEqual(titles(suggest('settings keyboard'))[0], 'Devices', 'a page, as before');
   assert.equal(suggest('fin', { panels: PANELS, files: true }).rows[0].title, 'Finance', 'an app before a command that starts the same');
   assert.equal(suggest('fin', { panels: PANELS, files: true }).rows[1].title, 'Find files');
 });
@@ -188,23 +188,23 @@ test('atmos switch lists the panels, those starting with the text first; the one
 test('rev/settings opens Settings, or a page of it', async () => {
   const { suggest, SETTINGS_PAGES } = await load();
   const all = suggest('rev/settings ');
-  assert.deepEqual(titles(all), ['Settings', ...SETTINGS_PAGES.map(page => `Settings → ${page.label}`)]);
-  assert.deepEqual(all.rows[0].enter, { run: { command: 'settings', target: null } });
+  assert.deepEqual(titles(all), SETTINGS_PAGES.map(page => page.label), 'its pages, by name');
+  assert.deepEqual(suggest('settings').rows[0].enter, { run: { command: 'settings', target: null } });
   const appearance = suggest('rev/settings/appearance');
-  assert.deepEqual(titles(appearance), ['Settings → Appearance']);
+  assert.deepEqual(titles(appearance), ['Appearance']);
   assert.deepEqual(appearance.rows[0].enter, { run: { command: 'settings', target: 'appearance' } });
-  assert.deepEqual(titles(suggest('settings ext')), ['Settings → Plugins']);
+  assert.deepEqual(titles(suggest('settings ext')), ['Plugins']);
   assert.deepEqual(titles(suggest('rev/settings nope')), ['note: Settings has no page called “nope”.']);
-  assert.deepEqual(SETTINGS_PAGES.map(page => page.id), ['atmos', 'appearance', 'desktop', 'system', 'devices', 'extensions']);
+  assert.deepEqual(SETTINGS_PAGES.map(page => page.id), ['appearance', 'desktop', 'system', 'devices', 'extensions', 'atmos']);
   // By what's on it, and the names it had.
-  for (const word of ['hotkeys', 'keyboard', 'mouse', 'monitor', 'display', 'microphone']) assert.deepEqual(titles(suggest(`rev/settings ${word}`)), ['Settings → Devices'], word);
+  for (const word of ['hotkeys', 'keyboard', 'mouse', 'monitor', 'display', 'microphone']) assert.deepEqual(titles(suggest(`rev/settings ${word}`)), ['Devices'], word);
   // Every keyboard shortcut, on a page of its own.
   const keyboard = suggest('rev/settings key');
-  assert.deepEqual(titles(keyboard), ['Settings → Devices']);
+  assert.deepEqual(titles(keyboard), ['Devices']);
   assert.deepEqual(keyboard.rows[0].enter, { run: { command: 'settings', target: 'devices' } });
   // Atmos's version and updates: at the foot of Settings' pages, no page of their own any more, still found by name.
   const atmos = suggest('rev/settings atmos');
-  assert.deepEqual(titles(atmos), ['Settings → Atmos']);
+  assert.deepEqual(titles(atmos), ['Atmos']);
   assert.match(atmos.rows[0].sub, /version and updates/);
   // Atmos Browser's settings are on its new tab: said where, not a page that isn't there.
   assert.deepEqual(titles(suggest('rev/settings browser')), ['note: Atmos Browser (a plugin of its own, when it’s installed) has its settings on a page of its own, from its menu.']);
@@ -401,7 +401,7 @@ test('a plugin\'s commands are inside its app: its name, a space, then them', as
   assert.equal(places[0].tab.complete, 'weather Paris', 'what it completes to stays inside');
   assert.deepEqual(places[0].enter.run, { command: 'weather', source: 'plugin:weather', args: 'par', value: 'p' });
   // Chat's: listed, narrowed by typing, then what the one named offers.
-  assert.deepEqual(titles(at('chat ')), ['Chat', 'Open a room', 'Mute this room']);
+  assert.deepEqual(titles(at('chat ')), ['Open a room', 'Mute this room']);
   assert.deepEqual(titles(at('chat mu')), ['Mute this room']);
   assert.equal(at('chat go').rows[0].enter.complete, 'Chat go ');
   assert.deepEqual(at('chat go general').ask, { source: 'plugin:chat', name: 'go', args: 'general' });
@@ -492,7 +492,8 @@ test('rev/terminal: only where the terminal is; plain shows it, new opens a tab'
   const at = text => suggest(text, { terminal: true });
   assert.ok(titles(at('')).includes('Terminal'));
   assert.deepEqual(at('rev/term').rows[0].enter, { run: { command: 'terminal', target: null } }, 'Enter on the name shows it');
-  assert.deepEqual(titles(at('rev/terminal ')), ['Terminal', 'New terminal tab']);
+  assert.deepEqual(titles(at('rev/terminal ')), ['Terminal'], 'no list to go in for');
+  assert.equal(at('terminal').rows[0].more, undefined, '…so no arrow');
   assert.deepEqual(at('rev/terminal n').rows.map(row => row.enter), [{ run: { command: 'terminal', target: 'new' } }]);
   assert.deepEqual(titles(at('rev/terminal zz')), ['note: Terminal takes new, or nothing.']);
 });
