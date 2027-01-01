@@ -45,8 +45,6 @@ namespace AtmosBars::Zoom {
      * windows are all drawn there, those off it too). CWindowPresentation::visibleOnMonitor asks.
      */
     bool showsOn(const Desktop::View::CWindowPresentation* presentation, const PHLMONITOR& monitor);
-    /** The bare canvas, dragged while zoomed out, moved on by the mouse's `delta`. False: it isn't being dragged. */
-    bool drag(const Vector2D& delta);
     /** Whether it's zoomed out (or on its way back). */
     bool active();
     /**

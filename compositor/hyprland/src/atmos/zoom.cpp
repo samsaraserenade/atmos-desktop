@@ -635,8 +635,11 @@ void Zoom::start() {
         }
         if (g_zoom.dragging) {
             info.cancelled = true;
-            drag(at - g_zoom.last);
-            g_zoom.last = at;
+            g_zoom.offset  = g_zoom.offset + (at - g_zoom.last) / g_zoom.z;
+            g_zoom.last    = at;
+            g_zoom.q.reset();
+            g_zoom.at.reset();
+            damage();
             return;
         }
         // No app hovered as it's drawn somewhere else; the shell's windows as ever.
@@ -793,16 +796,6 @@ bool Zoom::zoom(double steps, const std::vector<PHLWINDOW>& windows) {
 
 bool Zoom::showsOn(const Desktop::View::CWindowPresentation* presentation, const PHLMONITOR& monitor) {
     return g_zoom.active && zoomed(presentation) && zoomedOn(monitor);
-}
-
-bool Zoom::drag(const Vector2D& delta) {
-    if (!g_zoom.active || !g_zoom.dragging)
-        return false;
-    g_zoom.offset = g_zoom.offset + delta / g_zoom.z;
-    g_zoom.q.reset();
-    g_zoom.at.reset();
-    damage();
-    return true;
 }
 
 bool Zoom::active() {

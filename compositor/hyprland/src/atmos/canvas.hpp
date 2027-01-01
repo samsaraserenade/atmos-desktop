@@ -32,12 +32,6 @@ namespace AtmosBars::Canvas {
      * button held now (let go before this was asked: a click), or none of them a floating window shown.
      */
     bool follow(const std::vector<PHLWINDOW>& windows);
-    /**
-     * The mouse moved by `delta` while the canvas is dragged (zoomed out too): all of it the canvas's, true, and the
-     * pointer stays where it took hold, so no screen's edge ends the drag. A tablet's or a virtual machine's pointer,
-     * which says where it is and not how far it went, moves as ever and the canvas with it.
-     */
-    bool takesMotion(const Vector2D& delta);
     /** What's held back (ATMOS_BARS_WITHOUT: "all", or the names of what: "keep", "zoom"), should it ever need to be. */
     bool holdingBack(std::string_view what);
 }

@@ -57,7 +57,6 @@
 #include "../../render/Renderer.hpp"
 #include "trackpad/TrackpadGestures.hpp"
 #include "../../pointer/cursor/CursorShapeOverrideController.hpp"
-#include "../../atmos/canvas.hpp"
 #include "../../atmos/drag.hpp"
 
 #include <aquamarine/input/Input.hpp>
@@ -156,12 +155,6 @@ void CInputManager::onMouseMoved(IPointer::SMotionEvent e) {
     // dragged. a pointer-locked game would otherwise pan its camera from the drag itself.
     if (!g_layoutManager->dragController()->target())
         PROTO::relativePointer->sendRelativeMotion(sc<uint64_t>(e.timeMs) * 1000, delta, unaccel);
-    // Atmos: the canvas dragged goes by the mouse itself, the pointer staying where it took hold (src/atmos/canvas.cpp).
-    if (AtmosBars::Canvas::takesMotion(DELTA)) {
-        PROTO::idle->onActivity();
-        m_lastCursorMovement.reset();
-        return;
-    }
     Pointer::mgr()->move(DELTA);
 
     if (PROTO::inputCapture->isCaptured())

@@ -1,6 +1,5 @@
 // The desktop as a canvas: see canvas.hpp.
 #include "canvas.hpp"
-#include "zoom.hpp"
 
 #include "../debug/log/Logger.hpp"
 #include "../desktop/state/WindowState.hpp"
@@ -13,7 +12,6 @@
 #include "../managers/input/InputManager.hpp"
 
 #include <chrono>
-#include <cmath>
 #include <cstdlib>
 #include <string_view>
 
@@ -64,24 +62,13 @@ namespace {
 
     constexpr int MOVE_MS = 4;
 
-    /** What the pointer has gone since the windows last moved, given to them now, in whole points (the rest kept). */
+    /** What the pointer has gone since the windows last moved, given to them now. */
     void flush() {
-        const Vector2D by = {std::trunc(g_canvas.pending.x), std::trunc(g_canvas.pending.y)};
-        g_canvas.pending  = g_canvas.pending - by;
+        const Vector2D by = g_canvas.pending;
+        g_canvas.pending  = {};
         g_canvas.movedAt  = std::chrono::steady_clock::now();
         if (by.x != 0 || by.y != 0)
             moveAll(by);
-    }
-
-    /** The pointer gone `by` further. */
-    void went(const Vector2D& by) {
-        g_canvas.pending = g_canvas.pending + by;
-        // At once if they haven't moved for MOVE_MS; else when that's up (the timer), with whatever has come by then.
-        const auto since = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - g_canvas.movedAt).count();
-        if (since >= MOVE_MS || !g_canvas.timer)
-            flush();
-        else
-            g_canvas.timer->updateTimeout(std::chrono::milliseconds(MOVE_MS - since));
     }
 
     void end() {
@@ -107,9 +94,14 @@ void Canvas::start() {
     g_canvas.moved = Event::bus()->m_events.input.mouse.move.listen([](Vector2D at, Event::SCallbackInfo&) {
         if (!g_canvas.following)
             return;
-        const Vector2D by = at - g_canvas.last;
-        g_canvas.last     = at;
-        went(by);
+        g_canvas.pending = g_canvas.pending + (at - g_canvas.last);
+        g_canvas.last    = at;
+        // At once if they haven't moved for MOVE_MS; else when that's up (the timer), with whatever has come by then.
+        const auto since = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - g_canvas.movedAt).count();
+        if (since >= MOVE_MS || !g_canvas.timer)
+            flush();
+        else
+            g_canvas.timer->updateTimeout(std::chrono::milliseconds(MOVE_MS - since));
     });
     g_canvas.timer = makeShared<CEventLoopTimer>(std::nullopt, [](SP<CEventLoopTimer>, void*) {
         if (g_canvas.following)
@@ -156,14 +148,6 @@ bool Canvas::follow(const std::vector<PHLWINDOW>& windows) {
     g_canvas.movedAt   = std::chrono::steady_clock::now() - std::chrono::milliseconds(MOVE_MS);
     g_canvas.following = true;
     return true;
-}
-
-bool Canvas::takesMotion(const Vector2D& delta) {
-    if (g_canvas.following) {
-        went(delta);
-        return true;
-    }
-    return Zoom::drag(delta);
 }
 
 bool Canvas::holdingBack(std::string_view what) {
