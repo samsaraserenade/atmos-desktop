@@ -52,7 +52,7 @@ namespace {
     constexpr double LEAST    = 0.12; // the farthest out
     constexpr double STEP     = 0.85; // a notch of the wheel: × this
     constexpr double WHEEL    = 15;   // Hyprland's wheel delta for a notch
-    constexpr double EASE     = 0.32; // of the way to the zoom asked for, every FRAME_MS
+    constexpr double EASE_MS  = 45;   // how soon it catches up with the wheel (Files' viewer's too): notches a hand's pace apart run into one
     constexpr double GLIDE_MS = 260;  // coming back in to a window clicked
     constexpr int    FRAME_MS = 8;
     constexpr int    IDLE_MS  = 100;  // zoomed out and still: drawn again this often whatever happens (see tick)
@@ -308,8 +308,9 @@ namespace {
                 g_zoom.zTarget = z1;
             }
         } else {
-            const double gap = g_zoom.zTarget - g_zoom.z;
-            g_zoom.z         = std::abs(gap) < 0.002 ? g_zoom.zTarget : g_zoom.z + gap * (1 - std::pow(1 - EASE, since / FRAME_MS));
+            // By proportion, as the notches go: out and in feel the same.
+            const double gap = std::log(g_zoom.zTarget / g_zoom.z);
+            g_zoom.z         = std::abs(gap) < 0.002 ? g_zoom.zTarget : g_zoom.z * std::exp(gap * (1 - std::exp(-since / EASE_MS)));
             if (g_zoom.q && g_zoom.at)
                 g_zoom.offset = g_zoom.focus + (*g_zoom.at - g_zoom.focus) / g_zoom.z - *g_zoom.q;
             if (g_zoom.zTarget >= 1 && g_zoom.z >= 1) {
