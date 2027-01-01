@@ -43,7 +43,8 @@ td { padding: 0; white-space: nowrap; }
 .num { text-align: right; }
 tr.gone { opacity: .35; }
 tr.gone .end { display: none; }
-tr:hover { background: rgba(var(--ink-rgb), .05); }
+tr:nth-child(even) { background: rgba(var(--ink-rgb), .025); }
+tr:hover { background: rgba(var(--ink-rgb), .06); }
 td.name { overflow: hidden; text-overflow: ellipsis; }
 td.none { color: rgba(var(--ink-rgb), .3); font-weight: 400; }
 tr.temporary { cursor: pointer; }
