@@ -301,7 +301,7 @@ test('the list failing to be made again is said in the status, the index\'s proc
   const dir = tree(t, { 'Documents/plan.txt': {} });
   const data = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-names-data-')));
   t.after(() => fs.rmSync(data, { recursive: true, force: true }));
-  // Too long for V8 (the review's V44), as it would be at the end of a pass.
+  // Too long for V8, as it would be at the end of a pass.
   let fail = false;
   const makeNames = store => {
     const names = createNames(store);

@@ -12,7 +12,7 @@
  *            keyboard, put it back if minimised (the main process does it);
  *            with several, a list of them above it (a flyout), each
  *            clicked the same way. A middle click closes it.
- *            An app's own window (Atmos Browser's, a panel's; step 6):
+ *            An app's own window (Atmos Browser's, a panel's):
  *            right-click for its menu (Quit; what closing it does); closed
  *            but kept running, its entry stays, marked as running in the
  *            background, and a click shows it again.

@@ -433,7 +433,7 @@ function removeTab(id) {
 /** Show the Terminal panel (rev/terminal); `newTab` opens one more. */
 export async function showTerminal({ newTab: another = false } = {}) {
   if (!api) return;
-  // A window of its own (step 5): opened or brought forward, with another tab if asked.
+  // A window of its own: opened or brought forward, with another tab if asked.
   if (isWindowedPanel(TERMINAL_PANEL_ID)) { await window.atmosCore?.panelWindow?.open(TERMINAL_PANEL_ID, { newTab: another }); return; }
   const had = started; // shown for the first time, it opens a tab itself
   if (getActivePanelPluginId() !== TERMINAL_PANEL_ID) activatePanelPlugin(TERMINAL_PANEL_ID);

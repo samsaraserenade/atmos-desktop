@@ -46,14 +46,14 @@ test('CSP allows only declared hosts and never other Atmos schemes', () => {
   assert.match(frames.frameCsp({ permissions: {}, libraryOrigins: ['atmos-ext://first-party'] }), /script-src 'self' atmos-ext:\/\/first-party/);
 });
 
-test('the connections header allows the declared hosts and libraries, and WebRTC only when declared (V6)', () => {
+test('the connections header allows the declared hosts and libraries, and WebRTC only when declared', () => {
   assert.equal(frames.frameConnections({ permissions: {} }), '(response-origin); redirects=allow; webrtc=block');
   assert.equal(frames.frameConnections({ permissions: { network: ['api.example.com', '*.example.org'] }, libraryOrigins: ['atmos-ext://first-party'] }),
     '(response-origin "atmos-ext://first-party/*" "https://*.example.org/*" "http://*.example.org/*" "https://api.example.com/*" "http://api.example.com/*"); redirects=allow; webrtc=block');
   assert.equal(frames.frameConnections({ permissions: { network: ['*'], browser: ['webrtc'] } }), '(response-origin "*://*:*/*"); redirects=allow; webrtc=allow');
 });
 
-test('WebRTC: the guard comes first in a document, unless the plugin declared "webrtc" (V6)', () => {
+test('WebRTC: the guard comes first in a document, unless the plugin declared "webrtc"', () => {
   const GUARD = '<script src="/__atmos/no-webrtc.js"></script>';
   const guarded = text => frames.guardDocument(Buffer.from(text, 'latin1')).toString('latin1');
   // After a doctype, so the page keeps its mode; whatever its quotes, a doctype ends at its first ">".
@@ -364,7 +364,7 @@ test('commands come from the manifest as plain text, never Atmos\'s own names, a
   assert.deepEqual(declared(frames.CORE_COMMAND_NAMES.map(name => ({ name }))), [], 'none of Atmos\'s');
 });
 
-test('bridge: a frame\'s calls to a main.cjs say which frame; Core hears when it goes (R17)', async () => {
+test('bridge: a frame\'s calls to a main.cjs say which frame; Core hears when it goes', async () => {
   const { createPluginBridge } = await bridgeModule();
   const h = harness({ id: 'hello', kind: 'plugin', access: 'official', permissions: {} });
   const stamps = [];

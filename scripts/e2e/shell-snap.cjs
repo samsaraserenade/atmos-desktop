@@ -1,4 +1,4 @@
-// Snapping (step 8; hyprland.lua atmosSnap, shell-host.cjs showSnapLayouts), in the Atmos session with the shell's windows, on a
+// Snapping (hyprland.lua atmosSnap, shell-host.cjs showSnapLayouts), in the Atmos session with the shell's windows, on a
 // Wayland display (headless sway will do), against a model of Hyprland 0.56
 // (hypr-model.lua: linux/hyprland.lua itself, and the Lua Atmos sends, run
 // against windows kept there; what hyprland.lua runs through atmos-control

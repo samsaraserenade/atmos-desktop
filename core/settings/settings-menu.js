@@ -247,7 +247,7 @@ function _goTo(page) {
   _showPage();
 }
 
-// ── Its own window (the Atmos session with the shell's windows, step 7b) ──
+// ── Its own window (the Atmos session with the shell's windows) ──
 // Settings is an app's window there: Core's title bar, the glass, an entry on
 // the taskbar while it's open. It's a child window of this page
 // (surface-window.js), so this code goes on drawing it, with Atmos's one copy

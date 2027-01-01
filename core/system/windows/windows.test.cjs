@@ -86,7 +86,7 @@ test('a re-read takes the focused window from Hyprland (focus history 0)', async
   assert.deepEqual(model.list().map(window => [window.address, window.active]), [['0xa', true], ['0xb', false]]);
 });
 
-test('step 5: Atmos\'s panel windows, by the title main gave them, are kind \'panel\'; another Atmos window isn\'t, nor an app\'s of that title', async () => {
+test('Atmos\'s panel windows, by the title main gave them, are kind \'panel\'; another Atmos window isn\'t, nor an app\'s of that title', async () => {
   const titles = new Map([['Terminal', 'terminal']]);
   const state = { clients: [
     client('0xa', { focusHistoryID: 0, title: 'Terminal', class: 'atmos', pid: SELF }),

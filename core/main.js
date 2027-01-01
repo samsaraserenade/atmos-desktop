@@ -697,7 +697,7 @@ function _mustActFor(event, ref) {
   if (!_roles.actsFor(event, ref)) throw new Error('Not allowed');
 }
 
-/** Where Settings asks which file or folder: its own window (step 7b), else the window that asked. */
+/** Where Settings asks which file or folder: its own window, else the window that asked. */
 function _settingsParent(event) {
   const page = _panelWindows?.pageOf(_SETTINGS_WINDOW);
   const win = page ? BrowserWindow.fromWebContents(page.contents) : BrowserWindow.fromWebContents(event.sender);
@@ -877,7 +877,7 @@ function _startWindowModel() {
   const socketPath = eventSocketPath();
   if (!socketPath || _windows) return;
   _windows = createWindowModel({
-    // A panel's window (step 5) is an app's, as the taskbar and Alt+Tab see it.
+    // A panel's window is an app's, as the taskbar and Alt+Tab see it.
     panelOf: title => _panelWindows?.panelOf(title) ?? null,
     // On Hyprland's request socket (each resync, each reconnect); hyprctl only if that can't be had.
     readClients: async () => {
@@ -890,7 +890,7 @@ function _startWindowModel() {
       return JSON.parse(result.stdout);
     },
   });
-  // Which of them are Atmos's own, told to hyprland.lua by address: it never goes by their titles (Security V8).
+  // Which of them are Atmos's own, told to hyprland.lua by address: it never goes by their titles.
   _ownWindows = createOwnWindows({
     model: _windows,
     hyprEval: _hyprEvalOk,
@@ -971,7 +971,7 @@ function _withIcons(list) {
 // The taskbar, the launcher, Alt+Tab and the flyouts, and the apps' own windows: each file of theirs given what it needs.
 let _shell = null;
 let _screenNow = null; // the screen you're on, by name, once you've been on more than one
-// The panels' own windows (panel-window-host.cjs; step 5), with the shell's.
+// The panels' own windows (panel-window-host.cjs), with the shell's.
 let _panelWindows = null;
 const _shellCache = new Map(); // what the desktop window last told the shell, for a shell window that starts later
 const _SETTINGS_WINDOW = 'atmos-settings'; // Settings' window, the desktop page's own (_adoptSurface, below)
@@ -1045,7 +1045,7 @@ _page.on('shell:send', [ROLE.desktop, ROLE.shell], (event, topic, payload) => {
     // The command bar's window comes and goes with the bar (command-bar.js, mode 'window'): not kept for later windows.
     if (message.topic !== 'bar') _shellCache.set(message.topic, message.payload);
     for (const contents of _roles.contentsOf([ROLE.shell])) contents.send('shell:message', message.topic, message.payload);
-    // The panels' windows draw with the theme too (step 5), and the glass's blur is Hyprland's, as Appearance sets it.
+    // The panels' windows draw with the theme too, and the glass's blur is Hyprland's, as Appearance sets it.
     if (message.topic === 'appearance') {
       for (const contents of _roles.contentsOf([ROLE.panel])) contents.send('shell:message', message.topic, message.payload);
       _windowLook.tellBlur(message.payload.theme === 'amoled' ? 0 : message.payload.shellBlur);
@@ -1101,7 +1101,7 @@ _page.handle('bar:hide', [ROLE.shell], () => _shell?.hideBar('none') ?? null);
 _page.handle('shell:state', [ROLE.shell, ROLE.panel], event => (_roles.of(event)?.role === ROLE.panel
   ? { appearance: _shellCache.get('appearance') ?? null }
   : Object.fromEntries(_shellCache)));
-// The taskbar, for an app's window (panel-window-host.cjs; step 6): one
+// The taskbar, for an app's window (panel-window-host.cjs): one
 // running in the background shown again; quit (its window ends, whatever
 // closing does). Settings: the apps that can keep running when closed, and which do.
 _page.handle('app-window:show', [ROLE.shell], (_event, id) => (typeof id === 'string' && _panelWindows?.isOpen(id) ? _panelWindows.open(id) : false));
@@ -1488,7 +1488,7 @@ if (_starts) app.whenReady().then(async () => {
   const mayRunMain = entry => entry.access !== 'sandboxed';
   // Updates whose main.cjs starts now for the first time: if Atmos never
   // gets past this (a crash, a main.cjs that hangs it), the next start runs
-  // the version before (R4).
+  // the version before.
   // (A stand-in isn't the own copy an update installed.)
   _manager.markStarting([...activeServices, ...activePlugins.filter(_isActive)]
     .filter(entry => !entry.standIn && mayRunMain(entry) && fs.existsSync(path.join(entry.path, 'main.cjs'))));

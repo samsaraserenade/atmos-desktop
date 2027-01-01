@@ -5,7 +5,7 @@
 // names with '/' in them, paths into Atmos's own folders, a file swapped for
 // a link after it was indexed, a folder swapped for a link to one outside,
 // a deleted file, a forged inode, a huge name, names with control
-// characters and markup. Every way stage 2 lets a row reach Files (a
+// characters and markup. Every way a row can reach Files (a
 // planet's files, open by entry id) checks it in the main process; every
 // path the window could then hand back (thumbnails, the viewer, Set as
 // Wallpaper, drag and drop, Open) is checked as a typed path is. A name is

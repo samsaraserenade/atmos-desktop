@@ -171,7 +171,7 @@ test('a frame’s document carries its own plugin’s policy, and only on its ow
   assert.doesNotMatch(financeCsp, /open-meteo/);
 });
 
-test('every file a plugin serves carries its policy, so its own pages and workers are held to it too (R1)', async () => {
+test('every file a plugin serves carries its policy, so its own pages and workers are held to it too', async () => {
   const policy = (await get(`${W}/__atmos/frame.html?ext=plugin:weather`)).headers.get('content-security-policy');
   // A frame may navigate within its origin: its own HTML page, an SVG, or a
   // worker's script would otherwise run with no network limits.
@@ -180,7 +180,7 @@ test('every file a plugin serves carries its policy, so its own pages and worker
     assert.equal(response.status, 200, file);
     assert.equal(response.headers.get('content-security-policy'), policy, file);
   }
-  // Its SVG too, and it runs no script (V6, below).
+  // Its SVG too, and it runs no script (below).
   const svgPolicy = (await get(`${W}/plugins/weather/icon.SVG`)).headers.get('content-security-policy');
   assert.equal(svgPolicy, policy.replace(/script-src [^;]*/, "script-src 'none'"));
   const financePolicy = (await get(`${FP}/__atmos/frame.html?ext=plugin:finance`)).headers.get('content-security-policy');
@@ -191,7 +191,7 @@ test('every file a plugin serves carries its policy, so its own pages and worker
   assert.match(library.headers.get('content-security-policy'), /default-src 'none'/);
 });
 
-test('every document and file says which hosts it may connect to, WebRTC only when declared (V6)', async () => {
+test('every document and file says which hosts it may connect to, WebRTC only when declared', async () => {
   for (const url of [`${W}/__atmos/frame.html?ext=plugin:weather`, `${W}/plugins/weather/page.html`, `${W}/plugins/weather/panel.js`, `${W}/plugins/weather/icon.SVG`]) {
     const allowed = (await get(url)).headers.get('connection-allowlist');
     assert.match(allowed, /^\(response-origin .*"https:\/\/api\.open-meteo\.com\/\*".*\); redirects=allow; webrtc=block$/, url);
@@ -201,7 +201,7 @@ test('every document and file says which hosts it may connect to, WebRTC only wh
   }
 });
 
-test('without "webrtc", every document starts with Core’s guard, before any of the plugin’s scripts (V6)', async () => {
+test('without "webrtc", every document starts with Core’s guard, before any of the plugin’s scripts', async () => {
   // frame.html: the guard is its first script, ahead of the import map and the SDK.
   const doc = (await get(`${W}/__atmos/frame.html?ext=plugin:weather`)).body;
   assert.ok(doc.indexOf(GUARD) > 0);
@@ -223,7 +223,7 @@ test('without "webrtc", every document starts with Core’s guard, before any of
   assert.equal(guard.headers.get('content-type'), 'text/javascript; charset=utf-8');
 });
 
-test('a plugin that declares "webrtc" keeps it: no guard, its pages as they are (V6)', async () => {
+test('a plugin that declares "webrtc" keeps it: no guard, its pages as they are', async () => {
   const doc = await get(`${CL}/__atmos/frame.html?ext=plugin:calls`);
   assert.equal(doc.body, frames.frameDocument({ webrtc: true }));
   assert.ok(!doc.body.includes('no-webrtc'));

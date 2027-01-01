@@ -55,7 +55,7 @@ const ask = text => (chain = chain.then(() => new Promise(resolve => { answers.p
 
 (async () => {
   const { home, env, installRoot } = isolatedEnv('atmos-shell-stacking-');
-  // A panel in Atmos's own window (every bundled one has a window of its own since step 6c).
+  // A panel in Atmos's own window (every bundled one has a window of its own).
   const runtime = path.join(home, 'run');
   const hyprDir = path.join(runtime, 'hypr', 'E2E');
   fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });

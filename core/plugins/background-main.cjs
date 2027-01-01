@@ -65,7 +65,7 @@ function createBackgroundMain({
     if (on && _backgroundPlugins().includes(ref)) _startBackgroundHost();
     for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.background])) _whenLoaded(contents, () => contents.send('taskbar:slot-turned', ref, on));
   }
-  /** The apps whose boot frames their own windows hold (step 6: Atmos Browser's), in the Atmos session with the shell's windows. */
+  /** The apps whose boot frames their own windows hold (Atmos Browser's), in the Atmos session with the shell's windows. */
   function _appExtensions() {
     if (!_panelWindows()) return [];
     return [..._panelWindowSpecs().values()].filter(spec => spec.resident && spec.ref).map(spec => spec.ref);
@@ -148,7 +148,7 @@ function createBackgroundMain({
     // Where each target lives: the boot frames the background window holds
     // (4c), their services, commands and keys, there. Every plugin's state
     // and panel, and the hubs, are the desktop window's. A ping may name either window.
-    // An app's own window (step 6: Atmos Browser's) holds its boot frame: its
+    // An app's own window (Atmos Browser's) holds its boot frame: its
     // services, commands and keys go there.
     homeOf: (target, kind) => {
       const desktop = _roles.contentsOf([ROLE.desktop])[0] || null;

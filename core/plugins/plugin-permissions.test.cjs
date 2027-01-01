@@ -77,7 +77,7 @@ test('"midi" is Web MIDI, declared and described; system-exclusive messages can\
   assert.throws(() => normalizePermissions({ browser: ['midiSysex'] }), /unknown browser permission midiSysex/);
 });
 
-test('"webrtc" is declared and shown at approval; an update that adds it asks again (V6)', () => {
+test('"webrtc" is declared and shown at approval; an update that adds it asks again', () => {
   assert.deepEqual(normalizePermissions({ browser: ['webrtc'] }).browser, ['webrtc']);
   assert.deepEqual(describePermissions({ browser: ['webrtc'] }), ['Connect directly to other computers (WebRTC), beyond the sites it lists']);
   // Not declared: nothing about it, as for any permission it doesn't have.

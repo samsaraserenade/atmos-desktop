@@ -11,7 +11,7 @@
  * its windows has the keyboard, dim when all of them are minimised.
  */
 export function groupWindows(windows, order = [], minimised = 'special:atmos-minimised') {
-  // Apps' windows: another program's, or a panel's (step 5), each panel an app of its own.
+  // Apps' windows: another program's, or a panel's, each panel an app of its own.
   const now = (Array.isArray(windows) ? windows : []).filter(window => (window?.kind === 'native' || window?.kind === 'panel') && typeof window.address === 'string');
   const byAddress = new Map(now.map(window => [window.address, window]));
   const next = order.filter(address => byAddress.has(address));
@@ -37,7 +37,7 @@ export function groupWindows(windows, order = [], minimised = 'special:atmos-min
         icon: members.map(window => window.icon).find(icon => typeof icon === 'string' && icon) || null,
         // An Atmos app's windows (Music's, say): its icon is Atmos's own, monochrome, drawn in the text colour.
         kind: first.kind,
-        // A sandboxed plugin's panel's window (main.js's record of it, Q22): its entry marked. Never another program's.
+        // A sandboxed plugin's panel's window (main.js's record of it): its entry marked. Never another program's.
         community: first.kind === 'panel' && members.some(window => window.community === true),
         // One window: its title, as Windows shows it; several: the app, and how many.
         label: members.length === 1 ? (first.title || name) : `${name} · ${members.length} windows`,

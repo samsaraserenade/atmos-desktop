@@ -9,7 +9,7 @@ const temps = [];
 test.after(() => { for (const dir of temps) fs.rmSync(dir, { recursive: true, force: true }); });
 const tempDir = (...args) => { const dir = fs.mkdtempSync(...args); temps.push(dir); return dir; };
 
-/** A window the desktop page made (Settings', step 7b), as Electron gives it. */
+/** A window the desktop page made (Settings'), as Electron gives it. */
 function fakeWindow() {
   const win = new EventEmitter();
   win.webContents = { id: 7, isDestroyed: () => false };
@@ -64,7 +64,7 @@ test('a window the desktop page made (Settings\'): kept as a panel\'s, placed on
   assert.equal(panelHost.controlOf('terminal', 'close'), false, 'only a window it adopted');
   assert.equal(panelHost.control({ sender: win.webContents }, 'close'), false, 'not through a panel\'s own channel');
   assert.equal(panelHost.infoFor({ sender: win.webContents }), null);
-  // Its maximise button's snap layouts (step 8): the window model's window for it, by the id the page said (never one a page names).
+  // Its maximise button's snap layouts: the window model's window for it, by the id the page said (never one a page names).
   assert.equal(panelHost.windowOfId('atmos-settings')?.address, '0xc5');
   assert.equal(panelHost.windowOfId('terminal'), null);
   assert.equal(panelHost.windowFor({ sender: win.webContents }), null, 'an adopted window has no channel of its own');

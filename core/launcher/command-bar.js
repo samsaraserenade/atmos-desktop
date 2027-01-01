@@ -681,7 +681,7 @@ function run({ command, target }, go = false) {
     return;
   }
   if (command === 'settings' || command === 'plugins') {
-    // Settings' own window (step 7b) comes forward itself; else it's drawn in Atmos's.
+    // Settings' own window comes forward itself; else it's drawn in Atmos's.
     closeBar({ restoreFocus: false, focus: surfaceWindowsHere() ? 'none' : 'desktop' });
     settingsMenu()
       .then(menu => (command === 'plugins' ? menu.openPluginManager() : target ? menu.openSettingsPage(target) : menu.openSettingsMenu()))

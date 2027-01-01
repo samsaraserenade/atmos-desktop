@@ -115,7 +115,7 @@ const MAX_FETCH_BODY = 5 * 1024 * 1024;
 // is copied any further.
 const MAX_FETCHES_PER_FRAME = 32;
 let _bridgeSerial = 0;
-// With the serial, names a frame to the main process (R17): unique across
+// With the serial, names a frame to the main process: unique across
 // reloads of the page.
 const _pageSession = Math.random().toString(36).slice(2, 8);
 
@@ -155,7 +155,7 @@ export const MENU_COPY_MS = 5000;
 export const SERVICE_CALL_MS = 120_000;
 
 /**
- * Why Atmos won't write the clipboard for a frame now (V7), or null when it
+ * Why Atmos won't write the clipboard for a frame now, or null when it
  * will. Right after a click or key in it, a frame writes the clipboard
  * itself (the SDK does): Chromium lets only the frame with the keyboard do
  * that, and only within 5 s of a click or key of its own, which no other

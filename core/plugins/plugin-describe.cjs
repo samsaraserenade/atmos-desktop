@@ -226,7 +226,7 @@ function createPluginDescribe({
 
   // The background window (4c) is told only of the plugins whose boot
   // frames it holds, and the libraries they may load.
-  // A panel's window (step 5): its own plugin, and the libraries.
+  // A panel's window: its own plugin, and the libraries.
   const _forWindow = (event, entries) => {
     const record = _roles.of(event);
     const library = entry => entry.kind === 'service' && entry.manifest?.library === true;

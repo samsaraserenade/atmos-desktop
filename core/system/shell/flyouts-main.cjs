@@ -55,7 +55,7 @@ function createFlyoutsMain({
     _toShell('flyout', { type: 'show', kind: flyout.kind, data: flyout.data });
     return _shell().showFlyout(flyout);
   });
-  // Step 8: an Atmos window's snap layouts, just below its maximise button
+  // An Atmos window's snap layouts, just below its maximise button
   // while the pointer rests there (`button`: its place in the window; null as
   // the pointer leaves it). Shown for the window the button is in, as the
   // window model has it, read again first (it may have just been moved); a zone chosen there snaps that window (hyprland.lua

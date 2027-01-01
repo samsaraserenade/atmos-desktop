@@ -5,7 +5,7 @@
  * Terminal (terminal-panel.js), Atmos Files (files-panel.js), or a
  * plugin's panel in its frame (plugin-frame-host.js mountPanelWindow),
  * whose state, calls and events reach the other windows through the main
- * process. An app's window (Atmos Browser's, step 6) holds its engine and its
+ * process. An app's window (Atmos Browser's) holds its engine and its
  * web pages too, from the start, hidden until shown.
  *
  * The title bar is dragged to move the window (Hyprland moves it; to the
@@ -94,7 +94,7 @@ document.addEventListener('keydown', event => {
 });
 // Maximised or snapped: square corners, as Hyprland draws them then (window-look.cjs tellSquare).
 api?.onSquare?.((square, maximised) => { document.documentElement.toggleAttribute('data-square', square); document.documentElement.toggleAttribute('data-maximised', maximised); });
-// The pointer resting on maximise: the snap layouts below it (step 8).
+// The pointer resting on maximise: the snap layouts below it.
 snapLayoutsOnHover(document.querySelector('.panel-titlebar-buttons [data-action="maximise"]'), box => { void api?.snapLayouts?.(box)?.catch?.(() => false); });
 document.querySelector('.panel-titlebar').addEventListener('dblclick', event => {
   if (!event.target.closest('.panel-titlebar-buttons')) void api?.control('maximise');
@@ -144,7 +144,7 @@ if (info?.settings) {
   const [{ mountPanelWindow, readyWeb }, { listInstalledPlugins, listInstalledServices }] = await Promise.all([
     import('../plugins/plugin-frame-host.js'), import('../plugins/plugin-list.js'),
   ]);
-  // An app's window (step 6: Atmos Browser's, Matrix Chat's): its engine
+  // An app's window (Atmos Browser's, Matrix Chat's): its engine
   // (boot frame) here too, and its web pages, under the panel's frame, in a
   // section of its own (its engine's, as in the desktop window's panel
   // host).

@@ -132,7 +132,7 @@ test('the library audit catches entry points, foreign imports, Atmos globals and
   assert.deepEqual(auditLibrary(lib, { allowStorage: ['api.js'] }).filter(p => /persists/.test(p)), []);
 });
 
-test('the audit asks for "webrtc" where a plugin makes a peer connection, and only there (V6)', t => {
+test('the audit asks for "webrtc" where a plugin makes a peer connection, and only there', t => {
   const os = require('node:os');
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atmos-webrtc-')), 'caller');
   t.after(() => fs.rmSync(path.dirname(dir), { recursive: true, force: true }));

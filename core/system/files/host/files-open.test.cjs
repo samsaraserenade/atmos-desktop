@@ -111,7 +111,7 @@ const readFile = file => { if (file in files) return files[file]; throw Object.a
 const hierarchy = O.readMimeHierarchy({ XDG_DATA_DIRS: '/usr/share' }, { readFile, home: '/home/me' });
 
 test('a type\'s parents count: a subclass of a program is a program, of a script a script (the nearest says which)', () => {
-  // A DOS program: Wine opens it as the Windows program it's a subclass of (the review's V1).
+  // A DOS program: Wine opens it as the Windows program it's a subclass of.
   assert.deepEqual(O.openable('application/x-dosexec', file(), hierarchy), { open: false, why: 'program' });
   assert.deepEqual(O.openable('application/x-fishscript', file(), hierarchy), { open: false, why: 'script' });
   // Not in the lists at all: refused only by what they're a subclass of.

@@ -931,7 +931,7 @@ function atmosMax.squareCorners()
     end
 end
 
--- Snapping, as on Windows (step 8). A window goes to a half or a quarter of
+-- Snapping, as on Windows. A window goes to a half or a quarter of
 -- the work area (the screen above the taskbar:
 -- atmosMax.area, which Atmos says), or is maximised (Atmos's way, above):
 --   - dragged by its title until the pointer meets the screen's edge: the

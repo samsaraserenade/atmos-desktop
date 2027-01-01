@@ -187,7 +187,7 @@ const told = (text, from = 0) => until(() => hypr.evals.slice(from).some(item =>
     const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(installRoot, 'clipboard.json'), 'utf8')); } catch { return null; } };
     const mode = (() => { try { return fs.statSync(path.join(installRoot, 'clipboard.json')).mode & 0o777; } catch { return null; } })();
     // Sealed with safeStorage where there's a keyring; with none (as here, headless), kept in
-    // memory until Atmos quits: never in plain text either way (clipboard-history.cjs, Q13).
+    // memory until Atmos quits: never in plain text either way (clipboard-history.cjs).
     const file = saved();
     check('pinned: never in plain text in clipboard.json (sealed, or only in memory without a keyring), yours alone', file && !JSON.stringify(file).includes('second') && (file.sealed === undefined || typeof file.sealed === 'string') && file.pins === undefined && mode === 0o600, { saved: file, mode: mode?.toString(8) });
     await flyout.click('[data-clear]');

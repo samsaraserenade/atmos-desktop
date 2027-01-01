@@ -89,7 +89,7 @@ export function drawTitleBar(doc, kind, { label, iconSvg = '' }) {
   const control = action => { void window.atmosCore?.surfaceWindow?.control?.(kind, action)?.catch?.(() => false); };
   for (const button of bar.querySelectorAll('button[data-action]')) button.addEventListener('click', () => control(button.dataset.action));
   bar.addEventListener('dblclick', event => { if (!event.target.closest('.atmos-surface-titlebar-buttons')) control('maximise'); });
-  // The pointer resting on maximise: the snap layouts below it (step 8).
+  // The pointer resting on maximise: the snap layouts below it.
   snapLayoutsOnHover(bar.querySelector('button[data-action="maximise"]'), box => { void window.atmosCore?.surfaceWindow?.snapLayouts?.(kind, box)?.catch?.(() => false); });
   doc.body.prepend(bar);
   return bar;

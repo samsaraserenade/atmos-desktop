@@ -1,5 +1,5 @@
 'use strict';
-// Whether Chromium's sandbox is off, and what Atmos says then (chromium-sandbox.cjs; V2, Q1).
+// Whether Chromium's sandbox is off, and what Atmos says then (chromium-sandbox.cjs).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { OFF_SWITCHES, TEST_OVERRIDE, sandboxState, webRefusal, communityRefusal } = require('./chromium-sandbox.cjs');

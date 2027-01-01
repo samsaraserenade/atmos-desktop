@@ -104,7 +104,7 @@ function scanPlugin(dir) {
         [/getUserMedia\(/, 'media'],
         [/getDisplayMedia\(/, 'display-capture'],
         [/requestMIDIAccess\(|\batmos\.midi\.|\bmidi\.onMessage\(/, 'midi'],
-        // Without "webrtc", Core takes it out of the plugin's frames (V6).
+        // Without "webrtc", Core takes it out of the plugin's frames.
         [/\b(?:webkit)?RTCPeerConnection\b/, 'webrtc'],
       ];
       for (const [pattern, permission] of browser) {

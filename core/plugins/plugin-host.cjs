@@ -140,7 +140,7 @@ function createPluginHost(dependencies) {
   // plugin-process.cjs): ref → { stop(), tell(name) }.
   const processes = new Map();
 
-  // The plugin frames that called a main.cjs (R17): every call comes
+  // The plugin frames that called a main.cjs: every call comes
   // through the Atmos page, so event.sender is the page, which outlives
   // them. "senderId frameId" -> { sender, emitter, destroyed, view }.
   const callerFrames = new Map();

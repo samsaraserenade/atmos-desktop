@@ -199,7 +199,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       return { pid: child.pid, post: message => child.send(message), onMessage: fn => child.on('message', fn), onExit: fn => child.once('exit', fn), kill: () => child.kill('SIGKILL') };
     }),
   });
-  // The file index's answers (Phase 1), each row checked here as a typed path is, and more (files-index-results.cjs).
+  // The file index's answers, each row checked here as a typed path is, and more (files-index-results.cjs).
   let homeReal = null;
   const indexResults = createIndexResults({
     fsp, policy: live,

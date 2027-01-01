@@ -19,7 +19,7 @@ const SHELL = new Set(Object.values(SHELL_TITLES));
 /**
  * The entries for `windows` (the window model's list): [{ kind: 'window', address, label, icon, minimised, community }].
  * `community`: a sandboxed plugin's panel's window (Core's record of it: main.js _withIcons), marked
- * on its tile (Q22); never a native app's window.
+ * on its tile; never a native app's window.
  */
 /** A window's width over its height, within what a tile can show (a sliver of a window as wide as the screen, or as tall). */
 function aspectOf(size) {
@@ -34,7 +34,7 @@ function switcherEntries({ windows = [], selfPid }) {
   const entries = [];
   for (const window of byRecent) {
     const minimised = window.workspace?.name === MINIMISED;
-    // The desktop, Atmos's pop-ups and other windows of its own: not listed; a panel's window is an app's (step 5).
+    // The desktop, Atmos's pop-ups and other windows of its own: not listed; a panel's window is an app's.
     if (window.kind !== 'native' && window.kind !== 'panel') continue;
     entries.push({
       kind: 'window', address: window.address, label: window.title || window.app || window.class || 'Window', icon: window.icon || null, minimised,

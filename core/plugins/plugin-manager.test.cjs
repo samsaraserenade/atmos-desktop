@@ -198,7 +198,7 @@ test('update keeps the previous version until the new one loads, and falls back 
   assert.deepEqual(s.manager.status().applied, []);
 });
 
-test('an update that can\'t be moved into place keeps the version it was to replace, however often it fails (R3)', async t => {
+test('an update that can\'t be moved into place keeps the version it was to replace, however often it fails', async t => {
   const w = world(t);
   w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
@@ -229,7 +229,7 @@ test('an update that can\'t be moved into place keeps the version it was to repl
   assert.deepEqual(s.manager.status().pending, []);
 });
 
-test('a folder that can\'t be moved is never half-moved: no copy left part-deleted (R3)', async t => {
+test('a folder that can\'t be moved is never half-moved: no copy left part-deleted', async t => {
   const w = world(t);
   w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();
@@ -272,7 +272,7 @@ test('a folder that can\'t be moved is never half-moved: no copy left part-delet
   assert.equal(s.find('plugin', 'chimes').version, '1.1.0', 'and the update goes in once it can');
 });
 
-test('an update is confirmed only once it has started: one whose frame or main.cjs fails falls back to the version it replaced (R4)', async t => {
+test('an update is confirmed only once it has started: one whose frame or main.cjs fails falls back to the version it replaced', async t => {
   const w = world(t);
   const previous = path.join(w.userData, 'extension-previous', 'plugins', 'chimes');
   w.publish('plugin', 'chimes', '1.0.0');
@@ -320,7 +320,7 @@ test('an update is confirmed only once it has started: one whose frame or main.c
   assert.equal(s.manager.startFailed('plugin', 'chimes', 'late'), false, 'nothing to fail once confirmed');
 });
 
-test('after an update fell back, updating again keeps the working version; a first install that fails once isn\'t failed for good (R4)', async t => {
+test('after an update fell back, updating again keeps the working version; a first install that fails once isn\'t failed for good', async t => {
   const w = world(t);
   const previous = path.join(w.userData, 'extension-previous', 'plugins', 'chimes');
   w.publish('plugin', 'chimes', '1.0.0');
@@ -348,7 +348,7 @@ test('after an update fell back, updating again keeps the working version; a fir
   assert.equal(s.find('plugin', 'chimes').source, 'previous');
 });
 
-test('an update while Atmos stops as it starts falls back; one switched off isn\'t confirmed before it has run (R4)', async t => {
+test('an update while Atmos stops as it starts falls back; one switched off isn\'t confirmed before it has run', async t => {
   const w = world(t);
   const previous = path.join(w.userData, 'extension-previous', 'plugins', 'chimes');
   w.publish('plugin', 'chimes', '1.0.0');
@@ -420,7 +420,7 @@ test('remove refuses while something needs it, and can delete the plugin\'s data
   assert.deepEqual(s.manager.dataCleanup(), [], 'gone once done');
 });
 
-test('data to delete stays listed, start after start, until it has been deleted (R5)', async t => {
+test('data to delete stays listed, start after start, until it has been deleted', async t => {
   const w = world(t);
   w.publish('plugin', 'chimes', '1.0.0');
   let s = w.start();

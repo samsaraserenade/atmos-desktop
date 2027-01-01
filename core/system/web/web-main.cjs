@@ -144,7 +144,7 @@ function createWebMain({
     isWebExtension: _isWebExtension,
     // Which windows may hold web pages (<webview>) and drive them: Atmos's one
     // window; in the Atmos session with the shell's windows, Atmos Browser's
-    // own (step 6), and no other.
+    // own, and no other.
     mayHostWeb: contents => {
       const record = _roles.ofContents(contents, _isAppUrl);
       if (_panelWindows()) return record?.role === ROLE.panel && _panelWindowSpecs().get(record.panel)?.web === true;

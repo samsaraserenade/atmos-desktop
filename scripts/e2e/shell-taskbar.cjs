@@ -50,7 +50,7 @@ const dotProbe = path.join(installRoot, 'plugins', 'dot-probe');
 fs.mkdirSync(dotProbe, { recursive: true });
 fs.writeFileSync(path.join(dotProbe, 'extension.json'), JSON.stringify({ apiVersion: 4, version: '1.0.0', publisher: 'someone', displayName: 'Dot Probe', contributes: { panel: { label: 'Dot Probe' } } }));
 fs.writeFileSync(path.join(dotProbe, 'panel.js'), "document.body.textContent = 'Dot Probe';\n");
-// A panel in Atmos's own window (every bundled one has a window of its own since step 6c).
+// A panel in Atmos's own window (every bundled one has a window of its own).
 const runtime = path.join(home, 'run');
 const hyprDir = path.join(runtime, 'hypr', 'E2E');
 fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });

@@ -297,7 +297,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     }
   }
 
-  // An app's window, as the taskbar and Alt+Tab treat it: another program's, or a panel's (step 5).
+  // An app's window, as the taskbar and Alt+Tab treat it: another program's, or a panel's.
   const isApp = window => window.kind === 'native' || window.kind === 'panel';
   const surfaceWindow = surface => model.list().find(window => ours(window) && surfaceOf(window) === surface) || null;
   /** The workspace a minimised window comes back to, however it was minimised: the games', another screen's, else the canvas. */
@@ -499,7 +499,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
     },
     /**
      * A click on an app window's taskbar entry (a native window, or a
-     * panel's: step 5), as on Windows: focus it, minimise it when focused,
+     * panel's), as on Windows: focus it, minimise it when focused,
      * put it back when minimised. Returns what was done.
      */
     taskbarClick(address) {
@@ -628,7 +628,7 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       else void hyprEval(give).catch(() => {});
       return true;
     },
-    /** A panel window's minimise button (step 5): away to the minimised workspace, put back where it was. */
+    /** A panel window's minimise button: away to the minimised workspace, put back where it was. */
     minimise(address) {
       const window = model.list().find(item => item.address === address);
       if (!window || window.kind !== 'panel' || window.workspace?.name === MINIMISED) return false;

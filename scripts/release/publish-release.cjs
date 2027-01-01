@@ -90,7 +90,7 @@ async function main() {
 
     // 4. Sync the tracked files only. A file git doesn't track where the
     // export puts one would be lost (and, on a failure, the copy put there
-    // removed too): stop first, touching nothing (R31).
+    // removed too): stop first, touching nothing.
     const exported = new Set(plan.keep.concat([...plan.rewrite.keys()]));
     const tracked = inDest('ls-files', '-z').split('\0').filter(Boolean);
     const ignoreCase = (() => { try { return inDest('config', '--bool', 'core.ignorecase').trim() === 'true'; } catch { return false; } })();
@@ -236,7 +236,7 @@ function needsInstall(dir, lockChanged) {
  * checkout: its own package.json "test" script, in its folder, where it
  * has one (Matrix Chat's need its own dependencies: `install`, when it has
  * a lockfile to install from); else node --test on its test files,
- * .test.cjs and .test.mjs alike (R32: the .mjs ones, all of Atmos
+ * .test.cjs and .test.mjs alike (the .mjs ones, all of Atmos
  * Browser's, were never run); null when it has none.
  */
 function pluginTestRun(dest, id, kind = 'plugins') {

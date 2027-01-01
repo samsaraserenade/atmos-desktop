@@ -57,7 +57,7 @@ const HUB_OPS = Object.freeze({
     // The place it keeps.
     get: { args: args => args === null, invokes: 'service:location' },
   }),
-  // Step 6b: an app in its own window (Matrix Chat's "set as wallpaper")
+  // An app in its own window (Matrix Chat's "set as wallpaper")
   // setting an image, as base64, through the desktop window's Wallpaper
   // service (which checks the image; the desktop window, that the
   // plugin invokes the service); and putting back what it replaced.

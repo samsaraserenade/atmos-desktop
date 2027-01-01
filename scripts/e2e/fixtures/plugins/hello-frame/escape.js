@@ -1,4 +1,4 @@
-// The plugin's own page tries what its frame's policy refuses (R1): an
+// The plugin's own page tries what its frame's policy refuses: an
 // inline script (above) and a host it didn't declare.
 window.__escape = { violations: [], inlineRan: !!window.__inlineRan, webrtc: typeof RTCPeerConnection };
 document.addEventListener('securitypolicyviolation', e => window.__escape.violations.push(`${e.violatedDirective} ${e.blockedURI}`));

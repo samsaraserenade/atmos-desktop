@@ -12,7 +12,7 @@
  *              whether to run it (files-appimages.cjs)
  *   scripts    shell, Python, Perl, Ruby…: not opened either (a script's
  *              default app may be a terminal that runs it); "Open as text"
- *              comes with Open with (step 0d)
+ *              comes with Open with
  *   unknown    an executable file of no known type (application/octet-stream
  *              with an x bit): taken for a program
  *   not files  FIFOs, sockets, devices: never handed to an app

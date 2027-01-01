@@ -276,7 +276,7 @@ function createPanelWindowsMain({
 
   /** The windows' host made, with the shell's windows (shell-main.cjs): once, as Atmos starts. */
   function start() {
-    // The panels with windows of their own (step 5).
+    // The panels with windows of their own.
     _panelWindows = createPanelWindowHost({
       BrowserWindow, roles: _roles, ROLE,
       preload: path.join(coreDir, 'preload.js'),

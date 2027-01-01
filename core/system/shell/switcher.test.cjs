@@ -93,7 +93,7 @@ test('opened to stay (a mouse button): no idle end; the arrows keep it so; the s
   assert.deepEqual(hidden, [true, true, false, false, false], 'never had the keyboard: none to give back');
 });
 
-test('Q22: a community plugin\'s tile is marked; a native window never, whatever it says', () => {
+test('a community plugin\'s tile is marked; a native window never, whatever it says', () => {
   const windows = [
     win('0xa1', { kind: 'atmos', pid: SELF, title: 'ATMOS', class: 'atmos', focusHistoryID: 0 }),
     win('0xb2', { kind: 'panel', pid: SELF, title: 'Wallet', class: 'atmos', panel: 'community:wallet', community: true, focusHistoryID: 1 }),

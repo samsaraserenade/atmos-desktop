@@ -9,7 +9,7 @@
 //     value saved in its state stands in for its data.
 //  3. 0.9.1 is published: the update shows (nothing downloads until
 //     Update), Update, restart: 0.9.1 runs, and the kept 0.9.0 stays
-//     through that first session and is gone at the next start (R4).
+//     through that first session and is gone at the next start.
 //  4. Remove, keeping its data (the default): its card says it's removed at
 //     the restart, dimmed, and it stops at once; Undo keeps it (it starts
 //     again at the restart); removed again, restart: gone. Install again:
@@ -21,7 +21,7 @@
 //     page and on the Atmos button's dot.
 //  8. A signed 0.9.4 whose background frame fails to load: it loads, its
 //     frame fails, Settings says the update didn't start; at the next start
-//     the kept 0.9.1 runs instead (R4).
+//     the kept 0.9.1 runs instead.
 //
 // Usage: node scripts/e2e/plugin-manager.cjs [outDir]   (see scripts/e2e/README.md)
 const { _electron: electron } = require('playwright-core');
@@ -324,7 +324,7 @@ const r = { home };
   r['8-next'] = await sample(s.page);
   r['8-state'] = await sampleState(s.page);
   await s.app.close();
-  // What this script checks for R4 (the rest is read from its report).
+  // What this script checks of an update that fails (the rest is read from its report).
   r.ok = r['1-featuredBanner'] === true && r['1-page']?.links?.length === 2 && r['1-page']?.about === 2 && r['1-page']?.badge === 'Signed'
     && r['3-previousKept'] === true
     && r['4-runningBefore'] === true && r['4-stoppedNow'] === true && r['4-notTwice'] === true && r['4-noProblem'] === true && r['4-undone'] === true

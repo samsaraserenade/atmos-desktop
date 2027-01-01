@@ -172,7 +172,7 @@ test('standard context menus render interactive controls with typed values', () 
   assert.match(contextMenu, /entry\.type === 'colors'[\s\S]*?inputs\.map\(input => input\.value\)/);
   assert.match(contextMenu, /entry\.closeOnChange !== false/);
   assert.match(contextMenu, /opts\.title/);
-  // The menus' styles: their own sheet (css/context-menu.css), for Atmos's page and a panel's window (step 5).
+  // The menus' styles: their own sheet (css/context-menu.css), for Atmos's page and a panel's window.
   const menuCss = fs.readFileSync(path.resolve(appDir, 'css/context-menu.css'), 'utf8');
   assert.match(html, /<link rel="stylesheet" href="\.\/css\/context-menu\.css">/);
   assert.match(fs.readFileSync(path.resolve(appDir, 'panel.html'), 'utf8'), /<link rel="stylesheet" href="\.\/css\/context-menu\.css">/);

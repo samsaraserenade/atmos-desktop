@@ -53,7 +53,7 @@ results.fetchPluginScheme = await tryFetch('atmos-plugin://finance/panel.js');
 results.fetchFirstPartyFrame = await tryFetch('atmos-ext://first-party/plugins/finance/panel.js');
 results.popup = String(window.open('https://example.com'));
 
-// WebRTC (V6): not declared, so Core's guard took it out before this ran,
+// WebRTC: not declared, so Core's guard took it out before this ran,
 // for good. A frame of its own (about:blank, same origin) has the names, but
 // nothing gets out with them (webrtcSent in frames.cjs).
 results.webrtc = typeof RTCPeerConnection;

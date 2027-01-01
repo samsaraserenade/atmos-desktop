@@ -9,8 +9,8 @@
  *
  *   readClients() → Promise<array>  `hyprctl clients -j`, parsed
  *   selfPid                         Atmos's own process: its windows are kind 'atmos'
- *   panelOf(title) → id | null      which of Atmos's windows is a panel's window
- *                                   (step 5), by the title main gave it: kind
+ *   panelOf(title) → id | null      which of Atmos's windows is a panel's window,
+ *                                   by the title main gave it: kind
  *                                   'panel', with `panel`, an app as the
  *                                   taskbar and Alt+Tab see it
  *

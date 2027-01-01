@@ -431,7 +431,7 @@ function createPluginInstalls({
     return { loaded: result.loaded, ..._broadcastManager() };
   });
   // A frame of a plugin didn't load: if that's an update in its first
-  // session, the version it replaced runs from the next start (R4).
+  // session, the version it replaced runs from the next start.
   // From the background window too (its boot frames), for the plugins it speaks for.
   _page.handle('extensions:frame-failed', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, reason) => {
     _mustActFor(event, `${kind}:${id}`);

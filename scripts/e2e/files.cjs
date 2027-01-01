@@ -37,11 +37,11 @@
 //     trashed; Show in folder chooses the file there; paste refused there.
 //   - Its window's maximise: a click, Hyprland's toggle; Ctrl+click,
 //     fullscreen (the title bar slides in at the top edge); Esc or F11 back.
-//   - Phase 1, the index: off by default; on, in a process of its own at the
+//   - The index: off by default; on, in a process of its own at the
 //     lowest priority, its folder 0700 and file 0600, every file the rules
 //     say, a code project counted apart, a new file seen by its watch; off,
 //     its process gone and the index deleted; its channels refused to other
-//     windows. Stage 2: the rings, a planet and its moons, a planet's files
+//     windows. The rings, a planet and its moons, a planet's files
 //     (checked by the main process), open by entry id (a launcher never
 //     run), a name with markup and a control character shown as text.
 //     Fast search: the search box as you type, everywhere in your home (its
@@ -113,10 +113,10 @@ const stillOurs = pid => { try { return SANDBOXED.has(fs.readFileSync(`/proc/${p
 function plantHome(home) {
   for (const dir of ['Desktop', 'Documents', 'Downloads', 'Pictures/Holiday', 'Videos', 'Music', 'Projects/atmos']) fs.mkdirSync(path.join(home, dir), { recursive: true });
   fs.writeFileSync(path.join(home, 'Documents', 'notes.txt'), 'notes');
-  // Phase 1's index: a name with markup and a control character in it (a real picture), shown only as text.
+  // The index: a name with markup and a control character in it (a real picture), shown only as text.
   fs.mkdirSync(path.join(home, 'Documents', 'Odd'), { recursive: true });
   fs.writeFileSync(path.join(home, 'Documents', 'Odd', ODD_NAME), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
-  // Phase 1's index: a code project (its .git), and dependencies it never walks.
+  // The index: a code project (its .git), and dependencies it never walks.
   fs.mkdirSync(path.join(home, 'Projects', 'atmos', '.git'), { recursive: true });
   fs.writeFileSync(path.join(home, 'Projects', 'atmos', '.git', 'HEAD'), 'ref: refs/heads/main\n');
   fs.writeFileSync(path.join(home, 'Projects', 'atmos', 'main.js'), '// code');
@@ -1203,7 +1203,7 @@ function removeTree(root) {
     check('F11: back to a window', unfull.mode === 'window' && hypr.evals.slice(fullBefore).some(text => /action = 'unset'/.test(text)), unfull);
 
     current = 'the file index';
-    // Phase 1: "Index my files" (on the drive's page), off by default; on, its own process
+    // "Index my files" (on the drive's page), off by default; on, its own process
     // (nice 19, ionice idle) indexes the run's home into its 0700 folder (0600
     // files); every file the rules say (hidden, skipped and other drives left
     // out, links not followed) counted; a new file seen through its folder's

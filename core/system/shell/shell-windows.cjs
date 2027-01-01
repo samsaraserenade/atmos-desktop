@@ -135,7 +135,7 @@ function snipPlace(screen, { shown = false, on = null } = {}) {
 }
 
 /**
- * Snapping's zones (step 8): each a part of the work area (the screen above
+ * Snapping's zones: each a part of the work area (the screen above
  * the taskbar), as hyprland.lua's atmosSnap.rect
  * makes them (hyprland.test.cjs checks the two agree): a half, a quarter,
  * or "top", all of it (maximised).
@@ -153,7 +153,7 @@ function snapRect(zone, area) {
 }
 
 /**
- * The snap layouts flyout of an Atmos window's maximise button (step 8):
+ * The snap layouts flyout of an Atmos window's maximise button:
  * today's split layouts (panel-state.js PANEL_LAYOUTS, without Full and
  * Freeform), each part a zone on a 2×2 grid (column, row, and how many of
  * each it spans) that a click snaps the window to. The flyout's page draws
@@ -319,7 +319,7 @@ function checkFlyout(payload) {
     if (!copy || typeof copy !== 'object' || !FLYOUT_KINDS.includes(copy.kind)) return null;
     if (!Number.isFinite(copy.anchor) || copy.anchor < -10000 || copy.anchor > 100000) return null;
     if (!['left', 'right'].includes(copy.align ?? 'right')) return null;
-    // An app's menu (step 6): which app, by its key (taskbar-apps.cjs); what it shows, the main process says.
+    // An app's menu: which app, by its key (taskbar-apps.cjs); what it shows, the main process says.
     if (copy.kind === 'app') return isEntryKey(copy.data?.key) ? { kind: 'app', anchor: copy.anchor, align: copy.align ?? 'right', data: { key: copy.data.key } } : null;
     // A slot's small panel (SDK 1.27): whose, by its key; its page is the plugin's own (main.js _openSlotPopup).
     if (copy.kind === 'slot') return isSlotKey(copy.data?.key) ? { kind: 'slot', anchor: copy.anchor, align: copy.align ?? 'right', data: { key: copy.data.key } } : null;

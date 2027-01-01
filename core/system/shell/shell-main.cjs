@@ -68,7 +68,7 @@ function createShellMain({
     // Clipboard history (Super+V): watched from now on, while it's on.
     _clipboardHistory().start();
     app.on('will-quit', () => _clipboard()?.stop());
-    // The panels with windows of their own (step 5).
+    // The panels with windows of their own.
     _panels.start();
     // Your order, for the taskbar as it starts.
     _tellTaskbarApps();

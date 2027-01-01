@@ -194,12 +194,12 @@ test('clipboard: text or a PNG, written by the page for a menu\'s choice', async
   assert.deepEqual(written.map(entry => [entry.text, entry.image?.type ?? null]), [['C:/Music/a.flac', null], [null, 'image/png']]);
 });
 
-// V7: any frame could have the clipboard written at any time, a community
+// Any frame could have the clipboard written at any time, a community
 // one with no permissions too (swapping an address you'd just copied), and
 // clipboard history kept each write. Chromium lets a frame write it itself
 // only with the keyboard and a click or key of its own in the last 5 s;
 // Atmos writes it only for a choice in that frame's own menu, just after it.
-test('clipboard (V7): refused unless just after a choice in this frame\'s own menu, in a window that had your click or key', async t => {
+test('clipboard: refused unless just after a choice in this frame\'s own menu, in a window that had your click or key', async t => {
   const { createPluginBridge, clipboardRefusal, MENU_COPY_MS } = await loadBridge(t);
   const panel = { type: 'panel' };
   const notNow = 'the clipboard is written only after you click or type in Weather';
@@ -264,7 +264,7 @@ test('clipboard (V7): refused unless just after a choice in this frame\'s own me
   assert.equal((await plain.request('clipboard.write', { text: 'x' })).error.message, 'the clipboard is written only after you click or type in notes');
 });
 
-test('clipboard (V7): the fake Atmos as Atmos: just after a click or a menu\'s choice, never from a background frame', async t => {
+test('clipboard: the fake Atmos as Atmos: just after a click or a menu\'s choice, never from a background frame', async t => {
   const { createFakeAtmos } = await import(pathToFileURL(path.join(__dirname, '..', 'sdk', 'testing', 'fake-atmos.mjs')).href);
   let now = 100_000;
   t.mock.method(Date, 'now', () => now);
@@ -389,7 +389,7 @@ test('menus: a frame closes only its own open menu', async t => {
   assert.equal(closed, 1);
 });
 
-test('a service call waiting for its service to start is dropped if the frame goes meanwhile (R38)', async t => {
+test('a service call waiting for its service to start is dropped if the frame goes meanwhile', async t => {
   const { createPluginBridge } = await loadBridge(t);
   let started;
   const calls = [];
@@ -761,7 +761,7 @@ test('location (SDK 1.4): only the official Location service publishes, takes an
   assert.match((await service.request('location.allowDetect')).error.message, /click/);
 });
 
-test('just after you ran one of its commands, Atmos copies its text, from any frame, the background one too (Q4, Reckon\'s rev/calc)', async t => {
+test('just after you ran one of its commands, Atmos copies its text, from any frame, the background one too (Reckon\'s rev/calc)', async t => {
   const { createPluginBridge, commandCopyAllowed, MENU_COPY_MS } = await loadBridge(t);
   assert.equal(commandCopyAllowed({ commandRunAt: 1000, now: 1000 }), true);
   assert.equal(commandCopyAllowed({ commandRunAt: 1000, now: 1000 + MENU_COPY_MS - 1 }), true);

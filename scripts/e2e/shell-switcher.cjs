@@ -28,7 +28,7 @@ const ELECTRON = process.env.ELECTRON_PATH || require('electron');
 fs.mkdirSync(out, { recursive: true });
 if (!process.env.WAYLAND_DISPLAY) { console.error('shell-switcher.cjs: needs a Wayland display'); process.exit(2); }
 const { home, env, installRoot } = isolatedEnv('atmos-shell-switcher-');
-// A panel in Atmos's own window (every bundled one has a window of its own since step 6c).
+// A panel in Atmos's own window (every bundled one has a window of its own).
 const runtime = path.join(home, 'run');
 const hyprDir = path.join(runtime, 'hypr', 'E2E');
 fs.mkdirSync(hyprDir, { recursive: true, mode: 0o700 });

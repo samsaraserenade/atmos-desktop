@@ -144,7 +144,7 @@ function frameCsp({ permissions, inlineScriptHashes = [], libraryOrigins = [], s
 /**
  * The Connection-Allowlist header (Chromium 152) for the same documents: the
  * hosts above again, held below the page, where it also covers what CSP
- * doesn't: WebRTC (V6), blocked unless "webrtc" is declared, in blank frames
+ * doesn't: WebRTC, blocked unless "webrtc" is declared, in blank frames
  * of the plugin's own too, and names looked up ahead (dns-prefetch).
  * A WebSocket counts as http(s). Redirects are left to CSP, which checks each
  * hop; the header alone would refuse them all.
@@ -364,7 +364,7 @@ function isSlotOnly(entry, files) {
 const IMPORT_MAP = JSON.stringify({ imports: { 'atmos-sdk': '/__atmos/sdk.js' } });
 const IMPORT_MAP_HASH = sha256Base64(IMPORT_MAP);
 
-// ── WebRTC (V6) ──────────────────────────────────────────────────────────────
+// ── WebRTC ──────────────────────────────────────────────────────────────
 // A plugin that doesn't declare "webrtc" can't connect with it
 // (frameConnections). It's also taken out of its documents by Core's guard,
 // so code that looks for it finds it isn't there

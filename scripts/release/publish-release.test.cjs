@@ -1,7 +1,7 @@
 'use strict';
 // publish:prepare's checks that need no public checkout or network:
-// what in the checkout an export would overwrite (R31), and which tests
-// it runs there (R32).
+// what in the checkout an export would overwrite, and which tests
+// it runs there.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,7 +19,7 @@ const write = (dir, file, text = 'x') => {
   fs.writeFileSync(path.join(dir, file), text);
 };
 
-test('an exported path that is a file git does not track in the public checkout is found before anything changes (R31)', t => {
+test('an exported path that is a file git does not track in the public checkout is found before anything changes', t => {
   const dest = tempDir(t);
   write(dest, 'docs/notes.md', 'my untracked notes'); // not tracked there
   write(dest, 'core/main.js');                        // tracked: replaced as usual
@@ -29,7 +29,7 @@ test('an exported path that is a file git does not track in the public checkout 
   assert.equal(fs.readFileSync(path.join(dest, 'docs/notes.md'), 'utf8'), 'my untracked notes');
 });
 
-test('a folder git tracks that becomes a file, and a file renamed only in case where names ignore case, are not collisions (R31)', t => {
+test('a folder git tracks that becomes a file, and a file renamed only in case where names ignore case, are not collisions', t => {
   const dest = tempDir(t);
   write(dest, 'docs/guide/a.md');                     // tracked; the release makes docs/guide a file
   write(dest, 'docs/other/a.md');
@@ -43,7 +43,7 @@ test('a folder git tracks that becomes a file, and a file renamed only in case w
   assert.deepEqual(publish.collisions(dest, ['core/guide.md'], tracked), sameFile ? ['core/guide.md'] : []);
 });
 
-test('the released plugins\' tests: .test.mjs as well as .test.cjs, and a plugin\'s own test script with its dependencies (R32)', t => {
+test('the released plugins\' tests: .test.mjs as well as .test.cjs, and a plugin\'s own test script with its dependencies', t => {
   const dest = tempDir(t);
   write(dest, 'plugins/browser/tests/engine.test.mjs');
   write(dest, 'plugins/browser/tests/notes.md');
@@ -63,7 +63,7 @@ test('the released plugins\' tests: .test.mjs as well as .test.cjs, and a plugin
   assert.equal(run('empty'), null);
 });
 
-test('the released services\' tests run too; an install cut short is installed again (R32)', t => {
+test('the released services\' tests run too; an install cut short is installed again', t => {
   const dest = tempDir(t);
   write(dest, 'services/charting/tests/scale.test.cjs');
   write(dest, 'services/market-data/tests/feed.test.mjs');

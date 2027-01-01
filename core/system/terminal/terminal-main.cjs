@@ -80,7 +80,7 @@ function createTerminalMain({
   }
 
   const _ownedTerminal = (event, id) => _terminalHost && _terminalOwners.get(event.sender.id) && Number.isInteger(id);
-  // Who may start a shell: the Terminal's own window (step 5), or, without
+  // Who may start a shell: the Terminal's own window, or, without
   // panel windows, Atmos's one window. The rest of the channels act only on
   // the shells that window started.
   function _mayOpenTerminal(event) {

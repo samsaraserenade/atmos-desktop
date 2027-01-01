@@ -398,7 +398,7 @@ test('Set as Wallpaper: an image read whole, a video only checked, each by its f
   await assert.rejects(host.wallpaper('/proc/self/environ'), { code: 'EACCES' });
 });
 
-// ── Thumbnails and Space (Phase 0c) ──
+// ── Thumbnails and Space ──
 const T = require('./files-thumbs.cjs');
 const X = require('./files-sandbox.cjs');
 function png(w, h) {

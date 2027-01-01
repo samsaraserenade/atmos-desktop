@@ -122,7 +122,7 @@ test('the background page\'s import map is index.html\'s, character for characte
   const map = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8').match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(map('index.html'));
   assert.equal(map('background.html'), map('index.html'));
-  // A panel's own window (step 5), with the same page CSP.
+  // A panel's own window, with the same page CSP.
   assert.equal(map('panel.html'), map('index.html'));
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'panel.html'), 'utf8').replace(/<script type="importmap">[\s\S]*?<\/script>/, ''), /<script>(?!<)/, 'no other inline script');
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'background.html'), 'utf8').replace(/<script type="importmap">[\s\S]*?<\/script>/, ''), /<script>(?!<)/, 'no other inline script');
@@ -258,7 +258,7 @@ test('4c: pushes: state from the desktop window to those that speak for it; even
   assert.equal(relay.push({ sender: background }, { topic: 'hub:location', payload: null }), 0, 'the Location hub is the desktop window\'s');
 });
 
-test('step 5: a plugin\'s events reach only the windows that speak for it; a panel window says its own', () => {
+test('a plugin\'s events reach only the windows that speak for it; a panel window says its own', () => {
   const contents = id => ({ id, sent: [], once() {}, isDestroyed: () => false });
   const desktop = contents(1), background = contents(2), finance = contents(3), terminal = contents(4);
   const roles = createWindowRoles({ fromAtmosPage: () => true });
@@ -274,7 +274,7 @@ test('step 5: a plugin\'s events reach only the windows that speak for it; a pan
   assert.equal(relay.push({ sender: finance }, { topic: 'state', payload: { ref: 'plugin:finance', value: {}, tag: null } }), 0, 'state is the desktop\'s to tell');
 });
 
-test('step 6b: an app in its own window (Matrix Chat\'s) sets the wallpaper through the desktop\'s service: an image as base64, up to 32 MB as text', async () => {
+test('an app in its own window (Matrix Chat\'s) sets the wallpaper through the desktop\'s service: an image as base64, up to 32 MB as text', async () => {
   const contents = id => ({ id, sent: [], once() {}, isDestroyed: () => false, getURL: () => 'atmos-app://local/panel.html' });
   const desktop = contents(1), matrix = contents(2);
   const roles = createWindowRoles({ fromAtmosPage: () => true });
@@ -368,7 +368,7 @@ function shipped() {
   return { relay, ask, stopped, desktop, background, browser, music, finance, weather, hearth };
 }
 
-test('V5: a call to another plugin is only one its window\'s bridge would make: running, declared, and a method shared with it', async () => {
+test('a call to another plugin is only one its window\'s bridge would make: running, declared, and a method shared with it', async () => {
   const { ask, stopped, background, browser, music, finance, hearth } = shipped();
   const call = (sender, caller, target, method) => ask(sender, 'call', caller, target, { method, args: [] });
   // What the official plugins do: each app's window to its own boot frame.
@@ -389,7 +389,7 @@ test('V5: a call to another plugin is only one its window\'s bridge would make: 
   assert.equal(background.sent.length, 3, 'none of these sent');
 });
 
-test('V5: the location is read only by a plugin that declares the Location service, and goes only where one is', async () => {
+test('the location is read only by a plugin that declares the Location service, and goes only where one is', async () => {
   const { relay, ask, desktop, background, browser, music, finance, weather, hearth } = shipped();
   const get = (sender, caller) => ask(sender, 'hub', caller, 'hub:location', { op: 'get', args: null });
   void get(weather, 'plugin:weather');
@@ -402,7 +402,7 @@ test('V5: the location is read only by a plugin that declares the Location servi
   for (const other of [browser, music, finance, hearth]) assert.equal(other.sent.length, 0);
 });
 
-test('V5: what Atmos\'s page saved before is read only by an official plugin, for the namespaces it declares', async () => {
+test('what Atmos\'s page saved before is read only by an official plugin, for the namespaces it declares', async () => {
   const { ask, desktop, background, browser, finance, hearth } = shipped();
   const legacy = (sender, caller, namespace) => ask(sender, 'state', caller, caller, { op: 'legacy', namespace });
   void legacy(background, 'plugin:finance', 'portfolio-tracker');
@@ -417,7 +417,7 @@ test('V5: what Atmos\'s page saved before is read only by an official plugin, fo
   assert.equal(desktop.sent.at(-1).payload.op, 'get');
 });
 
-test('V5: a plugin\'s event comes only from a window that speaks for it', () => {
+test('a plugin\'s event comes only from a window that speaks for it', () => {
   const { relay, desktop, background, browser, music, finance } = shipped();
   const event = (sender, name) => relay.push(from(sender), { topic: 'event', payload: { name, payload: { forged: false } } });
   // Each window says its own: Finance's engine from the background window, Music's album from its window.

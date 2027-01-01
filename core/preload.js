@@ -132,7 +132,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     name: kind => { try { return ipcRenderer.sendSync('surface-window:name', String(kind)); } catch { return null; } },
     // Its window's buttons, and bringing it forward when opened again (Settings'): minimise, maximise, close, focus.
     control: (kind, action) => ipcRenderer.invoke('surface-window:control', String(kind), String(action)),
-    // Its maximise button's snap layouts (step 8): the pointer resting on it (the button's place in the window), or gone (null).
+    // Its maximise button's snap layouts: the pointer resting on it (the button's place in the window), or gone (null).
     snapLayouts: (kind, button) => ipcRenderer.invoke('surface-window:snap-layouts', String(kind), plainRect(button)),
     // One of them maximised or snapped (Settings'): its corners square, or round again; `maximised`: filling the work area.
     onSquare: callback => {
@@ -141,7 +141,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       return () => ipcRenderer.removeListener('surface-window:square', listener);
     },
   },
-  // Panels as windows of their own (step 5): the desktop opens them; a panel's window has its title bar.
+  // Panels as windows of their own: the desktop opens them; a panel's window has its title bar.
   panelWindow: {
     list: () => ipcRenderer.invoke('panel-window:list'),
     // The list again, as a sandboxed plugin starts or stops while Atmos runs: [panel id].
@@ -153,7 +153,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     open: (id, options = {}) => ipcRenderer.invoke('panel-window:open', String(id), { newTab: options?.newTab === true, path: typeof options?.path === 'string' ? options.path : null }),
     info: () => ipcRenderer.invoke('panel-window:info'),
     control: action => ipcRenderer.invoke('panel-window:control', String(action)),
-    // Its maximise button's snap layouts (step 8): the pointer resting on it (the button's place in the window), or gone (null).
+    // Its maximise button's snap layouts: the pointer resting on it (the button's place in the window), or gone (null).
     snapLayouts: button => ipcRenderer.invoke('panel-window:snap-layouts', plainRect(button)),
     // Maximised or snapped (or fullscreen): its corners square, as Hyprland's (true), or round again (false); `maximised`: filling the work area.
     onSquare: callback => {
@@ -227,7 +227,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     close: (focus = 'back') => ipcRenderer.invoke('flyout:close', focus === 'none' ? 'none' : 'back'),
     // It lost the keyboard as it opened (Hyprland settling): given it back, once.
     refocus: () => ipcRenderer.invoke('flyout:refocus'),
-    // The snap layouts flyout (step 8): the pointer over it or not; a zone chosen for the window it's for.
+    // The snap layouts flyout: the pointer over it or not; a zone chosen for the window it's for.
     snapPointer: inside => ipcRenderer.invoke('flyout:snap-pointer', inside === true),
     snap: zone => ipcRenderer.invoke('flyout:snap', String(zone)),
   },
@@ -254,7 +254,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     setForget: forget => ipcRenderer.invoke('clipboard:set-forget', String(forget)),
     state: () => ipcRenderer.invoke('clipboard:state'),
   },
-  // The apps with windows of their own (panel-window-host.cjs; step 6), from
+  // The apps with windows of their own (panel-window-host.cjs), from
   // the taskbar: one running in the background shown again, or quit; and for
   // Settings, what closing its window does ('hide' | 'quit').
   appWindows: {

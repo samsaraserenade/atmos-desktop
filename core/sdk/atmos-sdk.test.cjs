@@ -238,7 +238,7 @@ test('events.on: Atmos stops sending an event only when the frame\'s last listen
   assert.equal(unsubscribes, 1);
 });
 
-// V7 (SDK 1.11): right after a click or key in it, a frame writes the
+// SDK 1.11: right after a click or key in it, a frame writes the
 // clipboard itself, as Chromium allows only the frame with the keyboard and
 // its own click; otherwise Core decides (a choice in its menu) or refuses.
 test('clipboard (SDK 1.11): the frame\'s own write while it has the keyboard; else Core, whose refusal keeps its name', async t => {

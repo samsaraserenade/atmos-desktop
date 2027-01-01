@@ -298,7 +298,7 @@ test('the shell\'s windows: never taking the keyboard as they appear; no rule pi
   const { rules } = run('');
   const shell = rules['atmos-shell'];
   assert.ok(shell, Object.keys(rules).join(' '));
-  assert.equal(shell.pin, false, 'V8: an app titled "Atmos Taskbar" was pinned over everything by this rule');
+  assert.equal(shell.pin, false, 'an app titled "Atmos Taskbar" was pinned over everything by this rule');
   for (const [name, rule] of Object.entries(rules)) assert.equal(rule.pin, false, `${name} pins nothing`);
   assert.match(hyprLua.pinWindow('0xa2'), /hl\.dsp\.window\.pin\(\{ action = 'enable', window = w \}\)/, 'shell-host.cjs pins each by address, never toggling one already pinned');
   assert.equal(shell.noInitialFocus, true);
@@ -912,7 +912,7 @@ step('nothing over', function() desktop.allowed_over_fullscreen = false; activat
   assert.equal(lines['button again'], 'window.resize 0xb1 1100,700|window.move 0xb1 100,80');
   assert.equal(lines['put back'], 'window.resize 0xb1 1100,700|window.move 0xb1 100,80');
   // Placed as it maps, told ahead (12 Oct: Settings showed centred, then maximised): maximised if it was, where it was before for later.
-  assert.equal(lines.posing, '', 'another program titled "Settings", class atmos: not placed (V8)');
+  assert.equal(lines.posing, '', 'another program titled "Settings", class atmos: not placed');
   assert.equal(lines.opened, 'window.resize 0xe7 1000,700|window.move 0xe7 300,200|window.resize 0xe7 3072,1674|window.move 0xe7 0,0|window.alter_zorder 0xe7 top,', 'Settings: its place, then maximised');
   assert.equal(lines['opened plain'], 'window.resize 0xe8 900,600|window.move 0xe8 40,50', 'the Terminal: its place');
   assert.equal(lines['found after'], '', 'Atmos finding it mapped: placed already, nothing again');
@@ -1085,7 +1085,7 @@ test('the taskbar\'s corners are square, the overlays\' and panels\' round: no l
   for (const title of ['Browser', 'Terminal', 'Music', 'Chat', 'Finance']) assert.equal(roundingFor('atmos', title), 10, `${title}'s window`);
 });
 
-// Snapping (step 8, atmosSnap), run on stand-in windows that follow what's
+// Snapping (atmosSnap), run on stand-in windows that follow what's
 // dispatched: the keys, a drag to the screen's edges seen through the left
 // button's pass-through binds and the 20 ms tick, the layouts flyout's
 // zones (hypr.cjs snapWindow), Super+D.

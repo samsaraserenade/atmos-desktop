@@ -6,7 +6,7 @@
 //     own.
 //  2. Remove approval in Settings: every frame of it goes, its panel says it
 //     stopped, its files are no longer served, the counter stops, its audio
-//     stops (R37), and its card says so with no "Restart to apply".
+//     stops, and its card says so with no "Restart to apply".
 //  3. Approve again: "Approved again. It starts when Atmos restarts."
 //  4. After a restart it runs again.
 // Usage: node scripts/e2e/approval-revoke.cjs [outDir]   (see scripts/e2e/README.md)

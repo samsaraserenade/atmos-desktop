@@ -192,7 +192,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     const settingsHidden = await placed('0xa3', isHidden, '', mark);
     await sleep(500);
     const desktopRaised = hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xa1')));
-    // Settings is a window of its own (step 7b): Atmos's window, which covers the screen, stays behind the apps (12 Oct: it hid them all).
+    // Settings is a window of its own: Atmos's window, which covers the screen, stays behind the apps (12 Oct: it hid them all).
     check('rev/settings: the bar goes, and Atmos\'s desktop window isn\'t brought over the apps (Settings\' own window comes forward)', settingsHidden && !desktopRaised, hypr.evals.slice(mark));
     await page.evaluate(async () => { const menu = await import('atmos-core/settings/settings-menu.js'); if (menu.isSettingsMenuOpen()) menu.closeSettingsMenu(); });
     await sleep(300);

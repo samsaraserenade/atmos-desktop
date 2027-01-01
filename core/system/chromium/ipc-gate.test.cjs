@@ -122,7 +122,7 @@ test('main.js, and all that moved out of it into core/system, registers every ch
   assert.deepEqual(desktopToo.sort(), ['files:index-open', 'files:index-search']);
   assert.match(source, /return record\?\.role === ROLE\.desktop && \(desktop \|\| !panelWindows\(\)\);/);
   for (const channel of filesChannels) channels.add(channel);
-  // The file index (Phase 1): its status and its switch (on the drive's page in Files) Files' window's alone (the gate above).
+  // The file index: its status and its switch (on the drive's page in Files) Files' window's alone (the gate above).
   for (const channel of ['files:set-index', 'files:index-status', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
   for (const channel of [
     'app:version', 'appearance:color-scheme',

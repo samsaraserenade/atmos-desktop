@@ -1,6 +1,5 @@
 /**
- * The snap layouts of a window's maximise button (step 8 of the
- * shell's windows), as on Windows: the pointer resting on the button
+ * The snap layouts of a window's maximise button, as on Windows: the pointer resting on the button
  * shows them in a flyout just below it (the main process draws it in the
  * shell's flyout window, shell-host.cjs showSnapLayouts), and leaving the
  * button says so (the flyout goes unless the pointer moves onto it). A click

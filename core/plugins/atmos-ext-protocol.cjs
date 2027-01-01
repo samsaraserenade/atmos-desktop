@@ -90,7 +90,7 @@ function createAtmosExtHandler({
   });
   // Which hosts it may connect to, WebRTC included: on the same responses.
   const connectionsFor = entry => frames.frameConnections({ permissions: trustOf(entry)?.permissions, libraryOrigins: libraryOriginsFor(entry) });
-  // Without "webrtc", every document starts with Core's guard (V6). In the
+  // Without "webrtc", every document starts with Core's guard. In the
   // shared first-party origin, frames can reach one another, so there, as
   // with the other browser permissions, what one declares the rest could use.
   const keepsWebRTC = entry => frames.keepsWebRTC(trustOf(entry)?.permissions);

@@ -282,7 +282,7 @@ function workArea({ x, y, width, height }) {
 /**
  * Snapped to a part of the work area (hyprland.lua atmosSnap: the same
  * names): a half, a quarter, or "top", maximised. The layouts flyout of an
- * Atmos window's maximise button (step 8).
+ * Atmos window's maximise button.
  */
 const SNAP_ZONES = Object.freeze(['left', 'right', 'top', 'top-half', 'bottom-half', 'top-left', 'top-right', 'bottom-left', 'bottom-right']);
 const snapWindow = (addr, zone) => withWindow(addr, `if atmosSnap and atmosSnap.snap then atmosSnap.snap(w, '${oneOf(zone, SNAP_ZONES, 'a snap zone')}') end`);
@@ -375,7 +375,7 @@ function placeWindow(addr, { x, y, width, height }) {
 // Hyprland first put it (12 Oct: Settings centred, then maximised). One hook a login; the places each time.
 // By title, as it runs while the window maps, before Atmos can know its address (registerAtmos); and only a
 // window of Atmos's own process (`pid`), which Hyprland has from the window's connection, not from the app: an
-// app titled "Settings" with class atmos isn't placed (V8). The pid is said with the places, as a new Atmos (a
+// app titled "Settings" with class atmos isn't placed. The pid is said with the places, as a new Atmos (a
 // reload) has another.
 const OPEN_TITLE = /^[A-Za-z0-9 ._-]{1,60}$/;
 /** The highest process id Linux gives (pid_max at most 2^22). */

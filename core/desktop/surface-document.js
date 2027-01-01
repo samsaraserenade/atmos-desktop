@@ -1,5 +1,5 @@
 /**
- * The documents of this page's child windows (Settings', step 7b), by kind, while each is open, for what asks
+ * The documents of this page's child windows (Settings'), by kind, while each is open, for what asks
  * which window a click was in.
  */
 const _surfaces = new Map();

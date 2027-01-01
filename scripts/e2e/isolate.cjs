@@ -144,7 +144,7 @@ function installCommunityPanel(installRoot) {
 
 /**
  * Settings' page: its own window's in the Atmos session with the shell's
- * windows (step 7b: a child window of Atmos's page, holding #settings-menu),
+ * windows (a child window of Atmos's page, holding #settings-menu),
  * else Atmos's page (Settings over it). Open Settings first.
  */
 async function settingsPage(app, page, { timeout = 15000 } = {}) {

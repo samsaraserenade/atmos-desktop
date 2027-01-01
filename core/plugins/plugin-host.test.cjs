@@ -293,7 +293,7 @@ test('compatibility: "engines.atmos" against this Atmos, then the plugin API and
   assert.equal(checkCompatibility({ engines: { atmos: '>=9.0.0' } }).compatible, true, 'no known Atmos version: not checked');
 });
 
-test('IPC handlers: a frame\'s call says which frame made it, and that frame says when it goes (R17)', async t => {
+test('IPC handlers: a frame\'s call says which frame made it, and that frame says when it goes', async t => {
   const { EventEmitter } = require('node:events');
   const handlers = new Map();
   const host = createPluginHost({ ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, authorizeInvoke: () => null });

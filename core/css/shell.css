@@ -118,7 +118,7 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 #sidebar-footer.is-taskbar .taskbar-entry.asks .taskbar-entry-icon { opacity:1; }
 .taskbar-entry.is-minimised { opacity:.75; }
 /* On a taskbar entry, where the word can't fit: a small ring on the icon's corner; the word is in its tooltip. */
-/* An app closed but kept running (step 6): dimmer, its pill a ring, as a tray app's. */
+/* An app closed but kept running: dimmer, its pill a ring, as a tray app's. */
 .taskbar-entry.is-background { opacity:.55; }
 .taskbar-entry.is-background::after { width:4px; margin-left:-2px; background:rgba(var(--ink-rgb),.6); }
 /* Your order: an app's icon dragged along the bar, the others sliding aside (taskbar.js). */
@@ -325,7 +325,7 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 .clipboard-turn-on { margin-top:12px; }
 
 
-/* ── Snapping (step 8) ───────────────────────────────────────────────────── */
+/* ── Snapping ───────────────────────────────────────────────────── */
 /* The snap layouts flyout (pages/flyout.js, kind snap): today's split
    layouts in a row, each a small screen of zones; the zone under the
    pointer lit. */

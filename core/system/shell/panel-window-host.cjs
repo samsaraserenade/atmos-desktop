@@ -15,12 +15,12 @@
  *                       real click or key there, said to its page
  *                       (panel-window:chrome); maximise, Esc or F11 back
  *   panelOf(title)      which panel an Atmos window of that title is
- *   adopt(id, win, spec) a window the desktop page made (Settings', step 7b:
+ *   adopt(id, win, spec) a window the desktop page made (Settings':
  *                       a child window of its page), kept as a panel's is:
  *                       placed, on the taskbar and in Alt+Tab; it quits on close
  *   controlOf(id, a)    its buttons, said by the desktop page (it has no role)
  *
- * App windows (step 6; `spec.resident`): Atmos Browser's, which holds its
+ * App windows (`spec.resident`): Atmos Browser's, which holds its
  * engine (its boot frame, in the same page, so the panel reaches it as
  * before: background()) and its web pages. Made hidden as Atmos starts, so
  * the engine runs as it always has; closing hides it (it keeps running,

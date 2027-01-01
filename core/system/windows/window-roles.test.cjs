@@ -90,7 +90,7 @@ test('a closed window is forgotten, and broadcasts reach only live windows of a 
   assert.deepEqual(roles.contentsOf([ROLE.desktop]).map(c => c.id), [b.id]);
 });
 
-test('step 5: a panel window names its panel and speaks for its own plugin, never any', () => {
+test('a panel window names its panel and speaks for its own plugin, never any', () => {
   const roles = createWindowRoles({ fromAtmosPage: () => true });
   const contents = id => ({ id, once() {} });
   roles.assign(contents(1), { role: ROLE.panel, extensions: ['plugin:finance'], panel: 'finance' });

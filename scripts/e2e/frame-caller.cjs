@@ -1,5 +1,5 @@
-// A main.cjs knows which frame called it, and hears when that frame goes
-// (R17): every call comes through the Atmos page, so event.sender is the
+// A main.cjs knows which frame called it, and hears when that frame goes:
+// every call comes through the Atmos page, so event.sender is the
 // page whichever frame asked. A bundled probe's main.cjs records each
 // calling frame (event.callerFrame) and its 'destroyed'; its panel calls,
 // reloads (the old document goes), and calls again.

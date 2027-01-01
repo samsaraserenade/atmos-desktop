@@ -15,7 +15,7 @@
  * In the Atmos session with the shell's windows this module runs in more than
  * one window: the desktop window, with the panels, widgets and settings
  * pages; the hidden background window, with the boot frames the main process
- * gave it (plugins/background-main.cjs _bootFrameHome); and (step 5) a panel's own window
+ * gave it (plugins/background-main.cjs _bootFrameHome); and a panel's own window
  * (panel.html), with that one panel. They reach each other through the relay
  * (frame-relay.js): a service call, a command or a key goes to the window
  * holding the boot frame; every plugin's state stays the desktop window's,
@@ -92,7 +92,7 @@ const _services = {
 };
 
 /**
- * A service held by the other window (step 4c): its methods are checked
+ * A service held by the other window: its methods are checked
  * there, so every name passes here, and each call goes through the relay
  * as `caller`. Arguments and results are plain data on the way.
  */
@@ -103,7 +103,7 @@ function _remoteService(target, caller) {
   };
 }
 
-/** The service `target` exposes, for `caller`: here, or (step 4c) through the relay. */
+/** The service `target` exposes, for `caller`: here, or through the relay. */
 function _countedService(target, service) {
   return {
     methods: service.methods,
@@ -240,7 +240,7 @@ document.addEventListener('focusin', _refreshFrameVisibility);
 document.addEventListener('focusout', _refreshFrameVisibility);
 window.addEventListener('resize', _refreshFrameVisibility);
 
-// ── Which window this is (step 4c) ────────────────────────────────────────
+// ── Which window this is ────────────────────────────────────────
 // The background window holds boot frames only; the desktop window, in the
 // session with the shell's windows, starts every frame but the boot frames
 // the background window holds (`_elsewhere`), and reaches those through the
@@ -549,7 +549,7 @@ window.addEventListener('blur', () => {
 // unloads. Nothing is shared between plugins, so one can't overwrite
 // another's settings.
 const STATE_WRITE_DELAY_MS = 250;
-// The desktop window's alone (the background window's frames reach it through the relay, step 4c).
+// The desktop window's alone (the background window's frames reach it through the relay).
 const _stateApi = _awayFromDesktop ? null : window.atmosCore?.extensionState ?? null;
 let _savedStates = {};
 const _stateReady = (async () => {
@@ -695,7 +695,7 @@ function _checkStateSize(value) {
   return value;
 }
 
-// The background window's state calls (step 4c): the desktop window keeps
+// The background window's state calls: the desktop window keeps
 // every plugin's state; a change made here comes back as a push, which
 // this window's frames hear (but the one that made it).
 const _stateTags = new Map(); // tag -> the bridge whose change it was
@@ -836,7 +836,7 @@ const _deps = {
   // again, and its frame ({ caller, frame }); then that the frame went.
   invokeMain: (stamp, kind, id, channel, ...args) => window.atmosCore.invokePluginAs(stamp, kind, id, channel, ...args),
   frameClosed: frame => window.atmosCore.frameClosed?.(frame),
-  // A frame whose entry file didn't load: an update that can't start falls back (R4).
+  // A frame whose entry file didn't load: an update that can't start falls back.
   frameLoadFailed: (extension, type, message) => {
     const reason = `its ${type === 'boot' ? 'background' : type} frame failed to load${message ? ` (${message})` : ''}`;
     window.atmosCore?.extensionManager?.frameFailed?.(extension.kind, extension.id, reason)?.catch?.(() => {});
@@ -939,7 +939,7 @@ async function _wallpaperSummary(owner = null) {
  * Whose a command is, as the command bar says: the name cleaned of
  * characters that don't show (a blank name is its id in words). A community
  * plugin's is marked as one beside it (its source's `community`; the
- * bar draws Core's mark, Q22), so none passes for Atmos or another.
+ * bar draws Core's mark), so none passes for Atmos or another.
  */
 function _commandLabel(ref) {
   const clean = _displayName(ref).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -1120,7 +1120,7 @@ function _mountFrame(extension, surface, container, { presentation = null, hidde
 
   const deps = {
     ..._deps,
-    // A service another plugin exposed, here or (step 4c) in the other window, called as this plugin.
+    // A service another plugin exposed, here or in the other window, called as this plugin.
     awaitService: target => _serviceFor(target, key(extension)),
     // Atmos's page's saved blob is the desktop window's.
     readLegacyState: namespace => (_awayFromDesktop
@@ -1628,7 +1628,7 @@ function _registerContribution(extension, surface) {
   } else if (surface.surface === 'boot') {
     _withBootFrame.add(key(extension));
     for (const code of surface.keys || []) _globalKeyCodes.add(code);
-    // Its boot frame is the background window's (step 4c): the keys it
+    // Its boot frame is the background window's: the keys it
     // declared, pressed here, go there.
     if (_elsewhere.has(key(extension))) {
       _takeBootKeys(extension, surface.keys, code => {
@@ -1712,7 +1712,7 @@ export function loadFramedPlugins({ plugins = [], services = [], elsewhere = [] 
   // Only libraries that load this session can be imported: one switched off,
   // missing a dependency or failed is absent, so optional consumers can tell.
   _libraryBases = new Map();
-  // The boot frames the background window holds (step 4c): not started here.
+  // The boot frames the background window holds: not started here.
   if (_inShellDesktop) _elsewhere = new Set(Array.isArray(elsewhere) ? elsewhere : []);
   const count = _registerFramed({ plugins, services });
   _registered();
@@ -1720,7 +1720,7 @@ export function loadFramedPlugins({ plugins = [], services = [], elsewhere = [] 
 }
 
 /**
- * A panel's own window (panel.html; step 5): its plugin's panel, in
+ * A panel's own window (panel.html): its plugin's panel, in
  * `container`, filling the window. The main process lists only that
  * plugin and the libraries. Returns the frame, or null.
  */
@@ -1742,7 +1742,7 @@ export function mountPanelWindow({ plugins = [], services = [], panel, container
     const surface = extension.frame.contributions.find(item => item.surface === 'panel' && item.id === panel);
     if (!surface) continue;
     if (!checkPluginCompatibility(extension.manifest || {}, `${extension.kind} '${extension.id}'`).compatible) continue;
-    // An app's window (Atmos Browser's, step 6): its engine too, its boot
+    // An app's window (Atmos Browser's): its engine too, its boot
     // frame, in this page, so its panel reaches it as before (background()).
     const bootSurface = boot ? extension.frame.contributions.find(item => item.surface === 'boot') : null;
     if (bootSurface) {
@@ -2102,7 +2102,7 @@ export async function requestPluginCommand(ref, name, action, input, { timeout =
       }
     }
   }
-  // Handled by its boot frame in the background window (step 4c), with nothing showing here that handles it.
+  // Handled by its boot frame in the background window, with nothing showing here that handles it.
   if (!record && _inShellDesktop && _elsewhere.has(ref)) return _commandElsewhere(ref, name, action, input, timeout);
   if (!record) {
     const what = _commandLabel(ref);
@@ -2123,7 +2123,7 @@ export function listPluginFrames() {
   return [..._frames].map(([extensionKey, records]) => ({ extension: extensionKey, frames: records.size }));
 }
 
-// ── The relay's requests this window answers (step 4c) ────────────────────
+// ── The relay's requests this window answers ────────────────────
 // Each waits until the plugins are registered here. The main process has
 // checked who asks and the shape of what it sends.
 if (_relayed) {
