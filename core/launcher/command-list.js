@@ -26,7 +26,7 @@ export const PLACEHOLDER = 'Search apps and commands';
 /** Atmos's own commands, in the order the bar lists them. */
 export const CORE_COMMANDS = Object.freeze([
   { name: 'settings', label: 'Settings', glyph: 'settings', args: 'page', about: 'Open Settings, or one of its pages', optionalArgs: true },
-  { name: 'plugins', label: 'Plugins', glyph: 'package', about: 'Install, update and remove plugins', aliases: ['extensions'] },
+  { name: 'plugins', label: 'Plugins', glyph: 'plugins', about: 'Install, update and remove plugins', aliases: ['extensions'] },
   { name: 'switch', label: 'Switch to a panel', glyph: 'panel', args: 'panel', about: 'Show another panel', takesArgs: true },
   // These change a setting (Settings' own setters, saved as Settings saves
   // them): `settings` rows are never chosen for you from a plugin's text

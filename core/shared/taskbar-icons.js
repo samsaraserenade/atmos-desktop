@@ -9,11 +9,12 @@ const mark = svg => `<g fill="currentColor" stroke="none">${svg.replace(/^<svg[^
  * The taskbar's icons, one set: Feather's (feathericons.com, MIT, Cole
  * Bemis), drawn on its 24-unit grid with round caps and joins. The bar
  * draws every one at the same size and stroke (css/desktop.css, .taskbar-*), so
- * they line up and weigh the same. Our own, solid: the settings cog, `leave`,
+ * they line up and weigh the same. Our own, solid: the settings cog, `plugins`, `leave`,
  * the Terminal's and Files'.
  */
 const paths = {
-  package: '<line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+  // Settings → Plugins' own (settings-menu.js), solid: three tiles and a plus.
+  plugins: '<g fill="currentColor" stroke="none"><rect x="3" y="3" width="8" height="8" rx="2.2"/><rect x="13" y="3" width="8" height="8" rx="2.2"/><rect x="3" y="13" width="8" height="8" rx="2.2"/></g><path stroke-width="2.6" d="M17 14.3v5.4M14.3 17h5.4"/>',
   settings: SETTINGS_COG,
   volume2: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',
   volumeX: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
