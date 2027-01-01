@@ -24,6 +24,7 @@ const FILL = 0.72;        // this much of the screen wanted, all of it given
 const FILL_HEIGHT_OF_THREE = 0.5; // three or more: the full height sooner
 const GLIDE_MS = 380;     // hyprland.lua's
 const SCREEN_SHAPE = 0.4;
+const LOST = 4;           // room lost counts this many times what room gained does: a browser cut short is no use, one with more is
 const REFUSED = 24;       // this much larger than asked: the app takes no less
 
 function parseWindows(answer) {
@@ -56,6 +57,9 @@ function splits(count, from = 0) {
   }
   return all;
 }
+
+/** How far a side is from what it was, `now` from `was`. */
+const bent = (now, was) => (now < was ? LOST : 1) * Math.log(now / was) ** 2;
 
 /** The best layout of `windows` in view: { cost, places, cramped }, or null when none holds them. */
 function bestLayout(windows, { frame, gap, step, fine, screen }, least) {
@@ -102,7 +106,7 @@ function bestLayout(windows, { frame, gap, step, fine, screen }, least) {
         if (place.width < kept.width || place.height < kept.height) { cost = Infinity; break; }
         // Bent: more for the large, the one you're in, and one playing a video.
         const weight = 0.5 + areas[index] / all + (index === 0 ? 0.3 : 0) + (window.playing ? 0.7 : 0);
-        cost += weight * (Math.log(place.width / window.width) ** 2 + Math.log(place.height / window.height) ** 2);
+        cost += weight * (bent(place.width, window.width) + bent(place.height, window.height));
         // Moved.
         cost += 0.12 * Math.hypot(place.x + place.width / 2 - window.x - window.width / 2, place.y + place.height / 2 - window.y - window.height / 2) / screen.width;
         cramped ||= place.width < Math.min(window.width * LEAST_KEPT, roomy.width) || place.height < Math.min(window.height * LEAST_KEPT, roomy.height);

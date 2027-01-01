@@ -43,6 +43,14 @@ test('two alike on a wide screen: side by side, not stacked', () => {
   assert.equal(one.y, two.y);
 });
 
+test('a browser with two smaller ones has a side to itself, not a strip under them', () => {
+  const at = ([address, x, y, width, height]) => ({ address, x, y, width, height, playing: false });
+  const windows = [['monitor', 1805, 301, 974, 1190], ['terminal', 1165, 1, 622, 800], ['browser', 9, 721, 1826, 954]].map(at);
+  const { places } = planSettled({ area: { x: 0, y: 0, width: 3072, height: 1674 }, gap: 16, step: 32, fine: 16, windows });
+  const browser = places.find(place => place.address === 'browser');
+  assert.ok(browser.height > 1600 && browser.width >= 1826, JSON.stringify(browser));
+});
+
 test('three take the screen\u2019s full height', () => {
   const { places } = planSettled({ ...DESK, windows: [win(1, 100, 100, 1000, 900), win(2, 700, 200, 900, 900), win(3, 1500, 100, 1000, 950)] });
   assert.equal(Math.max(...places.map(p => p.y + p.height)) - Math.min(...places.map(p => p.y)), 1608);
