@@ -128,6 +128,12 @@ export const FONT_ROWS = 12;
 const APP_ROWS = 8;
 
 /**
+ * Whether a word that's about a thing, not its name, is meant by `text`: from three letters, one that starts so; with
+ * fewer, only that word (tv). "br" is Browser, not VLC for its "broadcast" nor Wallpaper for its "brightness".
+ */
+const saysSo = text => word => (text.length >= 3 ? word.startsWith(text) : word === text);
+
+/**
  * Installed apps (desktop-entries.cjs) for what's typed: { starts, words },
  * those whose name starts with it, then those with a word of the name, the
  * generic name or a keyword that does. `apps`: { list: [{ id, name,
@@ -137,10 +143,11 @@ function appMatches(query, apps) {
   const text = lower(query).trim();
   if (!apps?.list || text.length < 2) return { starts: [], words: [] };
   const starts = [], others = [];
+  const about = saysSo(text);
   for (const app of apps.list) {
     const name = lower(app.name);
     if (name.startsWith(text)) starts.push(app);
-    else if ([...words(app.name), ...words(app.generic), ...(app.keywords || []).flatMap(words)].some(word => word.startsWith(text)) || name.includes(` ${text}`) || wordsMatch(text, [app.name, app.generic])) others.push(app);
+    else if (words(app.name).some(word => word.startsWith(text)) || [...words(app.generic), ...(app.keywords || []).flatMap(words)].some(about) || name.includes(` ${text}`) || wordsMatch(text, text.length >= 3 ? [app.name, app.generic] : [app.name])) others.push(app);
   }
   return { starts, words: others };
 }
@@ -623,7 +630,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     const appHits = appMatches(parsed.name, apps);
     const appRows = [...appHits.starts, ...appHits.words].slice(0, APP_ROWS).map(appRow);
     const appStarts = appRows.slice(0, appHits.starts.length);
-    const said = named ? commands.filter(item => !found.includes(item) && wordsMatch(parsed.name, commandWords(item))) : [];
+    const said = named ? commands.filter(item => !found.includes(item) && (wordsMatch(parsed.name, [item.label, item.name]) || commandWords(item).flatMap(words).some(saysSo(parsed.name)))) : [];
     const rows = uniqueRows([
       ...found.filter(item => !item.source && isNamed(item)).map(item => ownRow(item, parsed.name)),
       ...panelHits.starts.map(panelEntry),

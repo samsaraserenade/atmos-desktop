@@ -768,3 +768,20 @@ test('a sum: its answer and nothing else, copied by Enter; a plugin\'s text neve
   assert.equal(suggest('62000/2', { panels: PANELS }).rows[0].title, '31,000', 'the slash is a sum\'s here');
   assert.deepEqual(suggest('2+', { panels: PANELS }).rows, []);
 });
+
+test('one or two letters go by names; what a thing says about itself is found from three', async () => {
+  const { suggest } = await load();
+  const apps = { list: [
+    { id: 'brave', name: 'Brave', generic: 'Web Browser', keywords: [] },
+    { id: 'firefox', name: 'Firefox', generic: 'Web Browser', keywords: [] },
+    { id: 'vlc', name: 'VLC media player', generic: 'Media player', keywords: ['Broadcast', 'Video', 'TV'] },
+  ] };
+  const at = text => titles(suggest(text, { apps, power: true, restack: true }));
+  assert.deepEqual(at('br'), ['Brave']);
+  assert.deepEqual(at('bro'), ['Brave', 'Firefox', 'VLC media player']);
+  assert.ok(at('brightness').includes('Wallpaper'));
+  assert.ok(at('me').includes('VLC media player'), 'a word of its name');
+  assert.ok(at('tv').includes('VLC media player'), 'a whole word');
+  assert.ok(!at('vi').includes('VLC media player'));
+  assert.ok(at('wa').includes('Wallpaper'));
+});
