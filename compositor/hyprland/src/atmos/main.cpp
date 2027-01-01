@@ -396,9 +396,10 @@ bool AtmosBars::zoom(double steps, const std::vector<std::string>& addresses) {
 
 // The window grid's step (zoom.hpp lines).
 void AtmosBars::lines(double step) {
-    if (g_bars)
-        Zoom::lines(step);
-        Drag::lines(step);
+    if (!g_bars)
+        return;
+    Zoom::lines(step);
+    Drag::lines(step);
 }
 
 // Every one of the canvas's windows in view, zoomed out no further than that takes (zoom.hpp fit); asked again while

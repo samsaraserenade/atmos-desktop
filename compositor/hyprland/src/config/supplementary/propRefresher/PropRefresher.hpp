@@ -16,6 +16,7 @@ namespace Config::Supplementary {
         REFRESH_MONITOR_STATES = (1 << 6) | REFRESH_LAYOUTS,
         REFRESH_CURSOR_ZOOMS   = (1 << 7),
         REFRESH_CONFIG_WATCHER = (1 << 8),
+        REFRESH_SCREEN         = (1 << 9), // Atmos: drawn again, nothing worked out again
 
         REFRESH_ALL = std::numeric_limits<std::underlying_type_t<ePropRefreshProp>>::max(),
     };

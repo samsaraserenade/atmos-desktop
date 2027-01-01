@@ -145,6 +145,16 @@ void CPropRefresher::refreshProp(const bool execdAsScheduled) {
         }
     }
 
+    if (m_propsTripped & REFRESH_SCREEN) {
+        for (auto const& m : State::monitorState()->monitors()) {
+            if (!m)
+                continue;
+
+            g_pHyprRenderer->damageMonitor(m);
+            m->scheduleFrame();
+        }
+    }
+
     if (m_propsTripped & REFRESH_CONFIG_WATCHER)
         Config::watcher()->update();
 

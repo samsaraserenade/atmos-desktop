@@ -74,6 +74,8 @@ driver changes.
   no wider than the window grid's, pulled from its middle moves every window on that line, in one frame
   (`CDragStateController::along`), none past the least its app takes. Within 8 points of an edge it's that window's
   alone; snapped, with no gap, it's always both's, and they stay snapped (`atmosSnap.stretched`).
+- **Alt+Tab's dimming only draws again** (31 Dec 2026): `decoration:dim_around` asks for `REFRESH_SCREEN`, not every
+  window's rules and decorations worked out again at each step of the fade.
 - **The snap preview** is drawn by the compositor just under the window dragged (`src/atmos/pane.cpp`, asked by
   `renderWorkspaceWindows` before each window; `hl.atmos.preview`), a window of Atmos's own before.
 - What the bars read of Hyprland's private state goes through accessors added for them, each marked `Atmos:`:
