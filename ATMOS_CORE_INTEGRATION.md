@@ -756,8 +756,8 @@ use something new, ask for the Atmos that has it:
 
 | Atmos | SDK | New in it |
 |---|---|---|
-| 2.0.31 | 1.31 | `"starts": "when-asked"` for `boot.js`; `exports.config` and `atmos.config` |
 | 2.0.32 | 1.32 | `contributes.commands` and `atmos.commands` are gone: plugins no longer add commands to the launcher, which finds your app by its name. Old ones still start; their commands do nothing |
+| 2.0.31 | 1.31 | `"starts": "when-asked"` for `boot.js`; `exports.config` and `atmos.config` |
 | 2.0.30 | 1.30 | Taskbar slots: `tone`, `whenCaptured`, `onRightClick`; `plugin.json` (`extension.json` still works), `atmos.plugin` (`atmos.extension` still works), `plugin:<id>` for every plugin |
 | 2.0.28 | 1.29 | Idle panels sleep; `atmos.surface.setBusy`, `"sleeps"` for `boot.js` |
 | 2.0.20 | 1.27 | Taskbar slots with popups, pictures and clicks; `atmos.nowPlaying` |
