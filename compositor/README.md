@@ -138,6 +138,22 @@ driver changes.
 
 ### Brought over since the fork
 
+From Hyprland's main on 31 Dec 2026, read up to `5e214326` (30 Dec), the small fixes for what Atmos has:
+
+- Clicks: a popup that takes no input (a tooltip) no longer eats the click meant for what's under it, and the pointer is
+  the window's again as a popup goes (`e537b2fc`); a menu closing ends only its own grab (`fe268f21`).
+- Screens: what listens to one is added once, not each time it's turned on (`704469ea`, `8524b1c1`); drawn again on
+  coming back to the session (`361cb009`); a mirror gone (`66fee16b`, `665fea2c`); no rate said (`c787e958`).
+- Captures: one window's no longer has the whole screen copied first (`0b85a439`, without its redraw for every frame);
+  an app that's gone leaves no session behind (`4a09f8d1`), nor a cursor's frame (`c822a459`).
+- Apps' picture sizes and cursor damage are checked before they're copied (`c72fdd4d`, `34a02223`).
+- Smaller: the middle-click selection kept (`33ad301b`), idle blockers let go of (`7b95b6a8`), touch with nothing under
+  it (`85765e35`), cursor colours (`88702e8d`), X11's lock file (`9ebf93c1`), rules once a refresh (`f4561c97`), a timer
+  already off (`1bf62857`).
+
+Left for later: subsurface sync (`f8f94256`, `39cc0c08`), sizes from a viewport alone (`eb2e2064`), timers held weakly
+(`e2f49e8c`).
+
 From Hyprland's main on 21 Dec 2026, read up to `9c78b84e` (20 Dec), not in a release of its own then:
 
 - Drag and drop: the action is one both apps support, and the source is told it (`0767f634`; before, a drop that

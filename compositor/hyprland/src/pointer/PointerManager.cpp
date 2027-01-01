@@ -85,9 +85,10 @@ cairo_matrix_t CPointerManager::SCursorImageData::cairoMatrix(const Vector2D& te
 }
 
 CPointerManager::CPointerManager() {
-    m_hooks.monitorAdded = Event::bus()->m_events.monitor.added.listen([this](PHLMONITOR monitor) {
-        onMonitorLayoutChange();
+    m_hooks.monitorAdded = Event::bus()->m_events.monitor.added.listen([this](PHLMONITOR monitor) { onMonitorLayoutChange(); });
 
+    // added comes each time a screen is turned on: these once a screen, or they pile up.
+    m_hooks.monitorNew = Event::bus()->m_events.monitor.newMon.listen([this](PHLMONITOR monitor) {
         monitor->m_events.modeChanged.listenStatic([this] { g_pEventLoopManager->doLater([this]() { onMonitorLayoutChange(); }); });
         monitor->m_events.disconnect.listenStatic([this] { g_pEventLoopManager->doLater([this]() { onMonitorLayoutChange(); }); });
         monitor->m_events.destroy.listenStatic([this] {
@@ -612,8 +613,8 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
                 }
 
                 if (flipRB) {
-                    for (size_t i = 0; i < shmBuffer.size(); i += 4) {
-                        std::swap(shmBuffer[i], shmBuffer[i + 2]); // little-endian!!!!!!
+                    for (size_t i = 0; i < texData.size(); i += 4) {
+                        std::swap(texData[i], texData[i + 2]); // little-endian!!!!!!
                     }
                 }
             } else {

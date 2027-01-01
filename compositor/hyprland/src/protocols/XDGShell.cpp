@@ -1004,7 +1004,8 @@ void CXDGShellProtocol::addOrStartGrab(SP<CXDGPopupResource> popup) {
 
 void CXDGShellProtocol::onPopupDestroy(WP<CXDGPopupResource> popup) {
     if (popup == m_grabOwner) {
-        g_pSeatManager->setGrab(nullptr);
+        if (g_pSeatManager->m_seatGrab == m_grab)
+            g_pSeatManager->setGrab(nullptr);
         for (auto const& g : m_grabbed) {
             g->done();
         }

@@ -31,7 +31,8 @@ void CScreenshareManager::onOutputCommit(PHLMONITOR monitor, bool copyFBPrepared
         if (frame->m_session->monitor() != monitor)
             return;
 
-        if (!copyFBPrepared)
+        // A window's capture draws its own picture: it never waits for a copy of the screen.
+        if (!copyFBPrepared && frame->m_session->m_type != SHARE_WINDOW)
             return;
 
         if (frame->m_session->m_type == SHARE_WINDOW) {
@@ -176,6 +177,8 @@ bool CScreenshareManager::isOutputDSBlocked(PHLMONITOR monitor) {
     // for a frame that's only drawn once this says so; its session counts below only from its first frame.
     if (outputNeedsCopyFB(monitor))
         return true;
+    if (std::ranges::any_of(m_pendingFrames, [monitor](const auto& frame) { return frame && !frame->done() && frame->m_shared && frame->m_session->monitor() == monitor; }))
+        return true;
 
     return std::ranges::any_of(m_sessions, [monitor](const auto& s) {
         if (!s)
@@ -215,9 +218,6 @@ CScreenshareManager::SOutputCopyFBState CScreenshareManager::outputCopyFBState(P
         } else if (frame->m_session->m_type == SHARE_REGION) {
             state.pendingFrames++;
             state.pendingRegionFrames++;
-        } else if (frame->m_session->m_type == SHARE_WINDOW) {
-            state.pendingFrames++;
-            state.pendingWindowFrames++;
         }
     }
 
@@ -225,5 +225,20 @@ CScreenshareManager::SOutputCopyFBState CScreenshareManager::outputCopyFBState(P
 }
 
 CScreenshareManager::SManagedSession::SManagedSession(UP<CScreenshareSession>&& session) : m_session(std::move(session)) {
-    ;
+    // a new client can get a freed client's address and inherit its managed session.
+    // stop on client destroy so that we never inherit a stale one, as it won't block DS.
+    wl_list_init(&clientDestroyListener.link);
+    clientDestroyListener.notify = [](wl_listener* listener, void* data) {
+        SManagedSession* managed = wl_container_of(listener, managed, clientDestroyListener);
+        wl_list_remove(&listener->link);
+        wl_list_init(&listener->link);
+        managed->m_session->stop();
+    };
+
+    if (m_session->m_client)
+        wl_client_add_destroy_listener(m_session->m_client, &clientDestroyListener);
+}
+
+CScreenshareManager::SManagedSession::~SManagedSession() {
+    wl_list_remove(&clientDestroyListener.link);
 }
