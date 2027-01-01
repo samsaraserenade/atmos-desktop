@@ -15,10 +15,11 @@ body { margin: 0; outline: 0; background: transparent; color: rgb(var(--ink-rgb)
 main { height: 100%; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
 .processes { flex: 1; min-height: 0; padding-top: 8px; display: flex; flex-direction: column; }
 /* The window's floor. Where they don't all fit, the last ones wrap out of sight. */
-.pc { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 24px; height: 58px; margin: 0; padding: 0 28px; overflow: hidden; border-top: 1px solid rgba(var(--ink-rgb), .1); background: rgba(var(--ink-rgb), .03); user-select: text; }
-.pc div { height: 58px; padding-top: 11px; white-space: nowrap; }
-.pc dt { margin-bottom: 4px; font-size: 11px; color: rgba(var(--ink-rgb), .5); }
-.pc dd { margin: 0; }
+.pc { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 16px; height: 29px; margin: 0; padding: 0 28px; overflow: hidden; border-top: 1px solid rgba(var(--ink-rgb), .1); background: rgba(var(--ink-rgb), .03); font-size: 11px; line-height: 28px; white-space: nowrap; user-select: text; }
+.pc div { display: flex; gap: 6px; }
+.pc dt { color: rgba(var(--ink-rgb), .4); }
+.pc .plain dt { display: none; }
+.pc dd { margin: 0; color: rgba(var(--ink-rgb), .7); }
 .columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px 104px 104px 104px; column-gap: 12px; padding: 0 28px; }
 .no-gpu :is([data-sort="gpu"], td:nth-child(3)) { display: none; }
 .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 72px 104px 104px 104px; }
@@ -279,6 +280,7 @@ const MEMORY_SIZES = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384
 const fitted = bytes => { const size = bytes / 1024 ** 3; return `${MEMORY_SIZES.find(item => item >= size * 0.97) ?? Math.round(size)} GB`; };
 const driveSize = bytes => (bytes >= 1024 ** 4 ? `${(bytes / 1024 ** 4).toFixed(1)} TB` : `${Math.round(bytes / 1024 ** 3)} GB`);
 const onFor = seconds => { const days = Math.floor(seconds / 86400), hours = Math.floor(seconds % 86400 / 3600), minutes = Math.floor(seconds % 3600 / 60); return days ? `${days} d ${hours} h` : hours ? `${hours} h ${minutes} min` : `${minutes} min`; };
+const PLAIN = new Set(['Processor', 'Graphics', 'System']); // what it is says it all
 async function showPc() {
   let rows;
   try {
@@ -287,12 +289,13 @@ async function showPc() {
       ['Processor', pc.cpu],
       ['Graphics', pc.gpus.join(', ')],
       ['Memory', pc.memory && fitted(pc.memory)],
-      ...pc.drives.map(drive => [drive.target === '/' ? 'Storage' : drive.label, `${driveSize(drive.free)} free of ${driveSize(drive.size)}`]),
+      ...pc.drives.map(drive => [drive.target === '/' ? 'Storage' : drive.label, `${driveSize(drive.free)} of ${driveSize(drive.size)} free`]),
       ['Atmos', pc.atmos], ['System', pc.system], ['Kernel', pc.kernel], ['On for', pc.uptime && onFor(pc.uptime)],
     ];
   } catch (error) { rows = [['Nothing could be read', error?.message || 'The reader stopped']]; }
   $('pc').replaceChildren(...rows.filter(([, value]) => value).map(([label, value]) => {
     const row = document.createElement('div');
+    row.classList.toggle('plain', PLAIN.has(label));
     row.append(Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: value }));
     return row;
   }));
