@@ -39,6 +39,7 @@ main { height: 100%; display: flex; flex-direction: column; font-variant-numeric
 .list { flex: 1; min-height: 0; overflow: auto; }
 h2 { align-items: baseline; margin: 0; padding: 14px 0 7px 28px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 /* A part's own totals, in their columns. */
+h2 i { font-style: normal; }
 h2 .total { padding-right: 14px; text-align: right; font-size: 12px; font-weight: 500; color: rgba(var(--ink-rgb), .5); }
 h2 .total:last-child { padding-right: 28px; }
 table, tbody { display: block; }
@@ -63,6 +64,17 @@ td.name { padding: 0 14px 0 28px; overflow: hidden; text-overflow: ellipsis; }
   .columns strong { font-size: 14px; line-height: 21px; }
   .columns button:not(:last-child), h2 .total:not(:last-child), .num:not(:last-child) { padding-right: 10px; }
 }
+/* Narrower still, the numbers go before the names do: the disk and the network, then the graphics card. */
+@media (max-width: 620px) { h2 i { display: none; } }
+@media (max-width: 560px) {
+  :is([data-sort="disk"], [data-sort="net"], td.disk, td.net, h2 .disk, h2 .net) { display: none; }
+  .columns, tr, h2 { grid-template-columns: minmax(0, 1fr) 50px 50px 96px; }
+  .no-gpu :is(.columns, tr, h2) { grid-template-columns: minmax(0, 1fr) 50px 96px; }
+}
+@media (max-width: 430px) {
+  :is([data-sort="gpu"], td.gpu, h2 .gpu) { display: none; }
+  :is(.columns, tr, h2), .no-gpu :is(.columns, tr, h2) { grid-template-columns: minmax(0, 1fr) 50px 96px; }
+}
 tr.temporary { cursor: pointer; }
 .end { margin-left: 12px; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 11px; color: var(--color-negative); opacity: 0; cursor: inherit; }
 tr.app:hover .end, .end:focus-visible, tr.asked .end { opacity: 1; }
@@ -77,7 +89,7 @@ tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 // Each column's total is its heading, and a click on it puts the list in its order; over the names, what to search for.
 const COLUMNS = [['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Disk'], ['net', 'Network'], ['pss', 'Memory']];
 // Then the list, in three parts: yours, what runs behind them, and the desktop itself.
-const PARTS = [['apps', 'Apps'], ['background', 'Background processes'], ['atmos', 'Atmos processes']];
+const PARTS = [['apps', 'Apps'], ['background', 'Background<i> processes</i>'], ['atmos', 'Atmos<i> processes</i>']];
 const partOf = group => (group === 'app' || group === 'extension' ? 'apps' : group === 'atmos' ? 'atmos' : 'background');
 document.body.innerHTML = `
 <main data-atmos-glass="panel">
