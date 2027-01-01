@@ -1,7 +1,7 @@
 'use strict';
 /**
- * This computer, in the main process: Settings → System's About, Storage, Default apps
- * (system-about.cjs) and Updates (system-updates.cjs).
+ * This computer, in the main process: Settings → System's Default apps
+ * (default-apps.cjs) and Updates (system-updates.cjs).
  *
  *   createComputerMain({ electron, page, ROLE, runProgram, answer, appCatalog, runInTerminal })
  *     page, ROLE   the gate every channel is registered through
@@ -10,7 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { handlerRuns } = require('../files/host/files-open.cjs');
-const { createSystemAbout } = require('./system-about.cjs');
+const { createDefaultApps } = require('./default-apps.cjs');
 const { createSystemUpdates, ensureDbWith } = require('./system-updates.cjs');
 
 function createComputerMain({
@@ -18,24 +18,19 @@ function createComputerMain({
   appCatalog: _appCatalog, runInTerminal: _runInTerminal,
 }) {
 
-  // About this PC, its drives, and the default apps (system-about.cjs, 19 Dec).
-  let _systemAboutMade = null;
-  function _systemAbout() {
-    _systemAboutMade ??= createSystemAbout({
-      // Any of them may hang (findmnt, on a network drive that's gone): stopped after 10 s.
+  // The default apps (default-apps.cjs, 19 Dec).
+  let _defaultAppsMade = null;
+  function _defaultApps() {
+    _defaultAppsMade ??= createDefaultApps({
+      // It may hang: stopped after 10 s.
       run: (file, args) => _runProgram('/usr/bin/timeout', ['10', file, ...args]),
       exists: file => fs.existsSync(file),
-      readFile: file => { try { return fs.readFileSync(file, 'utf8').slice(0, 65536); } catch { return null; } },
-      os: require('os'),
       entryFor: id => _appCatalog().entryFor(id),
       listed: id => _appCatalog().list().some(item => item.id === id),
       runsIt: id => { try { const exec = _appCatalog().execFor(id); return typeof exec === 'string' && handlerRuns(exec); } catch { return true; } },
     });
-    return _systemAboutMade;
+    return _defaultAppsMade;
   }
-  const _aboutAnswer = call => _answer(() => call(_systemAbout()));
-  _page.handle('system:about:get', [ROLE.desktop], () => _aboutAnswer(about => about.about()));
-  _page.handle('system:storage:get', [ROLE.desktop], () => _aboutAnswer(about => about.storage()));
   // Arch's updates (system-updates.cjs, 20 Dec): checked in a package database of Atmos's own; Update runs
   // `sudo pacman -Syu` in a new Terminal tab, never when pacman's dry run said it would break Atmos.
   let _systemUpdatesMade = null;
@@ -57,8 +52,8 @@ function createComputerMain({
     updates.started();
     return updates.get();
   }));
-  _page.handle('system:defaults:get', [ROLE.desktop], () => _aboutAnswer(about => about.defaults.get()));
-  _page.handle('system:defaults:set', [ROLE.desktop], (_event, ask) => _aboutAnswer(about => about.defaults.set(typeof ask?.group === 'string' ? ask.group : '', typeof ask?.app === 'string' ? ask.app : '')));
+  _page.handle('system:defaults:get', [ROLE.desktop], () => _answer(() => _defaultApps().get()));
+  _page.handle('system:defaults:set', [ROLE.desktop], (_event, ask) => _answer(() => _defaultApps().set(typeof ask?.group === 'string' ? ask.group : '', typeof ask?.app === 'string' ? ask.app : '')));
 }
 
 module.exports = { createComputerMain };

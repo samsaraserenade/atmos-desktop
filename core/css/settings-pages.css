@@ -166,8 +166,6 @@ select[data-picker] { display: none !important; }
 .ss-icon.is-spinning svg { animation: ss-spin 1s linear infinite; }
 @keyframes ss-spin { to { transform: rotate(360deg); } }
 .is-muted .sa-slider { opacity: .4; }
-.sa-row.ss-info { grid-template-columns: max-content minmax(0, 1fr); gap: 24px; }
-.sa-control.ss-value { display: block; min-width: 0; user-select: text; cursor: text; overflow-wrap: anywhere; color: rgba(var(--ink-rgb),.72); font-size: .82rem; text-align: right; }
 /* A command whole on its line where it fits. */
 .ss-section code { display: inline-block; }
 .ss-section .sm-display-note code { font-size: .92em; padding: 1px 4px; border-radius: 4px; background: rgba(var(--ink-rgb),.07); user-select: text; }

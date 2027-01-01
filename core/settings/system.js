@@ -2,7 +2,7 @@
  * Settings → System,
  * in the Atmos session: Wi-Fi, Bluetooth, power
  * (the battery, the screen's brightness, the power mode), and (19 Dec) default apps,
- * About this PC (its drives among it), and updates: Atmos's and Arch's. Each section only
+ * and updates: Atmos's and Arch's (what the PC is, Device Monitor says). Each section only
  * where there's something to set: no Wi-Fi card, no Wi-Fi section; no
  * battery, no battery row. What's done goes through the main process
  * (system-settings.cjs: the system's own services); what it couldn't do is
@@ -276,9 +276,6 @@ async function defaultsSection(host, api) {
   draw();
 }
 
-// 1 GB is 1024 MB, as Files says it of the same drive (files/model.js formatSize).
-const GB = 1024 ** 3, TB = 1024 ** 4;
-const bytesText = bytes => (bytes >= TB ? `${(bytes / TB).toFixed(bytes >= 10 * TB ? 0 : 1)} TB` : `${Math.round(bytes / GB)} GB`);
 // ── Updates: Atmos's (atmos.js), and Arch's through pacman (system-updates.cjs) ──
 const sizeText = bytes => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
 const agoText = at => { const minutes = Math.round((Date.now() - at) / 60000); return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `at ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
@@ -326,27 +323,6 @@ async function updatesSection(host, api) {
   draw();
   // Checked on its own when the page opens and the last check is over an hour old (or never was).
   if (!state.checked || Date.now() - state.checked > 3600000) void check();
-}
-
-// ── About this PC ───────────────────────────────────────────────────────────
-// What's fitted, not what's left after the system's share: 30.5 GiB reported is 32 GB.
-const MEMORY_SIZES = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
-const memoryText = bytes => { const gib = bytes / 2 ** 30; return MEMORY_SIZES.find(size => size >= gib * 0.97) ?? Math.round(gib); };
-const uptimeText = seconds => { const days = Math.floor(seconds / 86400), hours = Math.floor((seconds % 86400) / 3600), minutes = Math.floor((seconds % 3600) / 60); return days ? `${days} d ${hours} h` : hours ? `${hours} h ${minutes} min` : `${minutes} min`; };
-async function aboutSection(host, api, storage) {
-  const [state, { drives = [] }] = await Promise.all([api.get().catch(() => ({ ok: false })), storage.get().catch(() => ({}))]);
-  if (state.ok === false) return;
-  const { card } = section(host, { title: 'About this PC', keywords: 'about pc computer specs cpu gpu graphics memory ram storage disk drive space free full ssd kernel version system info' });
-  const lines = [
-    ['Processor', state.cpu ? `${state.cpu}${state.threads ? ` · ${state.threads} threads` : ''}` : null],
-    ['Graphics', state.gpus?.length ? state.gpus.join(', ') : null],
-    ['Memory', state.memory ? `${memoryText(state.memory)} GB` : null],
-    ...drives.map(drive => [drive.target === '/' ? 'Storage' : drive.label, `${bytesText(drive.free)} free of ${bytesText(drive.size)}`]),
-    ['System', state.system],
-    ['Kernel', state.kernel],
-    ['On for', Number.isFinite(state.uptime) ? uptimeText(state.uptime) : null],
-  ].filter(([, value]) => value);
-  card.innerHTML = lines.map(([label, value]) => `<div class="sa-row ss-info"><span class="sa-label">${label}</span><span class="sa-control ss-value">${escapeHtml(value)}</span></div>`).join('');
 }
 
 // ── Power: the battery, the brightness, the power mode ──────────────────────
@@ -434,7 +410,6 @@ export async function renderSystemPage(host, context, onSection = () => {}) {
     part => powerSection(part, system.power, system.brightness, keep),
     part => defaultsSection(part, system.defaults),
     part => updatesSection(part, system.updates),
-    part => aboutSection(part, system.about, system.storage),
   ].map(draw => {
     const part = document.createDocumentFragment();
     return { part, drawn: Promise.resolve(draw(part)).catch(error => console.warn('[settings]', error?.message || error)) };

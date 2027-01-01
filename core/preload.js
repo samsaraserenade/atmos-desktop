@@ -363,14 +363,10 @@ contextBridge.exposeInMainWorld('atmosCore', {
       get: () => ipcRenderer.invoke('system:brightness:get'),
       set: percent => ipcRenderer.invoke('system:brightness:set', Number(percent)),
     },
-    about: { get: () => ipcRenderer.invoke('system:about:get') },
     updates: {
       get: () => ipcRenderer.invoke('system:updates:get'),
       check: () => ipcRenderer.invoke('system:updates:check'),
       run: () => ipcRenderer.invoke('system:updates:run'),
-    },
-    storage: {
-      get: () => ipcRenderer.invoke('system:storage:get'),
     },
     defaults: {
       get: () => ipcRenderer.invoke('system:defaults:get'),

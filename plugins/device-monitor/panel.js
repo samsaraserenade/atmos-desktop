@@ -13,6 +13,16 @@ document.head.append(Object.assign(document.createElement('style'), {
 html, body { height: 100%; }
 body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
 main { height: 100%; padding: 10px 0 0; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.pages { flex: none; display: flex; gap: 20px; padding: 6px 28px 10px; }
+.pages button { padding: 4px 0; border: 0; background: none; font: inherit; color: rgba(var(--ink-rgb), .45); cursor: pointer; }
+.pages :is(button:hover, [aria-current="page"]) { color: rgb(var(--ink-rgb)); }
+.pc { display: none; margin: 0; padding: 4px 28px 14px; overflow: auto; user-select: text; }
+.on-pc .pc { display: block; }
+.on-pc :is(.columns, .list) { display: none; }
+.pc div { display: flex; justify-content: space-between; gap: 24px; padding: 14px 0; }
+.pc div + div { border-top: 1px solid rgba(var(--ink-rgb), .06); }
+.pc dt { flex: none; }
+.pc dd { margin: 0; text-align: right; color: rgba(var(--ink-rgb), .7); }
 .columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px 104px 104px; column-gap: 12px; padding: 0 28px; }
 .no-gpu :is([data-sort="gpu"], td:nth-child(3)) { display: none; }
 .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 72px 104px 104px; }
@@ -51,10 +61,12 @@ tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 const COLUMNS = [['name', 'Process'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Disk'], ['pss', 'Memory']];
 document.body.innerHTML = `
 <main data-atmos-glass="panel">
+  <nav class="pages" id="pages"><button type="button" data-page="processes" aria-current="page">Processes</button><button type="button" data-page="pc">This PC</button></nav>
   <div class="columns" id="columns">${COLUMNS.map(([key, label]) => `
     <button type="button" data-sort="${key}"><span>${label}</span><strong id="${key}-big">–</strong><small id="${key}-sub"></small></button>`).join('')}
   </div>
   <div class="list" id="list"><table><tbody id="proc-body"></tbody></table></div>
+  <dl class="pc" id="pc"></dl>
 </main>`;
 
 const $ = id => document.getElementById(id);
@@ -226,12 +238,46 @@ document.querySelectorAll('[data-sort]').forEach(header => {
 $('list').addEventListener('pointerenter', () => { over = true; });
 $('list').addEventListener('pointerleave', () => { over = false; if (last) renderProcesses(last); });
 
+// This PC: what's in it, read as the page is opened.
+const onPc = () => document.querySelector('main').classList.contains('on-pc');
+// What's fitted, not what's left after the system's share: 30.5 GB reported is 32 GB.
+const MEMORY_SIZES = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
+const fitted = bytes => { const size = bytes / 1024 ** 3; return `${MEMORY_SIZES.find(item => item >= size * 0.97) ?? Math.round(size)} GB`; };
+const driveSize = bytes => (bytes >= 1024 ** 4 ? `${(bytes / 1024 ** 4).toFixed(1)} TB` : `${Math.round(bytes / 1024 ** 3)} GB`);
+const onFor = seconds => { const days = Math.floor(seconds / 86400), hours = Math.floor(seconds % 86400 / 3600), minutes = Math.floor(seconds % 3600 / 60); return days ? `${days} d ${hours} h` : hours ? `${hours} h ${minutes} min` : `${minutes} min`; };
+async function showPc() {
+  let rows;
+  try {
+    const pc = await atmos.invoke(target, 'about');
+    rows = [
+      ['Processor', pc.cpu && `${pc.cpu}${pc.threads ? ` · ${pc.threads} threads` : ''}`],
+      ['Graphics', pc.gpus.join(', ')],
+      ['Memory', pc.memory && fitted(pc.memory)],
+      ...pc.drives.map(drive => [drive.target === '/' ? 'Storage' : drive.label, `${driveSize(drive.free)} free of ${driveSize(drive.size)}`]),
+      ['System', pc.system], ['Kernel', pc.kernel], ['On for', pc.uptime && onFor(pc.uptime)],
+    ];
+  } catch (error) { rows = [['Nothing could be read', error?.message || 'The reader stopped']]; }
+  $('pc').replaceChildren(...rows.filter(([, value]) => value).map(([label, value]) => {
+    const row = document.createElement('div');
+    row.append(Object.assign(document.createElement('dt'), { textContent: label }), Object.assign(document.createElement('dd'), { textContent: value }));
+    return row;
+  }));
+}
+$('pages').addEventListener('click', event => {
+  const page = event.target.closest('[data-page]');
+  if (!page) return;
+  for (const button of $('pages').children) button.toggleAttribute('aria-current', false);
+  page.setAttribute('aria-current', 'page');
+  document.querySelector('main').classList.toggle('on-pc', page.dataset.page === 'pc');
+  if (onPc()) void showPc(); else void read();
+});
+
 atmos.lifecycle.onCleanup(atmos.surface.trackGlass());
 
 // Read while the window is here to show it, and never otherwise.
 let last = null, reading = false;
 async function read() {
-  if (reading || document.hidden) return;
+  if (reading || document.hidden || onPc()) return;
   reading = true;
   try {
     last = await atmos.invoke(target, 'snapshot');

@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { parentPort } = require('worker_threads');
+const { createAbout } = require('./about.cjs');
 
 const KB = 1024;
 const SECTOR = 512;
@@ -475,7 +476,7 @@ function createCollector({
 if (parentPort) {
   const collector = createCollector();
   parentPort.on('message', ({ n, what, args }) => {
-    const does = { snapshot: collector.snapshot, end: collector.end, 'open-temporary': collector.openTemporary }[what];
+    const does = { snapshot: collector.snapshot, end: collector.end, 'open-temporary': collector.openTemporary, about: createAbout({ exec: defaultExec, readFile: defaultReadFile }) }[what];
     Promise.resolve().then(() => does(...args)).then(answer => parentPort.postMessage({ n, answer }), error => parentPort.postMessage({ n, error: error.message }));
   });
 }

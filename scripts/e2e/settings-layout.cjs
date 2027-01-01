@@ -75,7 +75,6 @@ const server = net.createServer(socket => socket.once('data', data => {
       answer('system:speakers:get', () => ({ ...audio, outputs: [{ sink: 'a', label: 'Built-in Audio Analog Stereo', current: true }] }));
       answer('system:mic:get', () => ({ ...audio, volume: { percent: 60, muted: true }, inputs: [{ source: 'a', label: 'Built-in Audio Analog Stereo', current: true }] }));
       answer('system:updates:get', () => ({ ok: true, available: true, checked: Date.now(), count: 1, download: 15e6, packages: [{ name: 'example' }] }));
-      answer('system:storage:get', () => ({ ok: true, available: true, drives: [{ target: '/', label: 'System', size: 519e9, used: 315e9, free: 204e9 }] }));
       answer('recording:get', () => ({ ok: true, installed: true, size: 'screen', bitrate: '30', limit: '10' }));
     });
     const layout = () => page.evaluate(() => {
@@ -108,8 +107,6 @@ const server = net.createServer(socket => socket.once('data', data => {
       return { names: rows.map(row => row.querySelector('.sa-label').firstChild.textContent.trim()), check: !!rows[0]?.querySelector('[data-manager-action="check"]'), foot: document.querySelector('.sm-sidebar').lastElementChild.id };
     });
     check('System: Updates starts with Atmos (its version, a check), then Arch; nothing under the page list', /^Atmos \d/.test(updates.names[0]) && updates.names.at(-1) === 'Arch Linux' && updates.check && updates.foot === 'sm-nav', updates);
-    const about = await page.evaluate(() => [...document.querySelectorAll('.ss-info')].map(row => `${row.querySelector('.sa-label').textContent}: ${row.querySelector('.ss-value').textContent}`));
-    check('System: the drive is a row of About this PC', about.includes('Storage: 190 GB free of 483 GB'), about);
     const parted = {};
     for (const name of ['appearance', 'desktop', 'devices', 'system']) {
       await open(name);
@@ -117,7 +114,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     }
     check('a line between a page\'s sections, none under its last', Object.values(parted).every(lines => /^1*0$/.test(lines)), parted);
     await page.screenshot({ path: path.join(out, 'system.png') });
-    await page.evaluate(() => document.querySelector('.ss-info:last-child').scrollIntoView()); await pause(200);
+    await page.evaluate(() => document.querySelector('.ss-section:last-child').scrollIntoView()); await pause(200);
     await page.screenshot({ path: path.join(out, 'system-end.png') });
     await open('devices');
     const devices = await layout();

@@ -1175,7 +1175,7 @@ const _devices = createDevicesMain({
 const { display: _display } = _devices;
 
 // ── This computer (system/computer/computer-main.cjs) ────────────────────────
-// About this PC, its drives, the default apps, and Arch's updates.
+// The default apps, and Arch's updates.
 createComputerMain({
   electron: { app }, page: _page, ROLE, runProgram: _runProgram, answer: _devices.answer,
   appCatalog: () => _appCatalog(), runInTerminal: line => _runInTerminal(line),
