@@ -188,7 +188,7 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     if (!done) { report(); setImmediate(stepPass); return; }
     const finished = running;
     running = null;
-    if (pass.counts.timedOut && !(finished.kind === 'changes' && store.getMeta('pending'))) {
+    if (pass.counts.timedOut && !(finished.kind === 'changes' && store.meta('pending'))) {
       // The time cap: what's left resumes at the next pass.
       store.setMeta('pending', pendingOf(finished));
     }

@@ -513,6 +513,21 @@ const until = async (check, ms = 5000) => {
   return false;
 };
 
+test('the index running: a pass over changes that runs out of time ends as any other', async t => {
+  const tree = tempTree(t), data = tempTree(t);
+  tree.file('a/x.txt');
+  let late = false, calls = 0;
+  // Once `late`, a pass's own clock is past its time from its second look on.
+  const now = () => Date.now() + (late && /files-index-scan/.test(new Error().stack) && calls++ ? 21 * 60e3 : 0);
+  const index = run({ root: bytes(tree.dir), file: path.join(data.dir, 'index.sqlite'), exclude: [] }, () => {}, { now });
+  t.after(() => index.stop());
+  assert.ok(await until(() => index.status.state === 'ready' && index.status.watch.mode === 'live'));
+  late = true;
+  tree.file('a/y.txt');
+  assert.ok(await until(() => index.status.lastPass?.kind === 'changes'));
+  assert.ok(calls > 1);
+});
+
 test('the index running: a first pass, then a watch\'s change seen', async t => {
   const tree = tempTree(t);
   const data = tempTree(t);
