@@ -14,4 +14,17 @@
 .command-bar-rows::-webkit-scrollbar { display:none; }
 .command-bar-note { padding:8px 10px; color:rgba(var(--ink-rgb),.55); font-size:11.5px; line-height:1.45; }
 .command-bar-status { padding:8px 14px 0; color:rgba(var(--ink-rgb),.6); font-size:11px; }
-.command-bar-item.danger .command-bar-item-title, .command-bar-item.danger 
+.command-bar-item.danger .command-bar-item-title { color:var(--color-negative, #f87171); }
+.command-bar-item {
+  box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; min-height:34px; padding:6px 10px;
+  border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer;
+}
+.command-bar-item:hover, .command-bar-item.active { background:rgba(var(--ink-rgb),.08); }
+.command-bar-item-text { flex:1; min-width:0; display:flex; align-items:baseline; gap:8px; }
+.command-bar-item-icon { width:18px; height:18px; flex:none; display:grid; place-items:center; object-fit:contain; color:rgb(var(--ink-rgb)); }
+.command-bar-item-icon :is(svg, .atmos-extension-icon) { display:block; width:18px; height:18px; stroke-width:1.75; opacity:.72; } /* faded whole: see .leave-icon */
+.command-bar-item-title { flex:0 1 auto; min-width:0; overflow:hidden; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
+.command-bar-item-sub { color:rgba(var(--ink-rgb),.4); }
+/* Something inside: Tab goes in. */
+.command-bar-item-more { width:12px; height:12px; margin-left:8px; vertical-align:-1px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; opacity:.45; }
+.command-bar-item-sub { flex:1 1 0; min-width:0; overflow:hidden; font-size:11.5px; text-overflow:ellipsis; white-space:nowrap; }

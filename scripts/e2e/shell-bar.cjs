@@ -129,6 +129,12 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
 
     await sleep(500);
     await bar.screenshot({ path: path.join(out, 'bar-empty.png') }).catch(() => {});
+    // 31 Dec: command-bar.css lost its end, and the strip was Chromium's own grey buttons, icons to the left.
+    const plain = await bar.evaluate(() => [...document.querySelectorAll('.bar-window[data-rail] .command-bar-item')].map(item => {
+      const look = getComputedStyle(item), box = item.getBoundingClientRect(), icon = item.querySelector('.command-bar-item-icon').getBoundingClientRect();
+      return { back: look.backgroundColor, border: look.borderTopWidth, off: Math.abs((icon.left + icon.right) / 2 - (box.left + box.right) / 2) };
+    }));
+    check('the strip\'s icons stand in the middle, on nothing of their own', plain.length > 1 && plain.every(item => item.back === 'rgba(0, 0, 0, 0)' && item.border === '0px' && item.off <= 1), plain);
 
     current = 'typing';
     mark = hypr.evals.length;
