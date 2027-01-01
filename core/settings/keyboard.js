@@ -106,8 +106,8 @@ async function _renderMouseSection(page) {
     <div class="sa-card">
     ${cursorRows}
     ${slider('speed', 'Pointer speed', state.ranges.speed)}
-    ${toggle('accel', 'Acceleration')}
     ${slider('scroll', 'Scroll speed', state.ranges.scroll)}
+    ${toggle('accel', 'Acceleration')}
     ${toggle('natural', 'Inverted Scroll')}
     ${toggle('leftHanded', 'Swap buttons')}
     ${state.touchpad ? `${toggle('touchpadTap', 'Tap to click')}${toggle('touchpadNatural', 'Touchpad Inverted Scroll')}` : ''}

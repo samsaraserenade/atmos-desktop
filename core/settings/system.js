@@ -15,6 +15,8 @@ import { escapeHtml } from '../shared/escape-html.js';
 import { mountAtmos } from './atmos.js';
 
 const ICONS = {
+  speaker: muted => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>${muted ? '<path d="m16 9.5 5 5m0-5-5 5"/>' : '<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/>'}</svg>`,
+  mic: muted => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>${muted ? '<path d="M4 4l16 16"/>' : ''}</svg>`,
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
 };
 
@@ -220,11 +222,14 @@ export async function renderAudio(host) {
   if (!here.length) return;
   const { element, card, say } = section(host, { title: 'Audio', keywords: 'audio sound volume mute output speakers headphones input microphone mic recording' });
   const draw = () => {
-    card.innerHTML = here.map(({ id, title, list, key, state }) => {
+    // What each is first, then how loud each is.
+    card.innerHTML = here.map(({ id, title, list, key, state }) => `
+      <div class="sa-row"><span class="sa-label">${title}</span><span class="sa-control"><select class="sa-select ss-audio" data-kind="${id}" aria-label="${title}">${state[list].map(item => `<option value="${escapeHtml(item[key])}"${item.current ? ' selected' : ''}>${escapeHtml(item.label)}</option>`).join('')}</select></span></div>`).join('')
+    + here.map(({ id, title, state }) => {
       const volume = state.volume?.percent ?? 100, muted = state.volume?.muted === true;
+      const said = `${muted ? 'Unmute' : 'Mute'} ${title.toLowerCase()}`;
       return `
-      <div class="sa-row"><span class="sa-label">${title}</span><span class="sa-control"><select class="sa-select ss-audio" data-kind="${id}" aria-label="${title}">${state[list].map(item => `<option value="${escapeHtml(item[key])}"${item.current ? ' selected' : ''}>${escapeHtml(item.label)}</option>`).join('')}</select></span></div>
-      <div class="sa-row"><span class="sa-label">${title} volume</span><span class="sa-control">${button(muted ? 'Unmute' : 'Mute', `data-mute="${id}" aria-label="${muted ? 'Unmute' : 'Mute'} ${title.toLowerCase()}"`)}<span class="sa-slider"><input type="range" class="crange ss-audio-volume" data-kind="${id}" min="0" max="100" step="1" value="${volume}" aria-label="${title} volume"><output>${volume}%</output></span></span></div>`;
+      <div class="sa-row${muted ? ' is-muted' : ''}"><span class="sa-label">${title} volume</span><span class="sa-control"><button type="button" class="ss-mute" data-mute="${id}" aria-label="${said}" title="${said}">${ICONS[id === 'in' ? 'mic' : 'speaker'](muted)}</button><span class="sa-slider"><input type="range" class="crange ss-audio-volume" data-kind="${id}" min="0" max="100" step="1" value="${volume}" aria-label="${title} volume"><output>${volume}%</output></span></span></div>`;
     }).join('');
   };
   const act = async (id, what) => {

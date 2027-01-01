@@ -67,12 +67,13 @@ const server = net.createServer(socket => socket.once('data', data => {
       const stand = { asked: 0, bluetooth: { ok: true, available: false, missing: 'bluez' } };
       globalThis.__stand = stand;
       const answer = (channel, fn) => { ipcMain.removeHandler(channel); ipcMain.handle(channel, fn); };
+      answer('mouse:get', () => ({ ok: true, speed: 100, accel: false, scroll: 100, natural: false, leftHanded: false, touchpad: false, ranges: { speed: { min: 10, max: 200 }, scroll: { min: 10, max: 300 } } }));
       const audio = { ok: true, available: true, volume: { percent: 90, muted: false } };
       answer('system:wifi:get', () => ({ ok: true, available: true, on: true, networks: [{ ssid: 'Example', signal: 80, secure: true, saved: true, inUse: true }] }));
       answer('system:bluetooth:get', () => stand.bluetooth);
       answer('system:bluetooth:set-up', () => { stand.asked += 1; return { ok: true }; });
       answer('system:speakers:get', () => ({ ...audio, outputs: [{ sink: 'a', label: 'Built-in Audio Analog Stereo', current: true }] }));
-      answer('system:mic:get', () => ({ ...audio, inputs: [{ source: 'a', label: 'Built-in Audio Analog Stereo', current: true }] }));
+      answer('system:mic:get', () => ({ ...audio, volume: { percent: 60, muted: true }, inputs: [{ source: 'a', label: 'Built-in Audio Analog Stereo', current: true }] }));
       answer('system:updates:get', () => ({ ok: true, available: true, checked: Date.now(), count: 1, download: 15e6, packages: [{ name: 'example' }] }));
       answer('recording:get', () => ({ ok: true, installed: true, size: 'screen', bitrate: '30', limit: '10' }));
     });
@@ -110,6 +111,18 @@ const server = net.createServer(socket => socket.once('data', data => {
     const headings = await page.evaluate(() => [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-section')].filter(section => section.getClientRects().length).map(section => section.querySelector('.sa-heading').textContent));
     check('Devices: Audio first (Output and Input in one), no line under a last row, every drop-down whole', headings[0] === 'Audio' && !headings.includes('Microphone') && !devices.lined.length && !devices.cut.length && await page.locator('.ss-audio').count() === 2 && await page.locator('[data-mute]').count() === 2, { headings, devices });
     await page.screenshot({ path: path.join(out, 'devices.png') });
+    // In every section, the sliders are together and the switches after them.
+    const mixed = () => page.evaluate(() => [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-section')].filter(section => {
+      const kinds = [...section.querySelectorAll('.sa-row')].map(row => (row.querySelector('.sm-toggle') ? 't' : row.querySelector('.sa-slider') ? 's' : 'o')).join('');
+      return /s[^s]+s|t[^t]/.test(kinds);
+    }).map(section => section.querySelector('.sa-heading').textContent));
+    const onDevices = await mixed();
+    await open('appearance');
+    const onAppearance = await mixed();
+    await page.screenshot({ path: path.join(out, 'appearance.png') });
+    await open('devices');
+    check('Devices and Appearance: a section\'s sliders are together, its switches after them', await page.locator('.sm-mouse .sa-slider').count() === 2 && !onDevices.length && !onAppearance.length, { onDevices, onAppearance });
+    check('Audio: mute is a small icon by its slider, crossed out and the slider dimmed once muted', await page.evaluate(() => { const [out, into] = document.querySelectorAll('.ss-mute'); return out.offsetWidth < 32 && out.title === 'Mute output' && into.title === 'Unmute input' && into.closest('.sa-row').classList.contains('is-muted'); }), null);
     const lefts = () => page.evaluate(() => ['.sa-pick-button', '.sa-slider'].map(what => [...document.querySelectorAll(`#sm-pages .sm-page:not([hidden]) ${what}`)].filter(element => element.getClientRects().length).map(element => Math.round(element.getBoundingClientRect().left))));
     const uneven = [];
     for (const width of [1500, 1250, 900, 640]) {

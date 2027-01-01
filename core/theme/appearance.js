@@ -792,7 +792,7 @@ const _modeColour = id => _hexOf(_baseTheme()[COLOURS[id]]);
 
 /**
  * Settings → Appearance:
- * the Theme -- the mode, the accent, the font, the Blur -- then what Atmos draws, each its opacity and how much of
+ * the Theme -- the mode, the font, the colours, the Blur -- then what Atmos draws, each its opacity and how much of
  * the accent tints it: Bars (the taskbar, menus, title bars) and Windows (and their corners). The
  * wallpaper's section is Atmos's too (settings-menu.js); what one app's window has is its own.
  *
@@ -803,21 +803,20 @@ export function mountLookControls(body, context) {
   body.innerHTML = [
     _section('Theme', [
       _row('Mode', _segmented('app-mode', 'Mode', [['dark', 'Dark'], ['light', 'Light'], ['amoled', 'AMOLED']])),
-      _colourRow('tint', 'Accent'),
       _row('Font', `
         <div id="app-font-picker"></div>
         <button type="button" id="app-font-remove" class="sa-btn sa-btn-icon" title="Remove font" aria-label="Remove font" hidden>&times;</button>
         <button type="button" id="app-font-import" class="sa-btn sa-btn-icon" title="Import font" aria-label="Import font">+</button>
         <input type="file" id="app-font-file" accept=".ttf,.otf,.woff,.woff2" hidden>`),
-      ...THEME_COLOUR_ROWS.filter(([id]) => id !== 'tint').map(([id, label]) => _colourRow(id, label)),
+      ...THEME_COLOUR_ROWS.map(([id, label]) => _colourRow(id, label)),
       _sliderRow('Blur', 'app-glass-blur', 0, 60),
     ].join(''), { card: 'theme', keywords: 'dark light amoled colour color gains losses' }),
     ...LOOK_GROUPS.map(group => _section(group.label, [
       _sliderRow('Opacity', `app-${group.id}-opacity`, 0, 100, { aria: `${group.label} opacity` }),
       _sliderRow('Tint', `app-${group.id}-tint`, 0, 100, { aria: `${group.label} tint` }),
+      group.id === 'windows' ? _sliderRow('Corners', 'app-window-corners', 0, MAX_CORNERS) : '',
       // Bars' shadow anywhere; every window's only in the session.
       _row('Shadow', _switch(`app-${group.id}-shadow`, `${group.label} shadow`)),
-      group.id === 'windows' ? _sliderRow('Corners', 'app-window-corners', 0, MAX_CORNERS) : '',
     ].join(''), { card: group.id, keywords: group.keywords })),
   ].join('');
 

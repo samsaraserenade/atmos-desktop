@@ -159,6 +159,10 @@ select[data-picker] { display: none !important; }
 .ss-battery { position: relative; width: 34px; height: 14px; border: 1px solid rgba(var(--ink-rgb),.45); border-radius: 3px; padding: 1.5px; }
 .ss-battery::after { content: ''; position: absolute; right: -4px; top: 4px; width: 2px; height: 4px; border-radius: 0 1px 1px 0; background: rgba(var(--ink-rgb),.45); }
 .ss-battery > span { display: block; height: 100%; border-radius: 1.5px; background: rgb(var(--ink-rgb)); }
+.ss-mute { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; color: rgba(var(--ink-rgb),.6); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.ss-mute:hover { background: rgba(var(--ink-rgb),.07); color: rgb(var(--ink-rgb)); }
+.ss-mute svg { width: 16px; height: 16px; }
+.is-muted .sa-slider { opacity: .4; }
 .ss-usage { position: relative; width: clamp(90px, 12vw, 160px); height: 6px; border-radius: 3px; background: rgba(var(--ink-rgb),.12); overflow: hidden; }
 .ss-usage > span { display: block; height: 100%; border-radius: 3px; background: rgba(var(--ink-rgb),.85); }
 .ss-usage.is-full > span { background: rgb(var(--ink-rgb)); box-shadow: 0 0 6px rgba(var(--ink-rgb),.5); }

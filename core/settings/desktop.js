@@ -143,7 +143,7 @@ export async function renderDesktopSession(host) {
     <section class="sa-section">
       <div class="sa-heading">Windows</div>
       <div class="sa-card">
-      <div class="sa-row sm-display-window-grid" title="A window you drag or resize lines up as you let go, and so does the desktop. Hold Alt to leave it where it is."><span class="sa-label">Snap to grid</span>
+      <div class="sa-row sm-display-window-grid" title="Hold Alt to leave a window where it is"><span class="sa-label">Snap to grid</span>
         <span class="sa-control"><span class="sa-segmented" role="radiogroup" aria-label="Snap to grid">${[[0, 'Off'], [16, '16'], [32, '32'], [64, '64'], [128, '128']].map(([points, label]) => {
           const on = points === (state.windowGrid || 0);
           return `<button type="button" role="radio" data-window-grid="${points}" aria-checked="${on}"${on ? ' class="active"' : ''}>${label}</button>`;
@@ -153,16 +153,16 @@ export async function renderDesktopSession(host) {
     <section class="sa-section">
       <div class="sa-heading">Notifications</div>
       <div class="sa-card">
-      <div class="sa-row sm-notify-on" title="On the taskbar, when an app or plugin has something to tell you. Click it to read it and again to open it, right-click it away, drag it where you like. Off, they show nothing."><span class="sa-label">Show notifications</span>
-        <span class="sa-control"><button type="button" class="sa-btn sm-notify-try" title="Show one, to see where they go and drag it where you like">Try it</button>${toggleHtml(true, 'Show notifications')}</span></div>
-      <div class="sa-row sm-notify-sound" title="Two soft notes with each notification, unless it asks to be silent."><span class="sa-label">Sound</span>
+      <div class="sa-row sm-notify-on"><span class="sa-label">Show notifications</span>
+        <span class="sa-control"><button type="button" class="sa-btn sm-notify-try">Try it</button>${toggleHtml(true, 'Show notifications')}</span></div>
+      <div class="sa-row sm-notify-sound"><span class="sa-label">Sound</span>
         <span class="sa-control">${toggleHtml(false, 'A sound with each notification')}</span></div>
       </div>
     </section>
     <section class="sa-section">
       <div class="sa-heading">Glass</div>
       <div class="sa-card">
-      <div class="sa-row sm-display-edge-light" title="Windows&#39; edges catch light from the pointer, brightest where they face it. Drawn by Atmos&#39;s compositor."><span class="sa-label">Edge light</span>
+      <div class="sa-row sm-display-edge-light"><span class="sa-label">Edge light</span>
         <span class="sa-control"><span class="sa-segmented" role="radiogroup" aria-label="Edge light">${[{ id: '', label: 'Off', about: 'No light on windows\' edges' }, ...(state.edgeLightStyles || [])].map(style => {
           const on = style.id === '' ? state.edgeLight !== true : state.edgeLight === true && style.id === state.edgeLightStyle;
           return `<button type="button" role="radio" data-edge-light="${escapeHtml(style.id)}" title="${escapeHtml(style.about || '')}" aria-checked="${on}"${on ? ' class="active"' : ''}>${escapeHtml(style.label)}</button>`;
