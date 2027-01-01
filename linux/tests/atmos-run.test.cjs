@@ -67,6 +67,40 @@ test('nothing asked: ATMOS_VAAPI=0, the driver not installed, or no NVIDIA card'
   }
 });
 
+test('a build of yours (dev-app) runs only when root named its folder and it is the newer; one that crashes gives way to the installed one', () => {
+  const where = fs.mkdtempSync(path.join(root, 'dev-'));
+  const atmos = (dir, body) => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'atmos'), `#!/bin/sh\necho "${path.basename(dir)} $ATMOS_APP_FILE" >> "$HOME/ran"\n${body}\n`, { mode: 0o755 });
+    return path.join(dir, 'atmos');
+  };
+  const installed = atmos(path.join(where, 'installed'), 'exit 3');
+  const yours = atmos(path.join(where, 'builds', 'one'), 'exit 3');
+  fs.symlinkSync(path.join(where, 'builds', 'one'), path.join(where, 'current'));
+  const conf = path.join(where, 'dev-app');
+  const at = (file, seconds) => fs.utimesSync(file, seconds, seconds);
+  /** What ran, in order. It ends when `installed` says so (0), or on the fifth crash. */
+  const ran = ({ owner = String(process.getuid()), mode = 0o644, text = `${where}/current\n`, newer = true, first = 'exit 0', last = 'exit 0' } = {}) => {
+    atmos(path.join(where, 'builds', 'one'), first); atmos(path.join(where, 'installed'), last);
+    fs.rmSync(conf, { force: true }); fs.writeFileSync(conf, text); fs.chmodSync(conf, mode);
+    at(installed, 2000); at(yours, newer ? 3000 : 1000);
+    fs.rmSync(path.join(where, 'ran'), { force: true });
+    const result = spawnSync('bash', [SCRIPT], { encoding: 'utf8', timeout: 20000, env: {
+      PATH: process.env.PATH, HOME: where, XDG_STATE_HOME: path.join(where, 'state'), ATMOS_APP: installed, ATMOS_INHIBIT: '/nonexistent', ATMOS_DEV_APP: conf, ATMOS_DEV_OWNER: owner } });
+    assert.equal(result.status, 0, result.stderr);
+    return fs.readFileSync(path.join(where, 'ran'), 'utf8').trim().split('\n').map(line => line.split(' ')[0]);
+  };
+  assert.deepEqual(ran(), ['one']);
+  assert.match(fs.readFileSync(path.join(where, 'ran'), 'utf8'), new RegExp(`${where}/current/atmos$`, 'm'), 'told where the next would be');
+  assert.deepEqual(ran({ newer: false }), ['installed'], 'the installed one is newer');
+  assert.deepEqual(ran({ owner: '0' }), process.getuid() === 0 ? ['one'] : ['installed'], 'a file that is not root\'s');
+  assert.deepEqual(ran({ mode: 0o664 }), ['installed'], 'one others can write');
+  assert.deepEqual(ran({ text: 'current\n' }), ['installed'], 'not a full path');
+  assert.deepEqual(ran({ text: `${where}/gone\n` }), ['installed'], 'nothing there');
+  assert.deepEqual(ran({ first: 'exit 3' }), ['one', 'installed'], 'it crashed: the installed one');
+  assert.deepEqual(ran({ first: '[ -f "$HOME/again" ] && exit 0; touch "$HOME/again"; exit 75' }), ['one', 'one'], 'a restart asked for is no crash');
+});
+
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
 test('session.log kept under its cap while Atmos runs: past it, its last part set aside and the log started again, Atmos writing on', () => {

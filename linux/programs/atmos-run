@@ -20,6 +20,26 @@ set -u
 APP=${ATMOS_APP:-/usr/lib/atmos/app/atmos}
 export ATMOS_SESSION=1
 
+# For working on Atmos (linux/dev-deploy.sh): a folder of yours holding a newer one, named in /etc/atmos/dev-app. Only a
+# file root alone can write counts, so nothing but you with your password turns this on, and nobody else has it.
+# Asked at each start: `atmos reload` then starts what's been put there since. The installed one runs instead when it's
+# the newer, when the folder's isn't there, and once the folder's has crashed within a minute (that build, until the next).
+DEV_APP=${ATMOS_DEV_APP:-/etc/atmos/dev-app} DEV_OWNER=${ATMOS_DEV_OWNER:-0}
+installed=$APP bad_build=
+pick_app() {
+  local folder build
+  APP=$installed
+  unset ATMOS_APP_FILE
+  [ -f "$DEV_APP" ] && [ ! -L "$DEV_APP" ] && [ "$(stat -c %u "$DEV_APP")" = "$DEV_OWNER" ] || return 0
+  [ -z "$(find "$DEV_APP" -maxdepth 0 -perm /022)" ] || return 0
+  read -r folder <"$DEV_APP" || [ -n "$folder" ] || return 0
+  [[ $folder == /* ]] || return 0
+  export ATMOS_APP_FILE="$folder/atmos" # what a reload looks at for a newer one (main.js)
+  build=$(readlink -f "$folder/atmos" 2>/dev/null) || return 0
+  [ -x "$build" ] && [ "$build" != "$bad_build" ] && [ "$build" -nt "$installed" ] || return 0
+  APP=$build
+}
+
 # Started at boot without a password asked (atmos-session --locked: greetd's
 # first login, atmos-setup): the lock screen first, and Atmos only once it's
 # unlocked (below). Once: a restart of Atmos later isn't a start at boot, and
@@ -194,8 +214,10 @@ fi
 
 crashes=()
 while :; do
+  pick_app
+  started=$SECONDS
   [ -f "$log" ] && mv -f "$log" "$log.1" 2>/dev/null
-  if (umask 077; echo "atmos-run: starting Atmos $(date -Is); $video_note${lock_note:+; $lock_note}" >"$log") 2>/dev/null; then :; else log=/dev/null; fi
+  if (umask 077; echo "atmos-run: starting Atmos $(date -Is); $video_note${lock_note:+; $lock_note}$([ "$APP" = "$installed" ] || echo "; from $APP")" >"$log") 2>/dev/null; then :; else log=/dev/null; fi
   lock_note=
   watcher=
   if [ "$log" != /dev/null ]; then
@@ -214,6 +236,8 @@ while :; do
     0) end_session ;;
     75) continue ;;
   esac
+  # The folder's own build, and it didn't last: the installed one from here.
+  if [ "$APP" != "$installed" ] && (( SECONDS - started < 60 )); then bad_build=$APP; fi
   # It crashed: the next one says so (ATMOS_CAME_BACK).
   came_back=atmos
   now=$(date +%s)
