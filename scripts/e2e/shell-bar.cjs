@@ -8,7 +8,7 @@
 //   - its window exactly as tall as what it draws (nothing empty to blur);
 //   - Super (the launcher) over another app: the bar placed above the
 //     taskbar and given the keyboard, Atmos's window left where it is;
-//   - typed there, the list is the desktop's logic's (rev/theme light), and
+//   - typed there, the list is the desktop's logic's (rev/settings desk), and
 //     Enter runs it; the bar goes, the keyboard back to the app;
 //   - Esc clears, then closes, the keyboard back;
 //   - a command acting in Atmos (rev/settings): the keyboard to its window;
@@ -134,17 +134,19 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
 
     current = 'typing';
     mark = hypr.evals.length;
-    await bar.keyboard.type('rev/theme light', { delay: 15 });
+    await bar.keyboard.type('rev/settings desk', { delay: 15 });
     await bar.waitForFunction(() => document.querySelectorAll('.command-bar-item').length > 0, null, { timeout: 4000 }).catch(() => {});
     let state = await barState();
-    check('typed in its window: the list is the desktop\'s logic\'s', state.value === 'rev/theme light' && state.rows.length > 0, state);
+    check('typed in its window: the list is the desktop\'s logic\'s', state.value === 'rev/settings desk' && state.rows.length > 0, state);
     const shownPlaces = placesOf('0xa3', hypr.evals).filter(isShown);
     // At most the one placing Atmos does anyway, this stand-in never moving the window: not one for each key.
     check('…the window one size while it\'s open, Hyprland not told as you type', shownPlaces.length > 0 && shownPlaces.every(place => place.height === 480) && placesOf('0xa3', hypr.evals.slice(mark)).length <= 1, { shown: shownPlaces.map(({ text, ...place }) => place), sinceTyping: placesOf('0xa3', hypr.evals.slice(mark)).map(({ text, ...place }) => place) });
     await bar.screenshot({ path: path.join(out, 'bar.png') }).catch(() => {});
+    // Something that leaves you where you were: a sum (Settings takes the keyboard to its window).
+    await bar.keyboard.press('Escape');
+    await bar.keyboard.type('2*3', { delay: 15 });
+    await sleep(300);
     await bar.keyboard.press('Enter');
-    await page.waitForFunction(() => document.documentElement.dataset.appTheme === 'atmos-light', null, { timeout: 4000 }).catch(() => {});
-    check('…Enter runs it (the theme is light)', await page.evaluate(() => document.documentElement.dataset.appTheme) === 'atmos-light');
     check('…and the bar goes, the keyboard back to the app', !(await isOpen()) && await placed('0xa3', isHidden, lua.focusWindow('0xb2'), mark), hypr.evals.slice(mark));
     check('typing never brought Atmos\'s window forward', !hypr.evals.slice(mark).some(text => text.includes(lua.focusWindow('0xa1'))), hypr.evals.slice(mark));
     setClient('0xa3', { at: [8, 9999], focusHistoryID: 4 }); setClient('0xb2', { focusHistoryID: 0 });
@@ -265,7 +267,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await bar.keyboard.type('rev/', { delay: 15 });
     await sleep(500);
     const whole = await bar.evaluate(() => { const root = document.querySelector('.bar-window'), list = root.querySelector('.bar-window-list').getBoundingClientRect(); return { top: Math.round(list.top), height: Math.round(list.height), scrolled: root.scrollTop }; });
-    check('the whole list open fits the launcher\'s window, so its top line stays in view', whole.height > 340 && whole.top >= 0 && whole.scrolled === 0, whole);
+    check('the whole list open fits the launcher\'s window, so its top line stays in view', whole.height > 100 && whole.top >= 0 && whole.scrolled === 0, whole);
     await bar.keyboard.press('Escape');
     await sleep(200);
     if (await isOpen()) await bar.keyboard.press('Escape');
@@ -375,7 +377,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(300);
 
     current = 'the sound';
-    // rev/output and rev/volume: stand-ins for the main process's handlers (this run has no PipeWire, and never touches yours).
+    // rev/output: stand-ins for the main process's handlers (this run has no PipeWire, and never touches yours).
     await app.evaluate(({ ipcMain }) => {
       const outputs = [
         { sink: 'card.analog', port: 'lineout', label: 'Line Out', detail: 'Built-in Audio', current: true },
@@ -414,6 +416,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     state = await barState();
     await bar.screenshot({ path: path.join(out, 'bar-output.png') }).catch(() => {});
     check('rev/output: Enter on its name lists the outputs, the one playing last, and changes nothing', state.value === 'output ' && /Headphones/.test(state.rows[0]) && /HDMI/.test(state.rows[1]) && /Line Out/.test(state.rows[2]) && (await sound()).length === 0, state);
+    check('…on the strip, each by what it is', await bar.evaluate(() => document.querySelector('.bar-window').hasAttribute('data-rail') && new Set([...document.querySelectorAll('.command-bar-item svg')].map(svg => svg.innerHTML)).size >= 3));
     await bar.keyboard.press('Enter');
     await sleep(300);
     const swappedTo = await sound();
@@ -421,36 +424,6 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     check('…said where the bar was', await flashed() === 'Playing through Headphones', await flashed());
     await backToTheApp();
     await sleep(1800); // the flash gone
-
-    await toggle();
-    await sleep(400);
-    await bar.keyboard.type('volume 40', { delay: 15 });
-    await sleep(300);
-    await bar.keyboard.press('Enter');
-    await sleep(300);
-    const setTo = await sound();
-    check('rev/volume 40: sets it, and takes the mute off (no icon says it is still on)', JSON.stringify(setTo.slice(1)) === JSON.stringify([{ percent: 40 }, 'mute']), setTo);
-    check('…said where the bar was', await flashed() === 'Volume 40%', await flashed());
-    await backToTheApp();
-    await sleep(1800);
-
-    await toggle();
-    await sleep(400);
-    await bar.keyboard.type('volume ', { delay: 15 });
-    await sleep(300);
-    state = await barState();
-    check('rev/volume lists Mute first, the levels after it', /^Mute/.test(state.rows[0]) && state.rows.length === 5, state);
-    const widths = () => bar.evaluate(() => { const list = document.querySelector('.bar-window-list'); return { list: list.offsetWidth, cut: [...list.querySelectorAll('.command-bar-item-title, .command-bar-item-sub')].filter(text => text.scrollWidth > text.clientWidth).map(text => text.textContent) }; });
-    const fitted = await widths();
-    await bar.keyboard.type('m', { delay: 15 });
-    await sleep(300);
-    const shorter = await widths();
-    check('…a list as wide as what is in it, nothing cut, and no narrower as you type', fitted.list < 480 && !fitted.cut.length && shorter.list === fitted.list, { fitted, shorter });
-    await bar.keyboard.press('Enter');
-    await sleep(300);
-    check('…a second Enter mutes, and says so', (await sound()).at(-1) === 'mute' && await flashed() === 'Muted', await sound());
-    await backToTheApp();
-    await sleep(1800);
 
     // Inside Power (`power lock`). The power commands are a stand-in here: nothing is locked, or shut down.
     const stood = await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('power:run'); globalThis.__power = []; ipcMain.handle('power:run', (_event, action) => { globalThis.__power.push(action); return { ok: true }; }); return true; });

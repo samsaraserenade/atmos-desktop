@@ -384,11 +384,10 @@ Declare them in `plugin.json`, 30 at most:
 }
 ```
 
-People find them inside your app: they type its name and a space, then see
-your commands (`chat go general`). A command with your app's own name needs no
-second word (`weather paris`).
+The launcher opens your app; it doesn't list your commands beside it. People
+type them after `rev/`, there or in a field of your app (below).
 
-The launcher lists a command by its `about`, so write that as you'd want to
+A command is listed by its `about`, so write that as you'd want to
 read it. `aliases` gives it up to three other names.
 
 Then handle them:

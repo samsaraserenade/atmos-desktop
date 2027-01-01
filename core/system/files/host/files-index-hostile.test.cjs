@@ -126,17 +126,6 @@ test('a hostile index: every row checked in the main process before Files sees i
   // The markup name is passed on as its exact text: nothing stripped, nothing turned into markup.
   assert.equal(items.find(item => item.name !== 'a.png').name, markup);
 
-  // ── Open by entry id (files:index-open): resolve, check, then open as any path ──
-  for (const [what, id] of Object.entries(forged)) {
-    const row = store.resolve(id);
-    await assert.rejects(host.openIndexed(row), error => ['ENOENT', 'EACCES', 'EINVAL'].includes(error.code), `open by id: ${what}`);
-  }
-  assert.equal(opened.length, 0, 'nothing reached gio');
-  await assert.rejects(host.openIndexed(null), { code: 'ENOENT' });
-  await assert.rejects(host.openIndexed({ id: 1, path: 42, dev: 1, ino: 1 }), { code: 'ENOENT' });
-  await host.openIndexed(store.resolve(idOf(store, legit)));
-  assert.equal(opened.length >= 1, true, 'the real one opens');
-
   // ── What the window could hand back from a row's path: each checked as a typed path ──
   const raw = id => store.pathOf(id);
   const ipc = bytes => (Buffer.from(bytes, 'latin1').toString('utf8'));
@@ -181,17 +170,10 @@ test('hidden folders indexed (Settings\' switch, the main process\'s own): a rea
   const rows = [world, ...own].map(id => store.resolve(id));
   // Off (the default): nothing with a hidden name on its way.
   assert.deepEqual((await host.indexRows(rows)).items, []);
-  await assert.rejects(host.openIndexed(rows[0]), { code: 'ENOENT' });
   // On: the save, and only it.
   const { items, dropped } = await host.indexRows(rows, { hidden: true });
   assert.deepEqual(items.map(item => item.rel + '/' + item.name), ['.local/share/Terraria/w.wld']);
   assert.equal(dropped, own.length, 'Atmos\'s own data, caches and index: never, hidden names in or not');
-  for (const row of rows.slice(1)) await assert.rejects(host.openIndexed(row, { hidden: true }), error => ['ENOENT', 'EACCES'].includes(error.code));
-  assert.equal(opened.length, 0);
-  // Shown in its folder (rev/find's Shift+Enter): the folder, it chosen; checked the same way first.
-  assert.deepEqual(await host.showIndexed(rows[0], { hidden: true }), { folder: path.dirname(save), select: 'w.wld' });
-  await assert.rejects(host.showIndexed(rows[0]), { code: 'ENOENT' });
-  await assert.rejects(host.showIndexed(rows[1], { hidden: true }), { code: 'ENOENT' });
 });
 
 test('plain paths: what a row\'s path must look like', () => {
@@ -235,8 +217,4 @@ test('a hostile index, through fast search: every result the names list gives is
   ].filter(entry => fs.existsSync(path.join(home, entry.slice(entry.indexOf(':') + 1)))).sort(), 'only what\'s really there, as the index says it is, where Files shows things');
   assert.ok(!shown.some(entry => entry.includes('.config') || entry.includes('swapped') || entry.includes('..') || entry.includes('pretend')));
   assert.equal(dropped, everything.length - items.length);
-  // Open from a search (rev/find, Enter in Files): each forged row refused before anything opens.
-  for (const row of everything.filter(row => !items.some(item => item.entry === row.id))) {
-    await assert.rejects(host.openIndexed(row), error => ['ENOENT', 'EACCES', 'EINVAL'].includes(error.code));
-  }
 });

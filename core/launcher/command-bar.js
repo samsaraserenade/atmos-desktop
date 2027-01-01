@@ -32,7 +32,7 @@
  * has been in the list a moment.
  */
 import {
-  PLACEHOLDER, SETTINGS_PAGES, POWER_COMMANDS, suggest, findRows, cleanSuggestions, cleanResult, parseCommand,
+  PLACEHOLDER, SETTINGS_PAGES, POWER_COMMANDS, suggest, cleanSuggestions, cleanResult, parseCommand,
   textFromPlugin, ownCommand, choosableForUser as choosableFor, mergeFollow, appsByUse, openedNow,
 } from './command-list.js';
 import { cleanOptionValues } from './option-values.js';
@@ -90,13 +90,13 @@ let typedBy = null;      // { plugin, text }: what's in the bar came from this p
 let fontList = null;
 let scaleChoices = null;
 let appList = null; // the installed apps (Linux): typed by name, Enter starts one
+const readApps = () => window.atmosCore?.apps?.list?.().then(list => { appList = Array.isArray(list) ? list : null; if (open) paint(); }, () => {});
+/** The fonts and the scale: for the `atmos` command alone (command-list.js OUTSIDE_COMMANDS). */
 function readSettingsLists() {
   return Promise.all([
-    window.atmosCore?.apps?.list?.().then(list => { appList = Array.isArray(list) ? list : null; if (open) paint(); }, () => {}),
-    listAppFonts().then(list => { fontList = list; if (open) paint(); }, () => {}),
+    listAppFonts().then(list => { fontList = list; }, () => {}),
     window.atmosCore?.display?.get?.().then(reply => {
       scaleChoices = reply?.ok ? { choices: (reply.choices || []).map(choice => ({ percent: choice.percent, label: `${choice.percent}%` })), current: reply.current ?? null } : null;
-      if (open) paint();
     }, () => { scaleChoices = null; }),
   ]);
 }
@@ -111,34 +111,6 @@ function readAudio() {
     tray.outputs().then(list => { audio = { ...audio, outputs: Array.isArray(list) ? list : [] }; if (open) paint(); }, () => { audio = { ...audio, outputs: [] }; if (open) paint(); }),
     tray.volume().then(value => { audio = { ...audio, volume: value || null }; if (open) paint(); }, () => {}),
   ]);
-}
-// rev/find (fast search): the last answer ({ query, rows, matched, capped, problems, hidden } or { query, error }), and what's being asked.
-let found = null;
-let findTimer = null;
-let findSeq = 0;
-let findAsked = null;
-/** rev/find's question, a moment after typing (the newest only; the main process answers one at a time). */
-function scheduleFind(query) {
-  if (!query || query === found?.query || query === findAsked) return;
-  clearTimeout(findTimer);
-  findTimer = setTimeout(async () => {
-    const seq = ++findSeq;
-    findAsked = query;
-    let answer;
-    try {
-      answer = await window.atmosCore.files.indexSearch(query, { limit: 12 });
-    } catch (error) {
-      answer = { error: /ENOINDEX/.test(String(error?.message)) ? 'ENOINDEX' : 'EFAIL' };
-    }
-    if (seq !== findSeq) return;
-    // Answered, whether or not it's still wanted (18 Nov: let go only while open, a question still out as the bar
-    // closed kept its words "being asked" for good, and the same words next time were never asked again).
-    findAsked = null;
-    if (!open || answer?.stale) return;
-    found = answer?.error ? { query, error: answer.error, rows: found?.rows || [] }
-      : { query, rows: findRows(answer.items), matched: answer.matched, capped: answer.capped === true, problems: answer.problems || [], hidden: answer.hidden };
-    paint();
-  }, 30);
 }
 let status = null;       // { text, error }
 let busy = false;
@@ -180,7 +152,7 @@ function sendValue() {
 const launcherState = registerCoreStateNamespace('launcher', { version: 1, defaults: { recentApps: [] } });
 
 function panels() {
-  return appsByUse(listPanelPlugins().map(panel => ({ id: panel.id, label: panel.label || panel.id, icon: panel.icon || '', ref: panel.extension || null })), launcherState.recentApps);
+  return appsByUse(listPanelPlugins().map(panel => ({ id: panel.id, label: panel.label || panel.id, icon: panel.icon || '' })), launcherState.recentApps);
 }
 
 function wire(element) {
@@ -288,7 +260,7 @@ function listState() {
   return {
     rail: onRail(),
     rows: rows.map(row => ({
-      heading: row.heading, note: row.note, title: row.title, hint: row.hint, sub: row.sub, source: row.source,
+      heading: row.heading, note: row.note, title: row.title, sub: row.sub, source: row.source,
       action: row.action, icon: row.icon, glyph: row.glyph, mark: row.mark, app: !!row.app, more: !!row.more, danger: !!row.danger, stale: !!row.stale,
     })),
     activeIndex, status: status ? { text: status.text, error: !!status.error } : null, busy,
@@ -297,14 +269,14 @@ function listState() {
 }
 
 /** What suggest() matches a line against, as it is now; the bar adds the plugins' commands and what `find` found. */
-function facts({ sources = [], fetched = null, prefer = null, found = null } = {}) {
+function facts({ sources = [], fetched = null, prefer = null } = {}) {
   return {
     panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources, fetched, prefer,
     power: true, terminal: terminalAvailable(), files: filesAvailable(), screenshot: screenshotAvailable(),
     restack: inShell,
     themes: { list: listAppThemes(), current: getAppTheme() }, colours: getThemeColours(), fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
     apps: appList ? { list: appList } : null,
-    found, audio,
+    audio,
   };
 }
 
@@ -320,8 +292,7 @@ function tellWallpaper(target) {
 function paint() {
   if (!open) return;
   const sources = extensionCommandSources(previousFocus);
-  const result = suggest(input.value, facts({ sources, fetched, prefer: preferred, found }));
-  if (result.parsed.command?.name === 'find' && !result.parsed.command.source) scheduleFind(result.parsed.args.trim());
+  const result = suggest(input.value, facts({ sources, fetched, prefer: preferred }));
   // The command a row chose stands while its name does.
   if (preferred && result.parsed.name !== preferred.name) preferred = null;
   rows = result.rows;
@@ -466,11 +437,12 @@ function choose(index, key, go) {
   if (!step || busy) return;
   if (step.complete !== undefined) {
     if (step.prefer) preferred = step.prefer;
-    fill(step.complete);
+    // A plugin's command chosen after rev/ keeps it: without, the launcher has its app alone.
+    fill(step.prefer && /^\s*(rev\/|\/)/i.test(input.value) ? `rev/${step.complete}` : step.complete);
     return;
   }
   if (step.run?.source) runPlugin(step.run, index, go);
-  else if (step.run) run(step.run, go);
+  else if (step.run) run(step.run);
 }
 
 /** One of a plugin's commands, in its frame; what it answers decides what the bar does next. */
@@ -497,7 +469,7 @@ async function runPlugin({ command, source, args, value }, index, go) {
   if (reply.fill !== null) {
     // A next step, typed by the extension: its options for its own commands,
     // and none of another's chosen for the user.
-    const text = textFromPlugin(reply.fill).replace(/^rev\//i, '');
+    const text = textFromPlugin(reply.fill);
     presetOptions = reply.options;
     presetSource = source;
     preferred = ownCommand(parseCommand(text).name, source, extensionCommandSources(previousFocus)) || preferred;
@@ -537,7 +509,7 @@ async function setVolume(target) {
 }
 
 /** Do one of Atmos's commands. The bar closes first. */
-function run({ command, target }, go = false) {
+function run({ command, target }) {
   const app = command === 'switch' ? target : command === 'terminal' ? TERMINAL_PANEL_ID : command === 'files' ? FILES_PANEL_ID : null;
   if (app) {
     launcherState.recentApps = openedNow(launcherState.recentApps, app);
@@ -548,19 +520,6 @@ function run({ command, target }, go = false) {
     const where = barRect();
     closeBar();
     window.atmosCore?.commandCopy?.(String(target)).then(done => flash(done ? 'Copied' : 'It couldn\u2019t be copied', where), error => flash(error.message, where));
-    return;
-  }
-  if (command === 'find-open') {
-    // A fast search's result, by its index id: checked again by the main process, then opened as Files
-    // opens anything (a program never run); Shift+Enter, its folder in Atmos Files with it chosen.
-    const where = barRect();
-    // What it opens comes forward as it opens (an app's window, Files'); till then, where it was.
-    closeBar({ restoreFocus: false, focus: 'back' });
-    const id = Number(target);
-    window.atmosCore.files.indexOpen(id, { show: go }).then(opened => {
-      if (opened?.folder) { void showFiles({ path: opened.folder }); return; }
-      if (opened && opened.ok === false) flash(opened.why === 'program' || opened.why === 'script' ? 'That\u2019s a program: Atmos doesn\u2019t run it from here.' : 'No app opens that.', where);
-    }, error => flash(/ENOENT/.test(String(error?.message)) ? 'It isn\u2019t there any more.' : 'That couldn\u2019t be opened.', where));
     return;
   }
   if (command === 'wallpaper') {
@@ -817,7 +776,7 @@ export function isCommandBarOpen() { return open; }
  */
 export function openCommandBar(text = '', { from = null, options: preset = null, source = null } = {}) {
   if (!open) {
-    readSettingsLists();
+    void readApps();
     readAudio();
     // What the last command said has had its moment.
     clearTimeout(flashTimer);
@@ -877,7 +836,6 @@ export function closeBar({ restoreFocus = true, focus = restoreFocus ? 'back' : 
   options = [];
   status = null;
   clearTimeout(fetchTimer);
-  clearTimeout(findTimer); // rev/find's question not yet sent: nobody's left to read its answer
   pendingKey = null;
   currentAsk = null;
   opener = null;
@@ -926,7 +884,7 @@ async function orderWindows(target) {
  */
 async function runTyped(text) {
   // What the bar reads as it opens, read now (the apps typed by name, the fonts, the scale, the sound).
-  await Promise.all([readSettingsLists(), readAudio()]);
+  await Promise.all([readApps(), readSettingsLists(), readAudio()]);
   const result = suggest(String(text).replace(/^rev\//i, ''), { ...facts(), outside: true });
   const row = result.rows.find(item => item.enter);
   if (!row) return { ok: false, text: `Nothing matches “${text}”` };
@@ -943,13 +901,13 @@ async function runTyped(text) {
       return { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : detail.action === 'next' ? 'The next wallpaper' : `Wallpaper: ${row.title}` };
     }
     if (step.run.command === 'sort') return orderWindows(step.run.target);
-    run(step.run, undefined);
+    run(step.run);
     return { ok: true, text: [row.title, row.sub].filter(Boolean).join(' · ') };
   }
-  if (step.run?.source) return { ok: false, text: `${row.title} is a plugin’s command: run it from the launcher` };
+  if (step.run?.source) return { ok: false, text: `${row.title} is a plugin’s command: it runs in its own app` };
   // It wants a choice: what it offers, so the next try can name one.
   const offers = result.rows.filter(item => item !== row && item.enter?.run).map(item => item.title).slice(0, 20);
-  const choices = offers.length ? offers : suggest(`${String(text).trim()} `, { themes: { list: listAppThemes(), current: getAppTheme() }, colours: getThemeColours(), fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices, audio, power: true, apps: null, panels: panels() })
+  const choices = offers.length ? offers : suggest(`${String(text).trim()} `, { outside: true, themes: { list: listAppThemes(), current: getAppTheme() }, colours: getThemeColours(), fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices, audio, power: true, apps: null, panels: panels() })
     .rows.filter(item => item.enter?.run).map(item => item.title).slice(0, 20);
   return { ok: false, text: choices.length ? `${row.title} needs a choice: ${choices.join(', ')}` : `${row.title} needs more: ${row.sub || 'say what'}` };
 }

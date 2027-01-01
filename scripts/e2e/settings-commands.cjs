@@ -83,16 +83,17 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     const page = await atmosWindow(app);
     await page.waitForFunction(() => window.__atmosBootComplete === true, null, { timeout: 30000 });
     await sleep(800);
-    // Type a command into Atmos's bar and press Enter on what it offers first.
-    const command = async (text, { wait = 500 } = {}) => {
-      await page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).openCommandBar());
+    // A line as the `atmos` command sends it (command-main.cjs), answered: these are left out of the launcher.
+    let lines = 0;
+    const command = async text => {
+      const said = await app.evaluate(({ ipcMain, webContents }, { id, text }) => new Promise(resolve => {
+        ipcMain.removeHandler('cli:reply');
+        ipcMain.handle('cli:reply', (_event, replied, ok, answer) => { if (replied === id) resolve({ ok, text: answer }); return true; });
+        setTimeout(() => resolve({ ok: false, text: 'no answer' }), 8000);
+        webContents.getAllWebContents().find(each => /\/index\.html/.test(each.getURL())).send('atmos:cli', id, text);
+      }), { id: `t${++lines}`, text });
       await sleep(300);
-      await page.keyboard.type(text);
-      await sleep(wait);
-      const offered = await page.evaluate(() => [...document.querySelectorAll('.command-bar-item-title')].map(el => el.textContent));
-      await page.keyboard.press('Enter');
-      await sleep(400);
-      return offered;
+      return said;
     };
     const closeBar = () => page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).closeBar());
 
@@ -103,7 +104,7 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     offered = await command('theme');
     await closeBar();
     await sleep(600);
-    check('rev/theme on its own changes nothing: Enter lists the themes', saved().theme === 'atmos-light', { offered, saved: saved() });
+    check('rev/theme on its own changes nothing: it says what there is', saved().theme === 'atmos-light', { offered, saved: saved() });
     await command('theme amo');
     check('rev/theme amo: AMOLED Black', await until(() => saved().theme === 'amoled'), saved());
 
@@ -117,14 +118,14 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     current = 'rev/font';
     const family = execFileSync('fc-list', [':', 'family'], { encoding: 'utf8' }).split('\n').map(line => line.split(',')[0].trim())
       .filter(name => /^[A-Za-z][A-Za-z ]{3,30}$/.test(name)).sort()[0];
-    offered = await command(`font ${family.slice(0, Math.max(4, family.length - 2)).toLowerCase()}`, { wait: 1200 });
+    offered = await command(`font ${family.slice(0, Math.max(4, family.length - 2)).toLowerCase()}`);
     const font = await until(() => saved().font?.startsWith('system:') && saved().font);
     check('rev/font: an installed family, found by part of its name, saved; the theme AMOLED Black still', font && font.toLowerCase().includes(family.slice(0, 4).toLowerCase())
       && saved().theme === 'amoled', { family, offered, saved: saved() });
     check('…drawn black as AMOLED Black is', await page.evaluate(() => document.documentElement.dataset.appTheme) === 'amoled');
 
     current = 'rev/scale';
-    offered = await command('scale 150', { wait: 1000 });
+    offered = await command('scale 150');
     const conf = await until(() => { try { return /scale 1\.5\b/.test(fs.readFileSync(path.join(installRoot, 'display.conf'), 'utf8')); } catch { return false; } });
     check('rev/scale 150: display.conf\'s scale saved as Settings → Appearance saves it', conf, { offered, evals: hypr.evals });
     check('…and Hyprland told (the scale and the mouse, in one eval)', hypr.evals.some(lua => lua.includes('scale = 180/120') && lua.includes('sensitivity = 120/180 - 1')), hypr.evals);
@@ -152,25 +153,18 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     check('a bar a plugin opened with "rev/theme light": Enter changes nothing', saved().theme === before, { before, after: saved().theme, chosen });
     await closeBar();
 
-    current = 'the commands, in the command bar';
-    // What Settings → Atmos listed until 0.25, each found in the bar by its name.
-    const LABELS = { theme: 'Theme', font: 'Font', scale: 'Display scale', wallpaper: 'Wallpaper', restack: 'Put Atmos\u2019s windows right' };
-    const described = {};
-    for (const name of ['theme', 'font', 'scale', 'wallpaper', 'restack']) {
-      await page.evaluate(async text => (await import('atmos-core/launcher/command-bar.js')).openCommandBar(text), `rev/${name.slice(0, 4)}`);
-      await sleep(400);
-      described[name] = await page.evaluate(wanted => {
-        const item = [...document.querySelectorAll('#command-bar-list .command-bar-item')]
-          .find(row => row.querySelector('.command-bar-item-title')?.firstChild?.textContent.trim() === wanted);
-        return item ? wanted : null;
-      }, LABELS[name]);
+    current = 'the launcher';
+    // It opens things: what a key, a menu or Settings does better is the atmos command's alone.
+    const typed = {};
+    for (const name of ['theme', 'font', 'scale', 'wallpaper', 'volume', 'screenshot', 'sort']) {
+      await page.evaluate(async () => (await import('atmos-core/launcher/command-bar.js')).openCommandBar());
+      await sleep(250);
+      await page.keyboard.type(name);
+      await sleep(250);
+      typed[name] = await page.evaluate(() => [...document.querySelectorAll('#command-bar-list .command-bar-item-title')].map(title => title.firstChild?.textContent.trim()));
       await closeBar();
     }
-    // rev/restack is offered only with the shell's windows (Atmos's own to put right); this run has none.
-    const inShell = await page.evaluate(async () => (await import('atmos-core/desktop/taskbar.js')).inShell === true);
-    const listedHere = Object.entries(described).filter(([name]) => name !== 'restack' || inShell);
-    check('every command Settings listed is in the command bar (restacking with the shell\'s windows)',
-      listedHere.every(([, sub]) => typeof sub === 'string' && sub.length > 3) && (inShell || described.restack === null), { described, inShell });
+    check('the launcher has none of them, only the page of Settings they are on', Object.values(typed).flat().every(title => /^Settings|^Sound output/.test(title)) && typed.theme[0] === 'Settings \u2192 Appearance', typed);
 
     current = 'Settings';
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('hotkeys'));

@@ -360,8 +360,7 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
         let reply;
         try {
           const args = message.args && typeof message.args === 'object' ? message.args : {};
-          if (message.op === 'resolve') reply = { ok: true, value: store.resolve(args.id) };
-          else if (message.op === 'search') reply = { ok: true, value: search(args) };
+          if (message.op === 'search') reply = { ok: true, value: search(args) };
           else if (message.op === 'folder-totals') reply = { ok: true, value: folderTotals(args.path) };
           else reply = { ok: false, code: 'EINVAL' };
         } catch (error) { reply = { ok: false, code: codeOf(error) }; }

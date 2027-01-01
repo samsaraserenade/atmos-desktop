@@ -548,8 +548,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
         ...(typeof change?.hidden === 'boolean' ? { hidden: change.hidden } : {}),
       }),
       indexStatus: () => call('files:index-status'),
-      indexOpen: (id, how) => call('files:index-open', Number(id), { show: how?.show === true }),
-      // Fast search (Files' search box, the command bar's rev/find): { items, dropped, matched, capped, problems, ms } or { stale }.
+      // Fast search (Files' search box): { items, dropped, matched, capped, problems, ms } or { stale }.
       indexSearch: (query, options) => call('files:index-search', String(query), { limit: Number(options?.limit) || null, order: options?.order ? { key: String(options.order.key), descending: options.order.descending === true } : null }),
       indexFolderTotals: where => call('files:index-folder-totals', where),
       onIndexProgress: on('files:index-progress', status => [status && typeof status === 'object' ? status : {}]),

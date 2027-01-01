@@ -58,7 +58,7 @@ export function listMarkup({ rows = [], activeIndex = -1, status = null, busy = 
           : `<button type="button" class="command-bar-item${row.app ? ' is-app' : ''}${index === activeIndex ? ' active' : ''}${row.danger ? ' danger' : ''}${row.stale ? ' is-stale' : ''}" data-index="${index}" role="option" aria-selected="${index === activeIndex}" tabindex="-1">
               ${iconMarkup(row)}
               <span class="command-bar-item-text">
-                <span class="command-bar-item-title">${escapeHtml(row.title)}${row.hint ? ` <span class="command-bar-item-hint">${escapeHtml(row.hint)}</span>` : ''}${row.more ? '<svg class="command-bar-item-more" viewBox="0 0 24 24" aria-label="Tab for more"><path d="M9.4 6.2L15.2 12L9.4 17.8"/></svg>' : ''}</span>
+                <span class="command-bar-item-title">${escapeHtml(row.title)}${row.more ? '<svg class="command-bar-item-more" viewBox="0 0 24 24" aria-label="Tab for more"><path d="M9.4 6.2L15.2 12L9.4 17.8"/></svg>' : ''}</span>
                 ${row.sub ? `<span class="command-bar-item-sub">${escapeHtml(row.sub)}</span>` : ''}
               </span>
               ${row.source ? `<span class="command-bar-item-source">${escapeHtml(row.source)}</span>` : ''}

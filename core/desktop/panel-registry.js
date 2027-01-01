@@ -151,7 +151,7 @@ export function isPanelPluginRegistered(id) { return _plugins.has(id); }
 
 /** The panels that can be shown (icon and label each): with the shell's windows, those with one. */
 export function listPanelPlugins() {
-  return [..._plugins.entries()].filter(([id]) => !_windowed || _windowed.has(id)).map(([id, { icon, label, extension = null, default: isDefault }]) => ({
-    id, icon, label, extension, default: !!isDefault,
+  return [..._plugins.entries()].filter(([id]) => !_windowed || _windowed.has(id)).map(([id, { icon, label, default: isDefault }]) => ({
+    id, icon, label, default: !!isDefault,
   }));
 }

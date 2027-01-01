@@ -44,7 +44,7 @@
 //     run), a name with markup and a control character shown as text.
 //     Fast search: the search box as you type, everywhere in your home (its
 //     syntax, the words marked as text, Enter opens, Ctrl+Enter shows in its
-//     folder), the same channel from Atmos's window (rev/find), refused to
+//     folder), refused to
 //     others; with the index off, the walk said quietly.
 // The display: the shell's, 3840×2160 at 125% (3072×1728 points), with
 // Atmos's windows floating (headless sway: scripts/e2e/README.md, which
@@ -1250,11 +1250,6 @@ function removeTree(root) {
       check('…a new file seen through its folder\'s watch', seen?.items?.[0]?.name === 'indexed-later.txt', seen);
       const line = await files.evaluate(() => { const el = document.querySelector('.files-index'); return { hidden: el.hidden, text: el.textContent }; });
       check('…nothing said in Files\' status line once it\'s built and live', line.hidden, line);
-      // Open by entry id: a .desktop launcher's entry opens as any path does (a dialog: it's a program; never run).
-      const launcherItem = (await files.evaluate(() => window.atmosCore.files.indexSearch('launcher.desktop')))?.items?.find(item => item.name === 'launcher.desktop');
-      const openedById = launcherItem ? await files.evaluate(id => window.atmosCore.files.indexOpen(id).then(value => value, error => ({ error: error.message })), launcherItem.entry) : null;
-      const missingById = await files.evaluate(() => window.atmosCore.files.indexOpen(2 ** 40).then(() => 'opened', error => error.message));
-      check('…open by entry id: checked and opened as any path (a launcher is never run); an id the index hasn\'t is refused', !!launcherItem && openedById && !openedById.error && !fs.existsSync(path.join(home, 'RAN-DESKTOP')) && missingById === 'ENOENT', { openedById, missingById });
       // The name drawn in Files' list as text: no element made from it, nothing run.
       await goTo(path.join(home, 'Documents', 'Odd'));
       const drawn = await waitFor(() => files.evaluate(name => { const el = [...document.querySelectorAll('.files-item .files-name')].find(each => each.textContent === name); return el ? { text: el.textContent, children: el.children.length, pwned: window.__pwned === 1, imgs: document.querySelectorAll('.files-item .files-name img, .files-item .files-name b').length } : null; }, ODD_NAME.replace('\u0007', '\u2407')), Boolean, 40); // (a control character drawn as its symbol, ␇)
@@ -1286,9 +1281,6 @@ function removeTree(root) {
       await files.keyboard.press('Control+Enter');
       const shownIn = await waitFor(() => files.evaluate(() => ({ place: document.querySelector('.files-app').dataset.place, crumb: [...document.querySelectorAll('.files-crumb')].at(-1)?.textContent, chosen: [...document.querySelectorAll('.files-item.selected .files-name')].map(el => el.textContent) })), value => value.place === 'folder' && value.chosen.includes('a-red.png'), 60);
       check('…Enter opens the first result (the viewer, for a picture); Ctrl+Enter shows it in its folder', fastOpened === 'a-red.png' && shownIn.crumb === 'Media' && shownIn.chosen.includes('a-red.png'), { fastOpened, shownIn });
-      // The desktop window (Atmos's command bar, rev/find) asks the same channel; its rows are the main process's checked results.
-      const fromBar = await page.evaluate(() => window.atmosCore.files.indexSearch('invoice', { limit: 12 }).then(answer => ({ names: answer.items.map(item => item.name), entries: answer.items.every(item => Number.isSafeInteger(item.entry)) }), error => ({ error: error.message })));
-      check('…and from Atmos\'s own window (the command bar\'s rev/find): the same search, the same checks', fromBar.names?.length === fastFound.names.length && fromBar.entries && fromBar.names.every(name => name.startsWith('invoice')), fromBar);
 
       const fromDesktop = await page.evaluate(() => window.atmosCore.files.setIndex({ on: false }).then(() => 'answered', error => String(error.message)));
       check('…its switch is Files\' own (the drive\'s page): Atmos\'s desktop window is refused it', /Not allowed|EACCES/.test(fromDesktop), fromDesktop);
@@ -1310,11 +1302,9 @@ function removeTree(root) {
       desktop: await page.evaluate(() => window.atmosCore.files.indexStatus().then(() => 'answered', error => error.message)),
       terminal: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexStatus().then(() => 'answered', error => error.message)) : null,
       terminalSwitch: terminal ? await terminal.evaluate(() => window.atmosCore.files.setIndex({ on: true }).then(() => 'answered', error => String(error.message))) : null,
-      terminalOpen: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexOpen(1).then(() => 'answered', error => error.message)) : null,
       terminalSearch: terminal ? await terminal.evaluate(() => window.atmosCore.files.indexSearch('invoice').then(() => 'answered', error => error.message)) : null,
     };
-    check('…the index\'s too: its status and its switch Files\' window\'s alone', indexRefused.desktop === 'EACCES' && indexRefused.terminal === 'EACCES' && /Not allowed|EACCES/.test(indexRefused.terminalSwitch)
-      && ['terminalOpen', 'terminalSearch'].every(key => indexRefused[key] === 'EACCES'), indexRefused);
+    check('…the index\'s too: its status and its switch Files\' window\'s alone', indexRefused.desktop === 'EACCES' && indexRefused.terminal === 'EACCES' && /Not allowed|EACCES/.test(indexRefused.terminalSwitch) && indexRefused.terminalSearch === 'EACCES', indexRefused);
 
     current = 'links in the Terminal\'s own window';
     // As in the session: its window, not Atmos's one (terminal.cjs tests the rest of what a press does).

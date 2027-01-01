@@ -90,16 +90,15 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     return owner;
   }
   // Who may use Files: its own window (a panel window whose panel is 'files'), or, without panel windows, Atmos's one window.
-  // `desktop`: Atmos's own desktop window too, panel windows or not (its command bar: fast search's channels).
-  function _mayUseFiles(event, desktop = false) {
+  function _mayUseFiles(event) {
     const record = _roles.of(event);
     if (record?.role === ROLE.panel) return record.panel === 'files';
-    return record?.role === ROLE.desktop && (desktop || !panelWindows());
+    return record?.role === ROLE.desktop && !panelWindows();
   }
   /** A Files channel: the sender checked, the answer { ok, value } or { ok: false, code } (the code alone logged). */
-  function _filesHandle(channel, run, { desktop = false } = {}) {
+  function _filesHandle(channel, run) {
     _page.handle(channel, [ROLE.desktop, ROLE.panel], async (event, ...args) => {
-      if (!_mayUseFiles(event, desktop)) return { ok: false, code: 'EACCES' };
+      if (!_mayUseFiles(event)) return { ok: false, code: 'EACCES' };
       try {
         return { ok: true, value: await run(_filesOwner(event.sender), ...args) };
       } catch (error) {
@@ -401,17 +400,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     if (!reply?.ok) throw _indexFail(reply?.code);
     return reply.value;
   }
-  // Open by the index's entry id: its path checked as above, then opened as any path Files opens (files:open);
-  // or ({ show: true }, rev/find's Shift+Enter) its folder in Files with it chosen, as "Show in folder".
-  _filesHandle('files:index-open', async (_owner, id, how) => {
-    if (!Number.isSafeInteger(id) || id < 1) throw _indexFail('EINVAL');
-    const row = await _indexAsk('resolve', { id });
-    if (!row) throw _indexFail('ENOENT');
-    if (how?.show === true) { _pendShow(await _files().showIndexed(row, _indexChecks())); return { shown: true }; }
-    return _files().openIndexed(row, _indexChecks());
-  }, { desktop: true });
-  // Fast search (files-search-query.cjs over the index's names list), from Files' window and Atmos's command
-  // bar alike: the query checked here, asked in the index's process, each result's path checked as a typed
+  // Fast search (files-search-query.cjs over the index's names list), from Files' window: the query checked here, asked in the index's process, each result's path checked as a typed
   // path is (indexRows) before anyone sees it. One question at a time a window: typed again while one is
   // asked, the newest waits and any older one waiting is answered { stale } (never asked).
   const _searchQueues = new Map(); // owner key -> { busy, waiting: { ask, settle } }
@@ -459,7 +448,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     const answer = await _indexSearch(owner, order ? { query, limit, order } : { query, limit });
     if (answer.error) throw _indexFail(answer.error);
     return answer;
-  }, { desktop: true });
+  });
   // Folder sizes from the index: the folders directly in `where` (a folder Files may read), each with the bytes
   // of everything indexed under it: [{ name, total }] (names as files-paths.cjs toIpc gives them), or [] when
   // the index is off or doesn't hold that folder. Numbers only; nothing is opened.

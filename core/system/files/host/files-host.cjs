@@ -1467,23 +1467,6 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       await current();
       return indexResults.rows(rows, { hidden });
     },
-    /** One row checked: its entry, or throws ENOENT (gone, moved, not what the index says, or not somewhere Files shows). */
-    async indexRow(row, { hidden = false } = {}) {
-      await current();
-      const item = await indexResults.check(row, { hidden });
-      if (!item) throw fail('ENOENT', 'Not there');
-      return item;
-    },
-    /** Open by the index's entry: its row checked (indexRow), then opened as any path is (open). */
-    async openIndexed(row, { hidden = false } = {}) {
-      const item = await self.indexRow(row, { hidden });
-      return self.open(item.path);
-    },
-    /** Show by the index's entry: its row checked (indexRow), then its folder with it chosen, as itemToShow. */
-    async showIndexed(row, { hidden = false } = {}) {
-      await self.indexRow(row, { hidden });
-      return self.itemToShow(row.path);
-    },
     /** The real folders Files never writes in or gives away (Atmos's own data, caches and index): the index never walks them either. */
     async guarded() {
       await current();

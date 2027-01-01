@@ -116,14 +116,11 @@ test('main.js, and all that moved out of it into core/system, registers every ch
   // Atmos Files' channels: through _filesHandle, which asks _mayUseFiles first (its window alone).
   const filesChannels = [...source.matchAll(/_filesHandle\('([^']+)'/g)].map(match => match[1]);
   assert.ok(filesChannels.length >= 20 && filesChannels.every(channel => channel.startsWith('files:')));
-  assert.match(source, /function _filesHandle\(channel, run, \{ desktop = false \} = \{\}\) \{\n    _page\.handle\(channel, \[ROLE\.desktop, ROLE\.panel\], async \(event, \.\.\.args\) => \{\n      if \(!_mayUseFiles\(event, desktop\)\) return/);
-  // The desktop window (its command bar) may also ask fast search and open its results; no other channel gives it that.
-  const desktopToo = [...source.matchAll(/\}, \{ desktop: true \}\);/g)].map(match => /^_filesHandle\('([^']+)'/.exec(source.slice(source.lastIndexOf("_filesHandle('", match.index)))[1]);
-  assert.deepEqual(desktopToo.sort(), ['files:index-open', 'files:index-search']);
-  assert.match(source, /return record\?\.role === ROLE\.desktop && \(desktop \|\| !panelWindows\(\)\);/);
+  assert.match(source, /function _filesHandle\(channel, run\) \{\n    _page\.handle\(channel, \[ROLE\.desktop, ROLE\.panel\], async \(event, \.\.\.args\) => \{\n      if \(!_mayUseFiles\(event\)\) return/);
+  assert.match(source, /return record\?\.role === ROLE\.desktop && !panelWindows\(\);/);
   for (const channel of filesChannels) channels.add(channel);
   // The file index: its status and its switch (on the drive's page in Files) Files' window's alone (the gate above).
-  for (const channel of ['files:set-index', 'files:index-status', 'files:index-open', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
+  for (const channel of ['files:set-index', 'files:index-status', 'files:index-search']) assert.ok(filesChannels.includes(channel), `${channel}: Files' window alone`);
   for (const channel of [
     'app:version', 'appearance:color-scheme',
     'plugins:list', 'services:list', 'extension-state:load-all', 'extension-state:save', 'extension-state:save-sync', 'extensions:set-enabled',

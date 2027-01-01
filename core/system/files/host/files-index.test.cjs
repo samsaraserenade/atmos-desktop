@@ -637,10 +637,6 @@ test('as a process: its files 0600; the switch off stops it and deletes the inde
   assert.equal(fs.statSync(path.join(dir, 'index.sqlite')).mode & 0o777, 0o600);
   assert.equal(index.status().stats.files, 1);
   assert.deepEqual(lowered, [children[0].pid]);
-  // An entry by its id, answered by its process.
-  const { value: [found] } = await index.request('search', { query: 'a.txt' }).then(answer => ({ value: answer.value.rows || answer.value.items || [] }));
-  assert.equal((await index.request('resolve', { id: found.id })).value.path, bytes(path.join(tree.dir, 'Documents', 'a.txt')));
-  assert.equal((await index.request('resolve', { id: 'x' })).code, 'EINVAL', 'a question out of bounds');
   assert.equal((await index.request('drop table')).code, 'EINVAL', 'only the questions it knows');
   // Something else in its folder is never touched.
   fs.writeFileSync(path.join(dir, 'not-the-index.txt'), 'mine');
