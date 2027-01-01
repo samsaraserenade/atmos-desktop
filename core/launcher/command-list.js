@@ -14,6 +14,7 @@
  * plugins with nothing showing (by name), each under a heading. Nothing
  * typed lists the apps alone; "rev/" or "/" alone, those commands.
  */
+import { cleanOptionValues, OPTION_ID } from './option-values.js';
 import { ICON_DATA } from '../shared/icons.js';
 import { sumAnswer } from './sum.js';
 
@@ -840,7 +841,6 @@ function opaque(value, max) {
   return typeof value === 'string' ? value.slice(0, max) : '';
 }
 
-const OPTION_ID = /^[a-z0-9_-]{1,40}$/i;
 
 function cleanOption(option) {
   if (!option || typeof option !== 'object' || typeof option.id !== 'string' || !OPTION_ID.test(option.id) || !['select', 'toggle', 'text'].includes(option.type)) return null;
@@ -887,18 +887,6 @@ export function cleanSuggestions(value) {
   }
   const options = (Array.isArray(value?.options) ? value.options : []).slice(0, 8).map(cleanOption).filter(Boolean);
   return { rows, options };
-}
-
-/** Option values: { id: text | true/false }, a few, as a frame presets them or a command's result sets them. */
-export function cleanOptionValues(options) {
-  const out = {};
-  if (!options || typeof options !== 'object' || Array.isArray(options)) return out;
-  for (const [id, value] of Object.entries(options).slice(0, 8)) {
-    if (!OPTION_ID.test(id)) continue;
-    if (typeof value === 'boolean') out[id] = value;
-    else if (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) out[id] = String(value).slice(0, 200);
-  }
-  return out;
 }
 
 /**

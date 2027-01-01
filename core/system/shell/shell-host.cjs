@@ -779,6 +779,8 @@ function createShellHost({ BrowserWindow, roles, ROLE, preload, fontDefaults = (
       placeNow(window, targetFor('snip'), app ? giveLua({ window: app }) : '');
       return true;
     },
+    /** The pages of every screen's taskbar. */
+    taskbars: () => [...windows].filter(([surface, win]) => kindOf(surface) === 'taskbar' && !win.isDestroyed()).map(([, win]) => win.webContents),
     snipContents: () => cover('snip').contents(),
     /** The Ctrl+Alt+Delete screen (pages/leave.js): Hyprland told while it's open, so the key again logs out. */
     leave: cover('leave', on => lua.leaveOpen(on)),

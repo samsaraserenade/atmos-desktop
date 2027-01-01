@@ -1,6 +1,7 @@
 /**
  * What Settings' pages share: the switch, keys, marks, icons, sizes and times.
  */
+import { titleOfId } from '../sdk/plugin-refs.mjs';
 import { displayKeys } from '../keys/keymap.mjs';
 import { escapeHtml } from '../shared/escape-html.js';
 
@@ -50,7 +51,7 @@ export function extensionIconHtml(extension) {
 export function extensionLabel(extension) {
   const declared = extension.manifest?.displayName || extension.manifest?.name;
   if (typeof declared === 'string' && declared.trim()) return declared.trim();
-  return extension.id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+  return titleOfId(extension.id);
 }
 
 /** An icon whose tooltip says it; a button when `attrs` says what a click does. */

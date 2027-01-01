@@ -9,6 +9,11 @@ const SERVICES = new Set(['fullscreen-viewer', 'location', 'trading', 'wallpaper
 /** Gone, but plugins from then name them in "dependencies" by their id alone. */
 const FORMER = new Set(['audio', 'charting', 'currency', 'market-data', 'media-metadata', 'now-playing']);
 
+/** A plugin's id in words, for one that gives no name: "my-plugin" → "My Plugin". */
+export function titleOfId(id) {
+  return id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+}
+
 /** The name Atmos keeps `ref` under: "plugin:location" → "service:location". Anything else as it is. */
 export function keptRef(ref) {
   return typeof ref === 'string' && ref.startsWith('plugin:') && SERVICES.has(ref.slice(7)) ? `service:${ref.slice(7)}` : ref;

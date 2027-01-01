@@ -535,6 +535,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     api.releaseThumbs(tab.id).catch(() => {});
     stopSearch(tab);
     if (tab.request) api.cancelList(tab.request).catch(() => {});
+    tab.request = 0; // (what it was listing isn't watched as it ends)
     if (active === tab) activate(tabs[Math.min(index, tabs.length - 1)]);
     else drawTabs();
   }
@@ -622,9 +623,10 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     tab.back.push({ location: tab.location, select: [...tab.selected][0] || null });
     go(tab, next.location, { push: false });
   }
+  /** The folder behind a search: where it began (fast search's: the folder you were in). */
+  const behindSearch = location => ({ kind: 'folder', path: location.back || location.path });
   function up(tab) {
-    // Up from a search: the folder it began in (fast search's: the folder you were in).
-    if (tab.location.kind === 'search') { go(tab, { kind: 'folder', path: tab.location.back || tab.location.path }); return; }
+    if (tab.location.kind === 'search') { go(tab, behindSearch(tab.location)); return; }
     if (tab.location.kind !== 'folder' || tab.location.path === '/') return;
     go(tab, { kind: 'folder', path: M.parentOf(tab.location.path) }, { then: { select: M.keyOf(M.baseOf(tab.location.path)) } });
   }
@@ -743,7 +745,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const total = byKey.get(M.keyOf(entry.name));
       if (total !== undefined && entry.total !== total) { entry.total = total; changed = true; }
     }
-    if (changed) update(tab);
+    if (changed) { tab.entries = [...tab.entries]; update(tab, { listOnly: true }); } // (a new list: sorted afresh)
   }
 
   // ── Search ───────────────────────────────────────────────────────────
@@ -841,7 +843,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const text = queryOf(tab);
     if (on && text.trim()) searchFor(tab, text);
     else if (!on && tab.location.kind === 'search') {
-      go(tab, { kind: 'folder', path: tab.location.path }, { push: false });
+      go(tab, behindSearch(tab.location), { push: false });
       tab.filter = text;
       update(tab);
     }
@@ -892,7 +894,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     requestAnimationFrame(() => {
       if (tab.frameFor === request) tab.frameFor = 0;
       // Still listing what came (its end draws it whole: load()).
-      if (tab.request === request && tab.incoming && !tab.keep) update(tab);
+      if (tab.request === request && tab.incoming && !tab.keep) update(tab, { listOnly: true });
     });
   });
   api.onChanged((id, change) => {
@@ -907,7 +909,8 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       for (const list of [tab.visible, tab.entries]) for (const entry of list) byKey.set(M.keyOf(entry.name), entry);
       change.names.forEach((name, index) => {
         const key = M.keyOf(name);
-        if (found[index]) byKey.set(key, found[index]);
+        // (A folder's total is the index's: kept until it says another.)
+        if (found[index]) byKey.set(key, Object.assign(found[index], M.isFolder(found[index]) ? { total: byKey.get(key)?.total } : null));
         else { byKey.delete(key); tab.selected.delete(key); }
       });
       tab.entries = [...byKey.values()];
@@ -916,8 +919,21 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       const stays = only && ['viewer', 'audio'].includes(M.openRoute(only)) && M.extensionOf(only.name) !== 'svg' && !change.names.some(name => tab.selected.has(M.keyOf(name)));
       if (tab === active && !preview.dirty && !stays) preview.forget();
       update(tab, { listOnly: true });
+      thumbsAgain(tab, change.names);
     }, () => { void load(tab, { keep: true }); });
   });
+  // A picture saved again: its thumbnail asked for once more, when it's been still for a moment (one being written changes often).
+  const THUMB_AGAIN_MS = 1000;
+  function thumbsAgain(tab, names) {
+    tab.changed = new Set([...tab.changed || [], ...names.map(M.keyOf)].filter(key => tab.thumbState.has(key)));
+    if (!tab.changed.size) return;
+    clearTimeout(tab.changedTimer);
+    tab.changedTimer = setTimeout(() => {
+      for (const key of tab.changed) tab.thumbState.delete(key);
+      tab.changed = null;
+      if (tab === active) view.resendRange();
+    }, THUMB_AGAIN_MS);
+  }
 
   /** `listOnly`: the same place, only what's in it changed (its path, the tabs and the sidebar stay as they're drawn). */
   function update(tab, { resetScroll = false, listOnly = false } = {}) {
@@ -2452,7 +2468,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       clearTimeout(searchTimer);
       active.filter = '';
       endBar();
-      if (active.location.kind === 'search') go(active, { kind: 'folder', path: active.location.back || active.location.path }, { push: false }); else update(active);
+      if (active.location.kind === 'search') go(active, behindSearch(active.location), { push: false }); else update(active);
     }
     if (event.key === 'Enter' || event.key === 'ArrowDown') { event.preventDefault(); view.focus(); if (active.visible.length && !active.selected.size) moveFocus('Home', event); }
   });

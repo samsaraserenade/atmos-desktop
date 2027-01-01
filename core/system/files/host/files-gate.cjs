@@ -50,12 +50,13 @@ function createGate({ slots = SLOTS, timeoutMs = TIMEOUT_MS, setTimer = setTimeo
         }, timeoutMs);
         timer?.unref?.();
         turn().then(() => {
-          if (settled && toEnd) { release(); return; } // given up on while it waited: never made
+          if (settled) { release(); return; } // given up on while it waited: never made
           if (toEnd) clearTimer(timer);
           let op;
           try { op = Promise.resolve(fn()); } catch (error) { op = Promise.reject(error); }
           op.then(release, release);
-          op.then(value => { if (settled) return; settled = true; clearTimer(timer); resolve(value); },
+          // Too late for its caller: a file or folder it opened is closed again.
+          op.then(value => { if (settled) { Promise.resolve(value?.close?.()).catch(() => {}); return; } settled = true; clearTimer(timer); resolve(value); },
             error => { if (settled) return; settled = true; clearTimer(timer); reject(error); });
         });
       });

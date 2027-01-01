@@ -58,7 +58,7 @@ registerBootHook('wallpaper', {
     // folder) and paste (the copied image), from Atmos's command bar
     // (command-bar.js), which shows what `said` resolves to. Ctrl+Shift+V
     // pasted until 0.22; it is "paste as plain text" in fields and pages.
-    context.listen(window, 'atmos:wallpaper', async event => {
+    context.listen(window, 'atmos:wallpaper', event => {
       if (event.detail?.action === 'choose') { chooseWallpaper(); return; }
       if (event.detail?.action === 'adjust') {
         // `wallpaper blur 30` / `blur +10` (command-list.js): kept within its range, as its slider is.
@@ -75,6 +75,10 @@ registerBootHook('wallpaper', {
         return;
       }
       if (event.detail?.action === 'next') { event.detail.said = nextWallpaper().catch(error => error.message); return; }
+      event.detail.said = pasteWallpaper();
+    });
+    /** The clipboard's picture as the wallpaper: null, or why not. */
+    async function pasteWallpaper() {
       try {
         // Read only with the keyboard here, which the launcher's window is only now giving back.
         if (!document.hasFocus()) await new Promise(resolve => { window.addEventListener('focus', resolve, { once: true }); setTimeout(resolve, 1000); });
@@ -83,12 +87,13 @@ registerBootHook('wallpaper', {
           const type = item.types.find(value => value.startsWith('image/'));
           if (!type) continue;
           await setWallpaper(new File([await item.getType(type)], 'pasted-wallpaper', { type }));
-          return;
+          return null;
         }
-        console.warn('[wallpaper] nothing to paste: the clipboard holds no image');
+        return 'There\u2019s no picture on the clipboard.';
       } catch (error) {
         console.warn('[wallpaper] clipboard image could not be applied:', error.message);
+        return 'That picture couldn\u2019t be used.';
       }
-    });
+    }
   },
 });

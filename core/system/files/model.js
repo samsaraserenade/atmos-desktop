@@ -91,6 +91,7 @@ export function baseOf(where) {
 }
 /** Whether `child` is `parent` or inside it. */
 export function isInside(child, parent) {
+  if (typeof child === 'string' && typeof parent === 'string') return child === parent || child.startsWith(parent === '/' ? '/' : `${parent}/`);
   const a = bytesOf(child), b = bytesOf(parent);
   if (b.length === 1 && b[0] === 0x2f) return a[0] === 0x2f;
   if (a.length < b.length) return false;
@@ -242,27 +243,6 @@ export function typeLabel(entry) {
 
 // ── Sorting ─────────────────────────────────────────────────────────────────
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-/**
- * A comparator for sort { key: name | modified | size | type, descending }; folders first, ties by name.
- * Search results also sort by relevance (the name whole, then its start, then elsewhere; then the
- * shorter path; folders not first) and by folder (where each is, from where the search began).
- */
-export function comparator({ key = 'name', descending = false, mixed = false } = {}) {
-  const byName = (a, b) => collator.compare(displayOf(a.name), displayOf(b.name)) || (keyOf(a.name) < keyOf(b.name) ? -1 : keyOf(a.name) > keyOf(b.name) ? 1 : 0);
-  const pathLength = item => bytesOf(item.path ?? item.name).length;
-  const by = {
-    name: byName,
-    modified: (a, b) => (a.mtime ?? 0) - (b.mtime ?? 0),
-    size: (a, b) => sizeKey(a) - sizeKey(b),
-    type: (a, b) => collator.compare(a.typeLabel || typeLabel(a), b.typeLabel || typeLabel(b)),
-    folder: (a, b) => collator.compare(displayOf(a.rel ?? ''), displayOf(b.rel ?? '')),
-    relevance: (a, b) => ((a.rank ?? 2) - (b.rank ?? 2)) || (pathLength(a) - pathLength(b)),
-  }[key] || byName;
-  const sign = descending ? -1 : 1;
-  if (key === 'relevance') return (a, b) => sign * by(a, b) || byName(a, b) || (keyOf(a.path) < keyOf(b.path) ? -1 : 1);
-  const grouped = !(mixed && key !== 'name' && key !== 'type');
-  return (a, b) => (grouped ? isFolder(b) - isFolder(a) : 0) || sign * by(a, b) || byName(a, b) || (a.path !== undefined && keyOf(a.path) < keyOf(b.path) ? -1 : 0);
-}
 /** What Size sorts by: a file's size, a folder's total from the index (0 when unknown). */
 const sizeKey = item => (isFolder(item) ? item.total ?? 0 : item.size ?? 0);
 
@@ -300,8 +280,9 @@ const plainText = text => text.normalize('NFC').toLocaleLowerCase();
 const lowerOf = facts => (facts.lower ??= plainText(facts.shown));
 
 /**
- * comparator() over factsOf() records: the same order, each name's display
- * form and key worked out once. (comparator() stays for single comparisons.)
+ * A comparator, over factsOf() records, for sort { key: name | modified | size | type, descending }; folders first, ties by name.
+ * Search results also sort by relevance (the name whole, then its start, then elsewhere; then the
+ * shorter path; folders not first) and by folder (where each is, from where the search began).
  */
 function factsComparator({ key = 'name', descending = false, mixed = false } = {}) {
   const byName = (a, b) => collator.compare(a.shown, b.shown) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
@@ -319,20 +300,28 @@ function factsComparator({ key = 'name', descending = false, mixed = false } = {
   if (key === 'relevance') return (a, b) => sign * by(a, b) || byName(a, b) || (pathKey(a) < pathKey(b) ? -1 : 1);
   // Search results sorted by size or date: files and folders together (the biggest is the biggest); else folders first.
   const grouped = !(mixed && key !== 'name' && key !== 'type');
-  return (a, b) => (grouped ? b.folder - a.folder : 0) || sign * by(a, b) || byName(a, b) || (a.entry.path !== undefined && pathKey(a) < pathKey(b) ? -1 : 0);
+  return (a, b) => (grouped ? b.folder - a.folder : 0) || sign * by(a, b) || byName(a, b) || (a.entry.path === undefined || pathKey(a) === pathKey(b) ? 0 : pathKey(a) < pathKey(b) ? -1 : 1);
 }
 
-/** What a tab shows: hidden ones only if asked, the filter as a case-blind part of the name, sorted. */
+// A list as it was last sorted, while it's the same list: typing in the filter only picks from it (sorting 35,000 takes 0.15 s).
+const _sorted = new WeakMap();
+function sortedFacts(entries, sort = {}) {
+  const said = `${sort.key}:${!!sort.descending}:${!!sort.mixed}`;
+  const kept = _sorted.get(entries);
+  if (kept && kept.count === entries.length && kept.said === said) return kept.facts;
+  const facts = entries.map(factsOf).sort(factsComparator(sort));
+  _sorted.set(entries, { count: entries.length, said, facts });
+  return facts;
+}
+/**
+ * What a tab shows: hidden ones only if asked, the filter as a case-blind part of the name, sorted.
+ * (`entries` may grow; an entry in it changed is a new list.)
+ */
 export function visibleEntries(entries, { hidden = false, filter = '', sort } = {}) {
   const needle = plainText(filter.trim());
-  const kept = [];
-  for (const entry of entries) {
-    if (!hidden && entry.hidden) continue;
-    const facts = factsOf(entry);
-    if (needle && !lowerOf(facts).includes(needle)) continue;
-    kept.push(facts);
-  }
-  return kept.sort(factsComparator(sort)).map(facts => facts.entry);
+  return sortedFacts(entries, sort)
+    .filter(facts => (hidden || !facts.entry.hidden) && (!needle || lowerOf(facts).includes(needle)))
+    .map(facts => facts.entry);
 }
 
 // Share the preview's walks with the status bar. Keep only entries still selected;
@@ -381,16 +370,17 @@ export function formatSize(bytes) {
   while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
+const TIME = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 /** "Today 14:05", "Yesterday 09:12", "3 Oct 2026". */
 export function formatDate(ms, now = Date.now()) {
   if (!Number.isFinite(ms)) return '';
   const date = new Date(ms);
   const today = new Date(now);
-  const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   const day = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  if (ms >= day && ms < day + 86400000) return `Today ${time}`;
-  if (ms >= day - 86400000 && ms < day) return `Yesterday ${time}`;
-  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  if (ms >= day && ms < day + 86400000) return `Today ${TIME.format(date)}`;
+  if (ms >= day - 86400000 && ms < day) return `Yesterday ${TIME.format(date)}`;
+  return DAY.format(date);
 }
 /** "1 item", "12 items". */
 export const countLabel = (count, one = 'item', many = 'items') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
@@ -554,7 +544,7 @@ export function findByPrefix(items, prefix, start = 0) {
   if (!needle || !items.length) return -1;
   for (let offset = 0; offset < items.length; offset++) {
     const index = (start + offset) % items.length;
-    if (plainText(displayOf(items[index].name)).startsWith(needle)) return index;
+    if (lowerOf(factsOf(items[index])).startsWith(needle)) return index;
   }
   return -1;
 }

@@ -30,27 +30,22 @@ function createAppearanceMain({
   const _appLook = createAppLook({ run: _runProgram });
 
   // Edge light (Settings → Desktop → Glass): windows' edges catch the pointer's light, drawn by the compositor too (rim.cpp).
-  function _edgeLight() {
-    try { return createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).edgeLight(); } catch { return false; }
+  // …and its style (Edge light → Style): one of edge-light-presets.cjs's. Both saved in display.conf, and read once: the
+  // look is told as often as a slider moves.
+  let _edgeLight = null; // { on, style }
+  function _readEdgeLight() {
+    try { return { on: _display().edgeLight(), style: _display().edgeLightStyle() }; } catch { return { on: false, style: DEFAULT_EDGE_LIGHT_PRESET }; }
   }
-  // …and its style (Settings → Desktop → Glass → Edge light → Style): one of edge-light-presets.cjs's, saved in display.conf.
-  function _edgeLightStyle() {
-    try { return createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).edgeLightStyle(); } catch { return DEFAULT_EDGE_LIGHT_PRESET; }
-  }
-  _page.handle('display:set-edge-light-style', [ROLE.desktop], async (_event, id) => {
+  const _setEdgeLight = set => {
     try {
-      const done = { ok: true, ...createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).setEdgeLightStyle(String(id)) };
+      const done = { ok: true, ...set(_display()) };
+      _edgeLight = null;
       _windowLook.tellBars(_shellCache.get('appearance'));
       return done;
     } catch (error) { return { ok: false, error: error.message }; }
-  });
-  _page.handle('display:set-edge-light', [ROLE.desktop], async (_event, on) => {
-    try {
-      const done = { ok: true, ...createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).setEdgeLight(on === true) };
-      _windowLook.tellBars(_shellCache.get('appearance'));
-      return done;
-    } catch (error) { return { ok: false, error: error.message }; }
-  });
+  };
+  _page.handle('display:set-edge-light-style', [ROLE.desktop], async (_event, id) => _setEdgeLight(display => display.setEdgeLightStyle(String(id))));
+  _page.handle('display:set-edge-light', [ROLE.desktop], async (_event, on) => _setEdgeLight(display => display.setEdgeLight(on === true)));
   // The window grid (Settings → Desktop → Windows): hyprland.lua told, then saved.
   _page.handle('display:set-window-grid', [ROLE.desktop], async (_event, points) => {
     try { return { ok: true, ...(await _display().setWindowGrid(points)) }; } catch (error) { return { ok: false, error: error.message }; }
@@ -60,7 +55,7 @@ function createAppearanceMain({
   const _windowLook = createWindowLook({
     hyprEval: _hyprEval, isShell: _shellMode, screen: () => _shell()?.state().screen, windows: _windows, panels: _panelWindows,
     readAutohide: () => _display().autohide(),
-    edgeLight: () => ({ on: _edgeLight(), style: _edgeLightStyle() }),
+    edgeLight: () => (_edgeLight ??= _readEdgeLight()),
     still: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
     // Ambient's: the wallpaper's colours across the screen, as the desktop page last sampled them (system/wallpaper/tone.js).
     tones: () => _shellCache.get('wallpaper-tone')?.grid ?? null,

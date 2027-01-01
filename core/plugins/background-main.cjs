@@ -11,6 +11,7 @@
  *   → { backgroundPlugins(), backgroundWanted(), startBackgroundHost(), slotTurned(ref, on), relay }
  */
 const path = require('path');
+const { atQuit } = require('../system/at-quit.cjs');
 const { refOf } = require('./plugin-dependencies.cjs');
 const { createFrameRelay } = require('./frame-relay.cjs');
 
@@ -101,7 +102,7 @@ function createBackgroundMain({
       if (_backgroundWanted()) setTimeout(_startBackgroundHost, 1000);
     });
   }
-  app.on('will-quit', () => { _backgroundQuitting = true; });
+  atQuit(app, () => { _backgroundQuitting = true; });
   /**
    * Once a window's page has loaded (its listeners are there): what's sent
    * before then waits. Its own page only: a frame in it still loading (a panel

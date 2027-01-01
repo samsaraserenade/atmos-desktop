@@ -26,7 +26,10 @@ const toggle = (checked, label, data) => `<label class="sm-toggle"><input type="
 const button = (label, data, { disabled = false } = {}) => `<button type="button" class="sa-btn" ${data}${disabled ? ' disabled' : ''}>${escapeHtml(label)}</button>`;
 const minutesText = minutes => (minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}` : `${minutes} min`);
 
-/** One section: its heading, a card, a note under it. `draw(state)` fills the card; `say(text, error)` the note. */
+/**
+ * One section: its heading, a card, a note under it. `show(markup, quiet)` fills the card (`quiet`, looked at again on its
+ * own: only if it says something new, so a click or the keyboard in it isn't lost); `say(text, error)` the note.
+ */
 function section(host, { title, keywords }) {
   const element = document.createElement('section');
   element.className = 'sa-section ss-section';
@@ -36,7 +39,9 @@ function section(host, { title, keywords }) {
   const card = element.querySelector('.sa-card');
   const note = element.querySelector('.sm-display-note');
   const say = (text, error = true) => { note.textContent = text || ''; note.hidden = !text; note.classList.toggle('is-error', !!text && error); };
-  return { element, card, say };
+  let shown = null;
+  const show = (markup, quiet = false) => { if (quiet && markup === shown) return; shown = markup; card.innerHTML = markup; };
+  return { element, card, show, say };
 }
 
 const MISSING = {
@@ -50,11 +55,11 @@ const MISSING = {
 async function wifiSection(host, api, keep) {
   let state = await api.get().catch(error => ({ ok: false, error: error.message }));
   if (!state.available && state.missing !== 'networkmanager' && state.missing !== 'networkmanager-running') return; // no Wi-Fi here
-  const { element, card, say } = section(host, { title: 'Wi-Fi', keywords: 'wifi wi-fi wireless network internet password' });
+  const { element, card, show, say } = section(host, { title: 'Wi-Fi', keywords: 'wifi wi-fi wireless network internet password' });
   let busy = null;    // { ssid, what } while something's being done
   let asking = null;  // the network whose password is being typed
-  const draw = () => {
-    if (!state.available) { card.innerHTML = `<div class="sa-row"><span class="sa-label">Wi-Fi<small>${MISSING[state.missing] || ''}</small></span></div>`; return; }
+  const draw = quiet => {
+    if (!state.available) { show(`<div class="sa-row"><span class="sa-label">Wi-Fi<small>${MISSING[state.missing] || ''}</small></span></div>`, quiet); return; }
     const current = state.networks.find(network => network.inUse);
     const rows = [`<div class="sa-row"><span class="sa-label">Wi-Fi<small>${state.on ? (current ? `Connected to ${escapeHtml(current.ssid)}` : 'Not connected') : 'Off'}</small></span>
       <span class="sa-control">${state.on ? button(busy?.what === 'scan' ? 'Looking…' : 'Look for networks', 'data-act="scan"', { disabled: !!busy }) : ''}${toggle(state.on, 'Wi-Fi', 'data-act="power"')}</span></div>`];
@@ -76,7 +81,7 @@ async function wifiSection(host, api, keep) {
       }
       if (!state.networks.length) rows.push('<div class="sa-row"><span class="sa-label"><small>No networks found yet</small></span></div>');
     }
-    card.innerHTML = rows.join('');
+    show(rows.join(''), quiet);
     if (asking) card.querySelector('.ss-password-input')?.focus();
   };
   const take = result => {
@@ -129,7 +134,7 @@ async function wifiSection(host, api, keep) {
   keep(5000, async () => {
     if (busy || asking) return;
     const fresh = await api.get().catch(() => null);
-    if (fresh?.ok !== false && fresh && !busy && !asking) { state = fresh; draw(); }
+    if (fresh?.ok !== false && fresh && !busy && !asking) { state = fresh; draw(true); }
   });
 }
 
@@ -138,13 +143,13 @@ const BT_KIND = { audio: 'Audio', mouse: 'Mouse', keyboard: 'Keyboard', phone: '
 async function bluetoothSection(host, api, keep) {
   let state = await api.get().catch(error => ({ ok: false, error: error.message }));
   if (!state.available && (!MISSING[state.missing])) return; // no Bluetooth radio
-  const { element, card, say } = section(host, { title: 'Bluetooth', keywords: 'bluetooth headphones earbuds mouse keyboard controller pair' });
+  const { element, show, say } = section(host, { title: 'Bluetooth', keywords: 'bluetooth headphones earbuds mouse keyboard controller pair' });
   let busy = null;
   let settingUp = false; // its command is in the Terminal: looked for until it's here
-  const draw = () => {
+  const draw = quiet => {
     if (!state.available) {
-      card.innerHTML = `<div class="sa-row"><span class="sa-label">Bluetooth<small>${settingUp ? 'Setting up in the Terminal: type your password there' : MISSING[state.missing]}</small></span>
-        <span class="sa-control">${button(state.missing === 'bluez' ? 'Set up' : 'Turn on', 'data-act="set-up"')}</span></div>`;
+      show(`<div class="sa-row"><span class="sa-label">Bluetooth<small>${settingUp ? 'Setting up in the Terminal: type your password there' : MISSING[state.missing]}</small></span>
+        <span class="sa-control">${button(state.missing === 'bluez' ? 'Set up' : 'Turn on', 'data-act="set-up"')}</span></div>`, quiet);
       return;
     }
     settingUp = false;
@@ -162,7 +167,7 @@ async function bluetoothSection(host, api, keep) {
       }
       if (!state.devices.length) rows.push('<div class="sa-row"><span class="sa-label"><small>No devices yet. Put one in pairing mode, then Add a device</small></span></div>');
     }
-    card.innerHTML = rows.join('');
+    show(rows.join(''), quiet);
   };
   const run = async (address, what, call) => {
     busy = { address, what }; draw();
@@ -196,7 +201,7 @@ async function bluetoothSection(host, api, keep) {
   keep(6000, async () => {
     if (busy || (!state.available && !settingUp)) return;
     const fresh = await api.get().catch(() => null);
-    if (fresh && fresh.ok !== false && !busy && (fresh.available || MISSING[fresh.missing])) { state = fresh; draw(); }
+    if (fresh && fresh.ok !== false && !busy && (fresh.available || MISSING[fresh.missing])) { state = fresh; draw(true); }
   });
 }
 
@@ -340,13 +345,13 @@ async function powerSection(host, api, brightnessApi, keep) {
   ]);
   const worth = () => power.batteries?.length || light.available || power.profile;
   if (!worth()) return;
-  const { element, card, say } = section(host, { title: 'Power', keywords: 'battery power brightness screen dim power mode saver performance charging' });
+  const { element, show, say } = section(host, { title: 'Power', keywords: 'battery power brightness screen dim power mode saver performance charging' });
   const batteryText = battery => {
     const left = battery.minutes ? (battery.status === 'Charging' ? ` · ${minutesText(battery.minutes)} to full` : ` · ${minutesText(battery.minutes)} left`) : '';
     const state = { Charging: 'Charging', Discharging: 'On battery', Full: 'Full', 'Not charging': 'Plugged in, not charging' }[battery.status] || battery.status;
     return `${battery.percent ?? '?'}% · ${state}${left}`;
   };
-  const draw = () => {
+  const draw = quiet => {
     const rows = [];
     power.batteries?.forEach((battery, index, all) => {
       rows.push(`<div class="sa-row"><span class="sa-label">${all.length > 1 ? `Battery ${index + 1}` : 'Battery'}<small>${escapeHtml(batteryText(battery))}</small></span>
@@ -358,7 +363,7 @@ async function powerSection(host, api, brightnessApi, keep) {
     if (power.profile) {
       rows.push(`<div class="sa-row"><span class="sa-label">Power mode</span><span class="sa-control"><span class="sa-segmented" role="radiogroup" aria-label="Power mode">${power.profile.choices.map(name => `<button type="button" role="radio" data-profile="${name}"${name === power.profile.current ? ' class="active"' : ''} aria-checked="${name === power.profile.current}">${PROFILE_LABELS[name]}</button>`).join('')}</span></span></div>`);
     }
-    card.innerHTML = rows.join('');
+    show(rows.join(''), quiet);
   };
   let sliding = false;
   element.addEventListener('input', event => {
@@ -388,7 +393,7 @@ async function powerSection(host, api, brightnessApi, keep) {
   keep(30000, async () => {
     if (sliding) return;
     [power, light] = await Promise.all([api.get().catch(() => power), brightnessApi.get().catch(() => light)]);
-    if (!sliding) draw();
+    if (!sliding) draw(true);
   });
 }
 
@@ -409,16 +414,21 @@ export async function renderSystemPage(host, context, onSection = () => {}) {
     }, every);
     context.onCleanup(() => clearInterval(timer));
   };
-  for (const draw of [
-    () => wifiSection(host, system.wifi, keep),
-    () => bluetoothSection(host, system.bluetooth, keep),
-    () => audioSection(host, system.speakers, { title: 'Speakers', keywords: 'speakers headphones output sound audio volume', list: 'outputs', key: 'sink', cls: 'ss-out' }),
-    () => audioSection(host, system.mic, { title: 'Microphone', keywords: 'microphone mic input sound audio recording', list: 'inputs', key: 'source', cls: 'ss-mic' }),
-    () => powerSection(host, system.power, system.brightness, keep),
-    () => defaultsSection(host, system.defaults),
-    () => storageSection(host, system.storage),
-    () => system.updates && updatesSection(host, system.updates),
-    () => aboutSection(host, system.about),
-  ]) { await draw(); onSection(); }
+  // Asked all at once, and shown from the top down as each has its answer: nothing shown moves.
+  const sections = [
+    part => wifiSection(part, system.wifi, keep),
+    part => bluetoothSection(part, system.bluetooth, keep),
+    part => audioSection(part, system.speakers, { title: 'Speakers', keywords: 'speakers headphones output sound audio volume', list: 'outputs', key: 'sink', cls: 'ss-out' }),
+    part => audioSection(part, system.mic, { title: 'Microphone', keywords: 'microphone mic input sound audio recording', list: 'inputs', key: 'source', cls: 'ss-mic' }),
+    part => powerSection(part, system.power, system.brightness, keep),
+    part => defaultsSection(part, system.defaults),
+    part => storageSection(part, system.storage),
+    part => system.updates && updatesSection(part, system.updates),
+    part => aboutSection(part, system.about),
+  ].map(draw => {
+    const part = document.createDocumentFragment();
+    return { part, drawn: Promise.resolve(draw(part)).catch(error => console.warn('[settings]', error?.message || error)) };
+  });
+  for (const { part, drawn } of sections) { await drawn; host.append(part); onSection(); }
   if (!host.querySelector('.ss-section')) host.innerHTML = '<div class="sm-display-note">Nothing to set here on this computer</div>';
 }

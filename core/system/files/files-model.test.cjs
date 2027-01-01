@@ -130,8 +130,28 @@ test('sorted: folders first, names as people count (2 before 10), then by what w
   assert.deepEqual(names(M.visibleEntries(items, { filter: 'FILE1', sort: { key: 'name' } })), ['file10.txt']);
 });
 
-test('sorted with each name worked out once: the same order as the comparator, every key, both ways', async () => {
+test('sorted with each name worked out once: the same order as comparing entry by entry, every key, both ways', async () => {
   const M = await load();
+  const { displayOf, keyOf, bytesOf, typeLabel, isFolder } = M;
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const sizeKey = item => (isFolder(item) ? item.total ?? 0 : item.size ?? 0);
+  // The order said plainly, each name worked out at every comparison.
+  function comparator({ key = 'name', descending = false, mixed = false } = {}) {
+    const byName = (a, b) => collator.compare(displayOf(a.name), displayOf(b.name)) || (keyOf(a.name) < keyOf(b.name) ? -1 : keyOf(a.name) > keyOf(b.name) ? 1 : 0);
+    const pathLength = item => bytesOf(item.path ?? item.name).length;
+    const by = {
+      name: byName,
+      modified: (a, b) => (a.mtime ?? 0) - (b.mtime ?? 0),
+      size: (a, b) => sizeKey(a) - sizeKey(b),
+      type: (a, b) => collator.compare(a.typeLabel || typeLabel(a), b.typeLabel || typeLabel(b)),
+      folder: (a, b) => collator.compare(displayOf(a.rel ?? ''), displayOf(b.rel ?? '')),
+      relevance: (a, b) => ((a.rank ?? 2) - (b.rank ?? 2)) || (pathLength(a) - pathLength(b)),
+    }[key] || byName;
+    const sign = descending ? -1 : 1;
+    if (key === 'relevance') return (a, b) => sign * by(a, b) || byName(a, b) || (keyOf(a.path) < keyOf(b.path) ? -1 : 1);
+    const grouped = !(mixed && key !== 'name' && key !== 'type');
+    return (a, b) => (grouped ? isFolder(b) - isFolder(a) : 0) || sign * by(a, b) || byName(a, b) || (keyOf(a.path) < keyOf(b.path) ? -1 : 1);
+  }
   let seed = 7;
   const random = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
   const parts = ['a', 'B', 'file', '10', '2', 'é', 'E', '\u0001', '\u202e', ' ', '.', 'z', 'Ünï'];
@@ -142,20 +162,33 @@ test('sorted with each name worked out once: the same order as the comparator, e
     const kind = ['file', 'folder', 'link'][random(3)];
     return {
       name: bytes, kind, size: random(5), mtime: random(5), hidden: random(5) === 0, target: kind === 'link' ? ['folder', 'file', 'broken'][random(3)] : undefined,
-      ...(i % 2 ? { path: `/x/${random(3)}/${plain}`, rel: ['', 'a', 'B/c'][random(3)], rank: random(3) } : {}),
+      path: `/x/${random(3)}/${i}/${plain}`, rel: ['', 'a', 'B/c'][random(3)], rank: random(3),
     };
   });
   for (const key of ['name', 'modified', 'size', 'type', 'folder', 'relevance']) {
     for (const descending of [false, true]) {
       const sort = { key, descending };
-      const expected = items.filter(item => !item.hidden).sort(M.comparator(sort));
+      const expected = items.filter(item => !item.hidden).sort(comparator(sort));
       assert.deepEqual(M.visibleEntries(items, { sort }), expected, `${key}${descending ? ', descending' : ''}`);
       assert.deepEqual(M.visibleEntries(items, { sort }), expected, 'again, from what was worked out');
     }
   }
   const needle = 'fi';
   assert.deepEqual(M.visibleEntries(items, { hidden: true, filter: 'FI', sort: { key: 'name' } }),
-    items.filter(item => M.displayOf(item.name).toLocaleLowerCase().includes(needle)).sort(M.comparator({ key: 'name' })));
+    items.filter(item => M.displayOf(item.name).toLocaleLowerCase().includes(needle)).sort(comparator({ key: 'name' })));
+});
+
+test('the sort kept while the list is the same: typing only filters it, and a longer or a new list is sorted afresh', async () => {
+  const M = await load();
+  const items = [entry('b'), entry('a', { size: 9 }), entry('.c', { hidden: true })];
+  const names = options => M.visibleEntries(items, options).map(item => item.name);
+  const sort = { key: 'name' };
+  assert.deepEqual(names({ sort }), ['a', 'b']);
+  assert.deepEqual(names({ sort, filter: 'B' }), ['b']);
+  assert.deepEqual(names({ sort, hidden: true }).length, 3);
+  assert.deepEqual(names({ sort: { key: 'name', descending: true } }), ['b', 'a']);
+  items.push(entry('aa'));
+  assert.deepEqual(names({ sort }), ['a', 'aa', 'b']);
 });
 
 test('a chooser\'s filter: the same answers as the regular expression it was, in linear time, and a bad range never throws', async () => {

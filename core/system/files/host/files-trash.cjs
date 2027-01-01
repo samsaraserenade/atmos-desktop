@@ -377,8 +377,9 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
      * mounted inside a trashed folder (EBUSY, and nothing there touched).
      * Folders of yours made read-only inside it are made writable first, so
      * they can be emptied. `expectId`: still the entry that was listed.
+     * `tidy` false: many are going, and the caller calls tidySizes once after.
      */
-    async erase(dir, name, { expectId = null } = {}) {
+    async erase(dir, name, { expectId = null, tidy = true } = {}) {
       if (!name || name.includes('/') || name === '.' || name === '..') throw fail('EINVAL', 'Not in the Trash');
       const filesDir = posix.join(dir, 'files');
       const from = posix.join(filesDir, name);
@@ -394,14 +395,15 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
         const infoStat = await lstatOrNull(info);
         if (infoStat && (infoStat.isFile() || infoStat.isSymbolicLink())) await fsp.unlink(fsPath(info)).catch(() => {});
       }
-      // Its line, and any left by something emptied without them: what's deleted for good isn't still named there.
-      await updateSizes(dir, async sizes => {
-        let changed = sizes.delete(name);
-        for (const other of [...sizes.keys()]) if (!await lstatOrNull(posix.join(filesDir, other))) changed = sizes.delete(other) || changed;
-        return changed;
-      });
+      if (tidy) await this.tidySizes(dir);
       return { ok: true };
     },
+    /** directorysizes without the lines of what's gone: what's deleted for good isn't still named there. */
+    tidySizes: dir => updateSizes(dir, async sizes => {
+      let changed = false;
+      for (const name of [...sizes.keys()]) if (!await lstatOrNull(posix.join(dir, 'files', name))) changed = sizes.delete(name) || changed;
+      return changed;
+    }),
   };
 }
 

@@ -7,6 +7,7 @@ const { app, BrowserWindow, ipcMain, dialog, Menu, shell, screen, protocol, sess
 const fs   = require('fs');
 const path = require('path');
 
+const { atQuit } = require('./system/at-quit.cjs');
 const { createPluginHost, checkCompatibility } = require('./plugins/plugin-host.cjs');
 const { createPluginPreferences } = require('./plugins/plugin-preferences.cjs');
 const { createPluginCatalog } = require('./plugins/plugin-catalog.cjs');
@@ -745,7 +746,7 @@ _page.on('shell-state:save-sync', [ROLE.desktop], (event, raw) => {
   try { event.returnValue = _shellState.save(raw, { sync: true }); }
   catch (error) { console.warn('[shell-state] could not save:', error.message); event.returnValue = false; }
 }, { refused: false });
-app.on('will-quit', () => _shellState.flush());
+atQuit(app, () => _shellState.flush());
 
 // The wallpaper (system/appearance/wallpaper-main.cjs): which file it is, its video served, paused while nobody can see it.
 const _wallpaper = createWallpaperMain({
@@ -918,18 +919,18 @@ function _startWindowModel() {
     },
     onConnect: () => void _windows.resync(),
   });
-  app.on('will-quit', () => { _windowEvents?.close(); _windows?.stop(); });
+  atQuit(app, () => { _windowEvents?.close(); _windows?.stop(); });
 }
 _page.handle('windows:list', [ROLE.desktop, ROLE.shell], () => (_windows ? _forPages(_onScreens(_withIcons(_windows.list())), { all: true }) : null));
 // Their icons sent once each, by id (window-icons.cjs; the preload puts them back).
 const _forPages = createWindowIcons();
 // Each with the screen it's on, by name, when that isn't the main one: a screen's taskbar has its own apps.
 const _onScreens = list => list.map(window => { const screen = _shell?.screenOf(window) ?? null; return screen ? { ...window, screen } : window; });
-/** The window list to the desktop and shell pages (windows:changed). */
+/** The window list to who shows it: the taskbars, and the desktop page (the taskbar's while the shell's windows are off). */
 function _sendWindows(list) {
   _appNotifications.cameTo(list);
   const shown = _forPages(_onScreens(_withIcons(list)), { all: false });
-  for (const contents of _roles.contentsOf([ROLE.desktop, ROLE.shell])) contents.send('windows:changed', shown);
+  for (const contents of [..._roles.contentsOf([ROLE.desktop]), ...(_shell?.taskbars() ?? [])]) contents.send('windows:changed', shown);
 }
 // The app of a native window. A change of the windows asks for each window's twice (their icons, the apps open): the
 // app folders are looked at once for all of it, not each time.
@@ -1147,7 +1148,8 @@ function _runProgram(file, args, { input = null } = {}) {
     child.stderr.setEncoding('utf8').on('data', chunk => { if (stderr.length < 1 << 16) stderr += chunk; });
     child.on('error', error => resolve({ code: -1, stdout, stderr: error.message }));
     child.on('close', code => resolve({ code, stdout, stderr }));
-    if (input !== null) child.stdin.end(input);
+    // (One that ends without reading it all: its exit code says so, not an error here.)
+    if (input !== null) child.stdin.on('error', () => {}).end(input);
   });
 }
 
@@ -1195,13 +1197,13 @@ const { windowLook: _windowLook, appLook: _appLook, fontDefaults: _fontDefaults,
 // The taskbar's own settings ({ autohide }): read from display.conf
 // in the session.
 _page.handle('display:taskbar', [ROLE.desktop, ROLE.shell], async () => {
-  try { return createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).taskbar(); } catch { return { autohide: false }; }
+  try { return _display().taskbar(); } catch { return { autohide: false }; }
 });
 // The shell's windows on or off (Settings → Desktop): taken up as Atmos next starts.
 _page.handle('display:set-shell-windows', [ROLE.desktop], async (_event, on) => {
   // On again: a try again too, if they gave way this login (shell-guard.cjs).
   if (on === true) _shellGuard.clear();
-  try { return { ok: true, running: _shellMode, ...createDisplayScale({ run: _runProgram, file: path.join(app.getPath('userData'), 'display.conf') }).setShellWindows(on === true) }; } catch (error) { return { ok: false, error: error.message }; }
+  try { return { ok: true, running: _shellMode, ..._display().setShellWindows(on === true) }; } catch (error) { return { ok: false, error: error.message }; }
 });
 _page.handle('display:set-autohide', [ROLE.desktop], async (_event, on) => {
   _shell?.setAutohide(on === true);
@@ -1444,7 +1446,7 @@ if (_starts) app.whenReady().then(async () => {
     },
   });
   app.on('before-quit', () => extensions.tellProcesses('before-quit'));
-  app.on('will-quit', () => extensions.stopProcesses());
+  atQuit(app, () => extensions.stopProcesses());
   // A plugin frame that called a main.cjs went (its handlers' event.callerFrame).
   _page.on('extensions:frame-closed', [ROLE.desktop, ROLE.background, ROLE.panel], (event, frame) => extensions.frameClosed(event.sender, String(frame)));
   const activePlugins = _catalog.list('plugins').filter(_isActive);

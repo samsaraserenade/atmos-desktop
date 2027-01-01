@@ -146,7 +146,7 @@ function openSlot(key) {
   if (!item?.opens) return;
   if (item.click) { void window.atmosCore?.taskbar?.clickSlot?.(key); return; }
   // Its small panel is a window's (the shell's flyout); without the shell's windows, its panel if it has one.
-  if (item.popup && asFlyouts) toggleFlyout(slot(key), { kind: 'slot', data: { key } }, { align: item.side === 'left' ? 'left' : 'right', key });
+  if (item.popup && asFlyouts) toggleFlyout(slot(key), { kind: 'slot', data: { key }, align: item.side === 'left' ? 'left' : 'right', key });
   else if (asFlyouts) link?.send('slot-open', { key });
   else void import('../plugins/plugin-frame-host.js').then(host => host.showPluginPanel(key));
 }

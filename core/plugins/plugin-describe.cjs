@@ -11,6 +11,7 @@
 const { isAtmos } = require('./atmos-name.cjs');
 const { exportDetails, describeExports, sharingRisk, SYSTEM_INVOKES } = require('./plugin-permissions.cjs');
 const { normalizeDependencies, refOf } = require('./plugin-dependencies.cjs');
+const { titleOfId } = require('../sdk/plugin-refs.mjs');
 const { createInvokeAuthorizer } = require('./invoke-authorizer.cjs');
 const { createPluginFiles } = require('./plugin-files.cjs');
 
@@ -285,7 +286,7 @@ function createPluginDescribe({
       // Same fallback as Settings' own labels: "market-data" → "Market Data".
       return typeof declared === 'string' && declared.trim()
         ? declared.trim()
-        : id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+        : titleOfId(id);
     };
     return {
       version: entry.version || null,

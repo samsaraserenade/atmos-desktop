@@ -63,7 +63,7 @@ function createWindowModel({ readClients, selfPid = process.pid, panelOf = () =>
   let titleTimer = null;     // a title change waiting to be told
   let titleAt = -Infinity;   // when one was last told
   let reading = null;
-  let again = false;
+  let queued = null;         // the read asked for meanwhile
   const listeners = new Set();
 
   function emit() {
@@ -96,9 +96,9 @@ function createWindowModel({ readClients, selfPid = process.pid, panelOf = () =>
     order = [address, ...order.filter(other => other !== address)];
   }
 
-  /** Re-read every window from Hyprland. One read at a time; a request meanwhile reads again after. */
-  async function resync() {
-    if (reading) { again = true; return reading; }
+  /** Re-read every window from Hyprland. One read at a time; asked meanwhile, it's read again after, and that read is the answer. */
+  function resync() {
+    if (reading) return (queued ??= reading.then(() => { queued = null; return resync(); }));
     reading = (async () => {
       try {
         const clients = await readClients();
@@ -119,11 +119,8 @@ function createWindowModel({ readClients, selfPid = process.pid, panelOf = () =>
       } catch (error) {
         warn('[windows] could not read Hyprland\'s windows:', error.message);
       }
-    })();
-    try { await reading; } finally {
-      reading = null;
-      if (again) { again = false; await resync(); }
-    }
+    })().finally(() => { reading = null; });
+    return reading;
   }
 
   function scheduleResync() {

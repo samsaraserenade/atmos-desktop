@@ -329,6 +329,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
 
   // ── Tools: one at a time per window, stopped as the window goes ──
   const toolRuns = new Map(); // owner key -> AbortController
+  let bookmarksTurn = Promise.resolve();
   async function withTool(owner, fn) {
     if (toolRuns.has(owner.key)) throw fail('EBUSY', 'Another is still going');
     const run = new AbortController();
@@ -364,10 +365,10 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     throw fail('EEXIST', 'No free name');
   }
   /** Files under a folder, links not followed, at most `max`. */
-  async function countFiles(root, max) {
+  async function countFiles(root, max, signal) {
     let files = 0;
     const stack = [root];
-    while (stack.length && files < max) {
+    while (stack.length && files < max && !signal.aborted) {
       const dir = stack.pop();
       let entries;
       try { entries = await fsp.readdir(P.fsPath(dir), { withFileTypes: true, encoding: 'buffer' }); } catch { continue; }
@@ -1085,7 +1086,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       await refresh();
       const known = trashDirs();
       const listed = new Map((await trash.list(known)).map(entry => [`${entry.trash}\0${entry.name}`, entry]));
-      const results = [];
+      const results = [], from = new Set();
       for (const item of items) {
         try {
           const dir = P.bytesFromIpc(item?.trash);
@@ -1094,20 +1095,20 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
           const found = listed.get(`${dir}\0${name}`);
           if (!found || !known.some(({ dir: trashDir }) => trashDir === dir)) throw fail('ENOENT', 'Not in the Trash');
           const expectId = typeof item.id === 'string' ? item.id : null;
-          await trash.erase(dir, name, { expectId });
+          from.add(dir);
+          await trash.erase(dir, name, { expectId, tidy: false });
           results.push({ ok: true });
         } catch (error) {
           results.push({ ok: false, code: error.code || 'EFAIL' });
         }
       }
+      for (const dir of from) await trash.tidySizes(dir);
       return results;
     },
     /** Everything the Trash lists now (yours, and your drives') deleted for good: [{ ok, code }]. */
-    async emptyTrash(owner) {
+    async emptyTrash() {
       await refresh();
-      const listed = await trash.list(trashDirs());
-      if (!listed.length) return [];
-      return eraseAll(owner, listed);
+      return eraseAll(trashDirs());
     },
 
     /**
@@ -1127,14 +1128,12 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       return { space, items, folders: folders.map(item => ({ name: item.name, total: item.total, path: P.toIpc(posix.join(HOME, P.bytesFromIpc(item.name))) })) };
     },
     /** That drive's Trash emptied for good, or its download caches: { failed }. (Packages: the main process, in the Terminal.) */
-    async clean(owner, where, id) {
+    async clean(where, id) {
       await refresh();
       const { drive, mounts, dirs } = driveAt(where);
       if (id === 'downloads') return clean.clearDownloads(drive, mounts);
       if (id !== 'trash') throw fail('EINVAL', 'Not something to clear');
-      const listed = await trash.list(dirs);
-      if (!listed.length) return { failed: 0 };
-      const results = await eraseAll(owner, listed);
+      const results = await eraseAll(dirs);
       return { failed: results.filter(result => !result.ok).length };
     },
 
@@ -1300,10 +1299,11 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         if (names.some(name => name === null) || P.textOf(parent) === null) throw fail('ENOUTF8', 'A name that isn\u2019t UTF-8');
         const dir = await P.resolveInto(fsp, live, P.toIpc(parent));
         let total = 0;
-        for (const item of items) total += item.stat.isDirectory() ? await countFiles(item.real, ZIP_COUNT - total) : 1;
+        for (const item of items) total += item.stat.isDirectory() ? await countFiles(item.real, ZIP_COUNT - total, signal) : 1;
+        if (signal.aborted) throw fail('ECANCELED', 'Stopped');
         const name = bytes(TOOLS.zipName(names, items.length === 1 && items[0].stat.isDirectory()));
         const { handle, part } = await partFile(dir);
-        let status;
+        let status, to = null;
         try {
           status = await new Promise(resolve => {
             let child;
@@ -1315,15 +1315,16 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
             let done = 0;
             child.stderr.on('data', chunk => { done += TOOLS.countLines(chunk); onProgress({ fraction: total ? Math.min(1, done / total) : null }); });
             const stop = () => child.kill('SIGKILL');
-            signal.addEventListener('abort', stop, { once: true });
+            if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true });
             child.once('error', () => resolve('ESPAWN'));
             child.once('close', code => { signal.removeEventListener('abort', stop); resolve(signal.aborted ? 'ECANCELED' : code === 0 ? null : 'EZIP'); });
           });
+          if (status) throw fail(status, 'Not zipped');
+          to = await intoPlace(part, dir, name);
         } finally {
           await handle.close().catch(() => {});
+          if (to === null) await dropPart(part);
         }
-        if (status) { await dropPart(part); throw fail(status, 'Not zipped'); }
-        const to = await intoPlace(part, dir, name);
         journal.record(owner, { items: [{ kind: 'copy', to, id: P.identity(await fsp.lstat(P.fsPath(to))) }] });
         return { to: P.toIpc(to) };
       });
@@ -1391,8 +1392,8 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
           } catch { to = null; }
         }
         to ??= await intoPlace(folder.path, dir, calledFrom(name, TOOLS.extractedName), true);
-        await flush(dir);
         journal.record(owner, { items: [{ kind: 'copy', to, id: P.identity(await fsp.lstat(P.fsPath(to))) }] });
+        await flush(dir);
         return { to: P.toIpc(to) };
       });
     },
@@ -1464,13 +1465,13 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     async bookmark(value, label = '') {
       await current();
       const { path: where } = await P.resolveRead(fsp, live, value);
-      await writeBookmarks(places.addBookmark(await bookmarksNow(), where, label));
+      await changeBookmarks(text => places.addBookmark(text, where, label));
     },
     async unbookmark(value) {
-      await writeBookmarks(places.removeBookmark(await bookmarksNow(), P.pathFromIpc(value)));
+      await changeBookmarks(text => places.removeBookmark(text, P.pathFromIpc(value)));
     },
     async renameBookmark(value, label) {
-      await writeBookmarks(places.renameBookmark(await bookmarksNow(), P.pathFromIpc(value), label));
+      await changeBookmarks(text => places.renameBookmark(text, P.pathFromIpc(value), label));
     },
 
     /**
@@ -1526,15 +1527,37 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
   };
   return self;
 
-  /** The Trash's `listed` entries deleted for good, however many. */
-  async function eraseAll(owner, listed) {
-    const results = [];
-    for (let at = 0; at < listed.length; at += MAX_TRASH_AT_ONCE) {
-      results.push(...await self.erase(owner, listed.slice(at, at + MAX_TRASH_AT_ONCE).map(entry => ({ trash: P.toIpc(entry.trash), name: P.toIpc(entry.name), id: P.identity(entry.stat) }))));
+  /**
+   * All that's in the Trashes `dirs` deleted for good: [{ ok, code }]. A listing stops at so many (files-trash.cjs),
+   * so it's listed again until nothing new goes; what's put in the Trash meanwhile stays (nobody was asked about it).
+   */
+  async function eraseAll(dirs) {
+    const results = [], tried = new Set(), started = Date.now();
+    for (let went = true, again = false; went; again = true) {
+      went = false;
+      for (const { trash: dir, name, stat } of await trash.list(dirs)) {
+        const key = `${dir}\0${name}`;
+        if (tried.has(key) || (again && stat.ctimeMs > started)) continue;
+        tried.add(key);
+        try {
+          await trash.erase(dir, name, { expectId: P.identity(stat), tidy: false });
+          results.push({ ok: true });
+          went = true;
+        } catch (error) {
+          results.push({ ok: false, code: error.code || 'EFAIL' });
+        }
+      }
     }
+    if (tried.size) for (const { dir } of dirs) await trash.tidySizes(dir);
     return results;
   }
 
+  /** The bookmarks read, changed and written: one change at a time (two windows' together would lose one). */
+  function changeBookmarks(change) {
+    const mine = bookmarksTurn.then(async () => writeBookmarks(change(await bookmarksNow())));
+    bookmarksTurn = mine.catch(() => {});
+    return mine;
+  }
   /** The bookmarks to change: none yet is null, but one that can't be read is never written over. */
   async function bookmarksNow() {
     try { return (await fsp.readFile(P.fsPath(BOOKMARKS))).toString('latin1'); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }

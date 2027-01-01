@@ -25,7 +25,7 @@
  */
 
 const { isValidRange, satisfies } = require('./plugin-version.cjs');
-const { keptRef, refOfId } = require('../sdk/plugin-refs.mjs');
+const { keptRef, refOfId, titleOfId } = require('../sdk/plugin-refs.mjs');
 
 const VALID_ID = /^[a-z0-9][a-z0-9-]*$/;
 const KIND_PREFIX = /^(plugin|service):(.+)$/;
@@ -66,7 +66,7 @@ function refOf(entry) {
 function labelOf(entry, fallbackId) {
   const declared = entry?.manifest?.displayName || entry?.manifest?.name;
   if (typeof declared === 'string' && declared.trim()) return declared.trim();
-  return fallbackId.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+  return titleOfId(fallbackId);
 }
 
 /**

@@ -443,7 +443,7 @@ function launchApp(id) {
 /** The window grid's points (hyprland.lua atmosGrid): what you drag or resize comes to a line; 0, none. */
 function windowGrid(points) {
   if (!Number.isInteger(points) || points < 0 || points > 128) throw new HyprArgumentError('Not a window grid');
-  return `atmosGrid.size = ${points}`;
+  return `atmosGrid.set(${points})`;
 }
 
 module.exports = {

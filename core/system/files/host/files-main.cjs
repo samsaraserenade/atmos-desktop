@@ -19,6 +19,7 @@
  *     packages { look(file), install(file, sha256), open(ref) }   a .atmos file in the preview (plugin-installs.cjs)
  *   → { files, prefs, open, openFromApp, registerProtocol, start, … }
  */
+const { atQuit } = require('../../at-quit.cjs');
 const fs = require('./disk-fs.cjs');
 const path = require('path');
 const { Readable } = require('stream');
@@ -120,7 +121,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
     });
     return _removableMade;
   }
-  app.once('will-quit', () => _removableMade?.stop()); // findmnt ends with Atmos
+  atQuit(app, () => _removableMade?.stop()); // findmnt ends with Atmos
   _filesHandle('files:eject', async (_owner, where) => {
     const asked = typeof where === 'string' ? where : null;
     if (!asked || !asked.startsWith('/') || asked.length > 4096) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
@@ -237,12 +238,12 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:erase-refused', owner => _files().eraseRefused(owner));
   // Deleted for good: only what's in the Trash, and only after the window asked (Delete permanently, Empty Trash).
   _filesHandle('files:erase', (owner, items) => _files().erase(owner, items));
-  _filesHandle('files:empty-trash', owner => _files().emptyTrash(owner));
+  _filesHandle('files:empty-trash', () => _files().emptyTrash());
   // A drive's clean-up (files-clean.cjs): what could go, and one of them cleared. Old packages are root's: cleared
   // by the package's own script in a new Terminal tab, your password typed there (as Settings → Updates).
   _filesHandle('files:clean-look', (_owner, where) => _files().cleanLook(where, real => (_filesPrefs().get().index.on ? _indexAsk('folder-totals', { path: real }) : [])));
   _filesHandle('files:clean', async (owner, where, id) => {
-    if (id !== 'packages') return _files().clean(owner, where, id);
+    if (id !== 'packages') return _files().clean(where, id);
     if (where !== '/' || !panelWindows()) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
     if (!runInTerminal(`sudo ${CLEAN_PACKAGES}`)) throw Object.assign(new Error('no Terminal'), { code: 'EFAIL' });
     return { terminal: true };

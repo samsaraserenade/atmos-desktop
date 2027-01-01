@@ -31,6 +31,7 @@ test('a call that doesn\'t answer: given up on for its caller, its slot kept unt
   const hung = [deferred(), deferred()];
   const runs = hung.map(d => gate.run(() => d.promise));
   const later = gate.run(() => 'never yet');
+  await new Promise(setImmediate);
   timers[0].fn();
   await assert.rejects(runs[0], { code: 'ETIMEDOUT' });
   await new Promise(setImmediate);
@@ -83,4 +84,21 @@ test('a drive slower than the gate\'s limit never loses a file being renamed or 
     assert.deepEqual(fs.readdirSync(dir), ['b']);
     assert.equal(fs.readFileSync(path.join(dir, 'b'), 'utf8'), 'mine');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a file opened too late for its caller is closed again; a read given up on while it waited is never made', async () => {
+  const timers = [];
+  const gate = createGate({ slots: 1, timeoutMs: 1000, setTimer: fn => { const timer = { fn }; timers.push(timer); return timer; }, clearTimer: () => {} });
+  const slow = deferred();
+  let closed = 0, read = 0;
+  const opening = gate.run(() => slow.promise);
+  const waiting = gate.run(() => { read++; });
+  await new Promise(setImmediate);
+  timers.forEach(timer => timer.fn());
+  await assert.rejects(opening, { code: 'ETIMEDOUT' });
+  await assert.rejects(waiting, { code: 'ETIMEDOUT' });
+  slow.resolve({ close: async () => { closed++; } });
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.deepEqual([closed, read, gate.busy], [1, 0, 0]);
 });

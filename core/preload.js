@@ -24,6 +24,10 @@ const on = (channel, map = (...args) => args) => callback => {
   return () => ipcRenderer.removeListener(channel, listener);
 };
 
+/** Where a file dropped or chosen in the page is, or null (one that isn't on the disk): the page can't read it itself. */
+const pathOf = file => { try { return (file && webUtils.getPathForFile(file)) || null; } catch { return null; } };
+const pathsOf = list => [...(list || [])].map(pathOf).filter(Boolean);
+
 /** A button's place in its window as plain numbers ({ x, y, width, height }), or null. */
 const plainRect = box => (box && typeof box === 'object'
   ? { x: Number(box.x), y: Number(box.y), width: Number(box.width), height: Number(box.height) }
@@ -68,19 +72,11 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // (its path, read here: the page can't), the next image or video in its
   // folder, a video played from its place, and whether anyone can see it.
   wallpaper: {
-    remember: file => {
-      let filePath = null;
-      try { filePath = file ? webUtils.getPathForFile(file) || null : null; } catch { filePath = null; }
-      return ipcRenderer.invoke('wallpaper:remember', filePath);
-    },
+    remember: file => ipcRenderer.invoke('wallpaper:remember', pathOf(file)),
     choose: () => ipcRenderer.invoke('wallpaper:choose'),
     next: () => ipcRenderer.invoke('wallpaper:next'),
     // A video chosen: played from its own place (the main process serves it); { url, name, type } or { error }.
-    useVideo: file => {
-      let filePath = null;
-      try { filePath = file ? webUtils.getPathForFile(file) || null : null; } catch { filePath = null; }
-      return ipcRenderer.invoke('wallpaper:video', filePath);
-    },
+    useVideo: file => ipcRenderer.invoke('wallpaper:video', pathOf(file)),
     // The video wallpaper remembered (as Atmos starts): { url, name, type }, or null.
     currentVideo: () => ipcRenderer.invoke('wallpaper:current-video'),
     // Set as Wallpaper from elsewhere (Files, Atmos Browser): what the main
@@ -519,7 +515,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
       clipIn: () => call('files:clip-in'),
       clipDone: () => call('files:clip-done'),
       // The paths of files dropped in from another app (a DataTransfer's File objects), where the drag carried no URIs.
-      droppedPaths: list => [...(list || [])].map(file => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } }).filter(Boolean),
+      droppedPaths: pathsOf,
       device: where => call('files:device', where),
       // Search by name under a folder: { id }; batches and its end come as events.
       searchStart: (tab, ask) => call('files:search-start', String(tab), ask),
@@ -581,7 +577,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     copy:   text                => ipcRenderer.send('terminal:copy', String(text)),
     asks:   asks                => ipcRenderer.send('terminal:asks', asks === true),
     // Files dropped on it (a DataTransfer's File objects): their paths.
-    droppedPaths: list          => [...(list || [])].map(file => { try { return webUtils.getPathForFile(file) || null; } catch { return null; } }).filter(Boolean),
+    droppedPaths: pathsOf,
     paste:  ()                  => ipcRenderer.invoke('terminal:paste'),
     locate: (id, printed)       => ipcRenderer.invoke('terminal:locate', Number(id), Array.isArray(printed) ? printed.map(String) : []),
     show:   where               => ipcRenderer.send('terminal:show', String(where)),

@@ -169,7 +169,8 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     try {
       store.begin();
       done = pass.step(STEP_MS);
-      store.setMeta('pending', done || running.kind === 'changes' ? null : pendingOf(running));
+      // Where a full pass is; one that looks at changes leaves alone what an unfinished one has still to do.
+      if (running.kind !== 'changes') store.setMeta('pending', done ? null : pendingOf(running));
       store.commit();
       applyChanges();
       // A big batch's list made again as its pass ends: here, so a failure is said like any other.
@@ -187,7 +188,7 @@ function run(spec, post, { now = Date.now, watch = (path, fn) => fs.watch(Buffer
     if (!done) { report(); setImmediate(stepPass); return; }
     const finished = running;
     running = null;
-    if (pass.counts.timedOut) {
+    if (pass.counts.timedOut && !(finished.kind === 'changes' && store.getMeta('pending'))) {
       // The time cap: what's left resumes at the next pass.
       store.setMeta('pending', pendingOf(finished));
     }

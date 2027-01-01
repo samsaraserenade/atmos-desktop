@@ -153,9 +153,19 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
     return null;
   }
 
+  // Each icon as it was read, while its file is the same: read again with the apps every minute, they're a megabyte.
+  let icons = new Map(), iconsUsed = new Map(); // file -> { said, data }
   function iconData(name) {
     const file = iconFile(name) || iconFile(name, MAX_ONLY_ICON);
     if (!file) return null;
+    let said;
+    try { const stat = fsImpl.statSync(file); said = `${stat.mtimeMs} ${stat.size} ${stat.ino}`; } catch { return null; }
+    let icon = icons.get(file);
+    if (icon?.said !== said) icon = { said, data: readIcon(file) };
+    iconsUsed.set(file, icon);
+    return icon.data;
+  }
+  function readIcon(file) {
     try {
       const bytes = fsImpl.readFileSync(file);
       if (bytes.length > MAX_ONLY_ICON) return null;
@@ -180,6 +190,7 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
   function build() {
     const seen = new Set();
     const apps = [];
+    iconsUsed = new Map();
     for (const [at, dir] of applicationDirs(env).entries()) {
       for (const { id, file } of filesIn(dir)) {
         if (seen.has(id) || apps.length >= MAX_ENTRIES) continue;
@@ -209,6 +220,7 @@ function createAppCatalog({ env = process.env, fsImpl = fs, lang = env.LANG || e
         });
       }
     }
+    icons = iconsUsed; // (an app gone: its icon too)
     return apps.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   }
 

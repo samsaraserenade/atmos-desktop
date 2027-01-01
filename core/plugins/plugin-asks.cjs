@@ -108,10 +108,8 @@ function createPluginAsks({
 
   // Not the background window: its frames have no clicks of their own (a save from one would take a permission).
   _page.handle('extensions:save-file', [ROLE.desktop, ROLE.panel], async (event, kind, id, options, info) => {
-    if (!_isAppUrl(event.senderFrame?.url) || event.senderFrame !== event.sender.mainFrame) throw new Error('not allowed');
-    _mustActFor(event, `${kind}:${id}`);
-    const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
-    if (!entry || !_isActive(entry)) return { refused: 'it isn\u2019t running' };
+    const entry = _askingPlugin(event, kind, id);
+    if (!entry) return { refused: 'it isn\u2019t running' };
     const ref = refOf(entry);
     if (!_usedFrameJustNow(event, entry, info)) {
       return { refused: 'atmos.files.save() needs a click or a key in your frame just before' };
@@ -276,10 +274,8 @@ function createPluginAsks({
   });
 
   _page.handle('extensions:open-link', [ROLE.desktop, ROLE.background, ROLE.panel], async (event, kind, id, url, info) => {
-    if (!_isAppUrl(event.senderFrame?.url) || event.senderFrame !== event.sender.mainFrame) throw new Error('not allowed');
-    _mustActFor(event, `${kind}:${id}`);
-    const entry = _catalog.find(kind === 'plugin' ? 'plugins' : 'services', id);
-    if (!entry || !_isActive(entry)) return false;
+    const entry = _askingPlugin(event, kind, id);
+    if (!entry) return false;
     const href = links.externalLink(url);
     if (!href) return false;
     const ref = `${entry.kind}:${entry.id}`;

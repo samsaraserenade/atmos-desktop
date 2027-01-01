@@ -200,9 +200,9 @@ test('Delete permanently and Empty Trash: only what the Trash lists; undo of the
   await assert.rejects(host.erase(owner, []), { code: 'EINVAL' });
   await host.trash(owner, [b, c]);
   assert.equal((await host.trashList()).length, 2);
-  assert.deepEqual(await host.emptyTrash(owner), [{ ok: true }, { ok: true }]);
+  assert.deepEqual(await host.emptyTrash(), [{ ok: true }, { ok: true }]);
   assert.equal((await host.trashList()).length, 0);
-  assert.deepEqual(await host.emptyTrash(owner), []);
+  assert.deepEqual(await host.emptyTrash(), []);
 });
 
 test('paste a copy, undo it: the copy to the Trash, the original untouched', async () => {
@@ -228,6 +228,14 @@ test('bookmarks: added, renamed and removed in GTK\'s file, its other lines kept
   assert.equal(fs.readFileSync(file, 'utf8'), `sftp://server/ Server\nfile://${home}/Documents Docs\n`);
   await host.unbookmark(path.join(home, 'Documents'));
   assert.equal(fs.readFileSync(file, 'utf8'), 'sftp://server/ Server\n');
+});
+
+test('bookmarks: two added at once are both kept', async () => {
+  const { home, configHome, host } = setup();
+  await Promise.all(['Documents', 'Pictures'].map(name => host.bookmark(path.join(home, name))));
+  const text = fs.readFileSync(path.join(configHome, 'gtk-3.0', 'bookmarks'), 'utf8');
+  assert.match(text, /Documents/);
+  assert.match(text, /Pictures/);
 });
 
 test('bookmarks: one that can\'t be read is never written over; a link stays a link', async () => {

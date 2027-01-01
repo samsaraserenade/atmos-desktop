@@ -2277,6 +2277,22 @@ assert(told[1] == 'leave')`;
     ['asked 1 0', 'bounce 1 0', 'open 1 1', 'closed 2 1', 'stuck 2 2', 'much-later 4 2']);
 });
 
+test('a window closed: nothing kept of it is taken for the next one given its address', options, () => {
+  const steps = `
+atmosMax.max['0xb1'] = { x = 1, y = 2, width = 3, height = 4 }
+atmosSnap.snapped['0xb1'] = { zone = 'left' }
+atmosMax.said['0xb1'] = '0'
+atmosScreens.strays['0xb1'] = 'DP-2'
+recorded.events['window.close']({ address = '0xb1' })
+assert(atmosMax.max['0xb1'] == nil and atmosSnap.snapped['0xb1'] == nil and atmosMax.said['0xb1'] == nil and atmosScreens.strays['0xb1'] == nil)
+print('forgotten 1')`;
+  const file = path.join(path.dirname(harness), 'forget.lua');
+  fs.writeFileSync(file, `${HARNESS.slice(0, HARNESS.indexOf('local summary = {}'))}\n${steps}`);
+  const result = spawnSync('lua', [file, CONFIG, ''], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /forgotten 1/);
+});
+
 test('windows moved: Atmos told once, when they are still again; not while held, nor for its own', options, () => {
   const steps = `
 local told = {}

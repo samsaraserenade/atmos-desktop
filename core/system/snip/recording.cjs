@@ -104,20 +104,21 @@ function readRecordingState(dir, { fsImpl = fs, alive = pid => { try { process.k
 
 /**
  * Follows the run folder: `onChange(state)` when a recording starts or stops, and every `everyMs` while one runs (its
- * size grows). Watches the folder (made if missing) and looks again each `everyMs` anyway: a watch can miss.
+ * size grows). Watches the folder (made if missing), and looks again each `idleMs` anyway: a watch can miss.
  * -> { state(), stop() }
  */
-function watchRecording(dir, onChange, { fsImpl = fs, everyMs = 2000, alive } = {}) {
-  let last = { recording: false }, timer = null, watcher = null;
+function watchRecording(dir, onChange, { fsImpl = fs, everyMs = 2000, idleMs = 30000, alive } = {}) {
+  let last = { recording: false }, timer = null, watcher = null, stopped = false;
   const look = () => {
     const now = readRecordingState(dir, { fsImpl, ...(alive ? { alive } : {}) });
     if (now.recording || last.recording || now.starting || last.starting) { last = now; onChange(now); }
+    clearTimeout(timer);
+    timer = stopped ? null : setTimeout(look, now.recording || now.starting || !watcher ? everyMs : idleMs);
+    timer?.unref?.();
   };
   try { fsImpl.mkdirSync(dir, { recursive: true }); watcher = fsImpl.watch(dir, () => look()); } catch { /* the timer still looks */ }
-  timer = setInterval(look, everyMs);
-  timer.unref?.();
   look();
-  return { state: () => last, stop() { clearInterval(timer); try { watcher?.close(); } catch { /* gone */ } } };
+  return { state: () => last, stop() { stopped = true; clearTimeout(timer); try { watcher?.close(); } catch { /* gone */ } } };
 }
 
 module.exports = { SIZES, LIMITS, DEFAULTS, NOT_INSTALLED, readRecordingConf, recordingConfText, createRecording, readRecordingState, watchRecording };

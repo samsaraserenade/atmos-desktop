@@ -36,6 +36,20 @@ test('read from Hyprland: Atmos\'s windows by process, the rest native, most rec
   assert.equal(list[0].monitor, 0, 'its monitor kept (a pinned one left on none reads -1: shell-host.cjs monitorBack)');
 });
 
+test('asked while a read is going: answered by the next one, not the one that had begun', async () => {
+  let reads = 0;
+  const waiting = [];
+  const model = createWindowModel({ readClients: () => { reads += 1; return new Promise(resolve => waiting.push(resolve)); }, selfPid: SELF, resyncDelayMs: 1, warn: () => {} });
+  const first = model.resync(), second = model.resync(), third = model.resync();
+  waiting.shift()([client('0xa')]);
+  await first;
+  await new Promise(setImmediate);
+  assert.equal(reads, 2, 'the two asked meanwhile are one read');
+  waiting.shift()([client('0xb')]);
+  await Promise.all([second, third]);
+  assert.deepEqual(model.list().map(window => window.address), ['0xb']);
+});
+
 test('focus and titles follow events at once; a closed window goes; anything else re-reads', async () => {
   const { model, state } = setup([client('0xa', { focusHistoryID: 0 }), client('0xb', { focusHistoryID: 1, title: 'old' })]);
   await model.resync();

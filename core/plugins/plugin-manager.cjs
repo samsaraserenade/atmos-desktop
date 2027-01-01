@@ -65,7 +65,7 @@ const { checkCompatibility } = require('./plugin-host.cjs');
 const { describePermissions } = require('./plugin-permissions.cjs');
 const { readIndexStore, mediaType, LIMITS: STORE_LIMITS } = require('../sdk/store.cjs');
 const { MANIFEST_FILES, manifestFile, manifestClash } = require('./manifest-file.cjs');
-const { keptRef } = require('../sdk/plugin-refs.mjs');
+const { keptRef, titleOfId } = require('../sdk/plugin-refs.mjs');
 const { isAtmos } = require('./atmos-name.cjs');
 
 const KIND_FOLDER = { plugin: 'plugins', service: 'services' };
@@ -471,9 +471,12 @@ function createPluginManager({
     let core = null;
     let coreSeen = false;
     const featured = [];
-    for (const source of sources()) {
+    // All asked at once (one that doesn't answer keeps only itself waiting); taken in their order.
+    const asked = sources().map(source => ({ source, reading: readSource(source).then(read => ({ read }), error => ({ error })) }));
+    for (const { source, reading } of asked) {
       try {
-        const read = await readSource(source);
+        const { read, error } = await reading;
+        if (error) throw error;
         packages.push(...read.packages);
         for (const id of read.featured || []) if (!featured.includes(id)) featured.push(id);
         if (read.core) coreSeen = true;
@@ -586,7 +589,7 @@ function createPluginManager({
     return normalizeDependencies({ dependencies }).list.map(dep => {
       const key = ref(dep.kind, dep.id);
       const known = best.get(key)?.displayName || present.get(key)?.manifest?.displayName;
-      const name = known || dep.id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+      const name = known || titleOfId(dep.id);
       return { kind: dep.kind, id: dep.id, name, optional: dep.optional, system: present.get(key)?.access === 'system' };
     });
   }
@@ -1048,7 +1051,7 @@ function createPluginManager({
     const kept = new Map([...present].filter(([key]) => !going.has(key)));
     const nameOf = (kind, id) => best.get(ref(kind, id))?.displayName || present.get(ref(kind, id))?.manifest?.displayName
       || pending.find(change => change.kind === kind && change.id === id)?.displayName
-      || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+      || titleOfId(id);
     for (const change of pending) {
       if (change.action !== 'install' || typeof change.staged !== 'string') continue;
       const manifest = readJson(manifestFile(path.join(userData, change.staged)), null);

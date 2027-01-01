@@ -13,6 +13,7 @@
  *   → { start, specs, panelFor, runs, surfaceOf, panelOf, panelIconOf, iconData, freshIcons, refresh }
  */
 const path = require('path');
+const { atQuit } = require('../at-quit.cjs');
 const { ownWindowName, ownWindowId, createPanelWindowHost } = require('./panel-window-host.cjs');
 const { createPanelGeometry } = require('./panel-geometry.cjs');
 const { refOf } = require('../../plugins/plugin-dependencies.cjs');
@@ -328,7 +329,7 @@ function createPanelWindowsMain({
     });
     _opened(_panelWindows);
     app.on('before-quit', () => _panelWindows?.quitting());
-    app.on('will-quit', () => _panelWindows?.stop());
+    atQuit(app, () => _panelWindows?.stop());
     // The apps (Atmos Browser): running from the start, hidden until shown.
     _panelWindows.startResident();
   }

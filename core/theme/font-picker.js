@@ -17,6 +17,7 @@ let _pickers = 0;
  * current(): the chosen id; choose(id). Returns { render }.
  */
 export function mountFontPicker(host, context, { entries, current, choose }) {
+  const view = host.ownerDocument.defaultView; // Settings' own window, not the desktop's
   const listId = `app-font-list-${++_pickers}`;
   host.classList.add('sa-font-picker');
   host.innerHTML = `
@@ -72,12 +73,12 @@ export function mountFontPicker(host, context, { entries, current, choose }) {
   const place = () => {
     const box = button.getBoundingClientRect();
     const width = Math.max(box.width, 260);
-    const left = Math.min(Math.max(8, box.right - width), window.innerWidth - width - 8);
-    const below = window.innerHeight - box.bottom - 12;
+    const left = Math.min(Math.max(8, box.right - width), view.innerWidth - width - 8);
+    const below = view.innerHeight - box.bottom - 12;
     pop.style.width = `${width}px`;
     pop.style.left = `${left}px`;
     if (below >= 220 || below >= box.top) { pop.style.top = `${box.bottom + 4}px`; pop.style.bottom = ''; pop.style.maxHeight = `${Math.min(380, below)}px`; }
-    else { pop.style.top = ''; pop.style.bottom = `${window.innerHeight - box.top + 4}px`; pop.style.maxHeight = `${Math.min(380, box.top - 12)}px`; }
+    else { pop.style.top = ''; pop.style.bottom = `${view.innerHeight - box.top + 4}px`; pop.style.maxHeight = `${Math.min(380, box.top - 12)}px`; }
   };
 
   const pick = id => {
@@ -116,8 +117,8 @@ export function mountFontPicker(host, context, { entries, current, choose }) {
   });
   context.listen(list, 'click', event => pick(event.target.closest('.sa-font-option')?.dataset.id));
   const closeOnResize = () => { if (pop.matches(':popover-open')) pop.hidePopover(); };
-  window.addEventListener('resize', closeOnResize);
-  context.onCleanup(() => { window.removeEventListener('resize', closeOnResize); closeOnResize(); });
+  view.addEventListener('resize', closeOnResize);
+  context.onCleanup(() => { view.removeEventListener('resize', closeOnResize); closeOnResize(); });
 
   render();
   return { render };

@@ -12,7 +12,7 @@
  */
 
 import { keptRef } from '../sdk/plugin-refs.mjs';
-import { cleanOptionValues } from '../launcher/command-list.js';
+import { cleanOptionValues } from '../launcher/option-values.js';
 
 const MAX_STATE_BYTES = 1024 * 1024;
 const MENU_TYPES = new Set([undefined, 'separator', 'heading', 'meta', 'select', 'toggle', 'range', 'number', 'text', 'colors', 'buttons']);

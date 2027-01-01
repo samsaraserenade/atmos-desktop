@@ -134,6 +134,18 @@ test('zip, then extract: one item takes the folder’s place; a bad archive leav
   } finally { done(); }
 });
 
+test('a zip cancelled while its files are still counted stops there, with nothing left', async () => {
+  const { docs, host, done } = setup();
+  try {
+    fs.mkdirSync(path.join(docs, 'many', 'deep'), { recursive: true });
+    fs.writeFileSync(path.join(docs, 'many', 'deep', 'a.txt'), 'a');
+    const running = host.compress(owner, [path.join(docs, 'many')]);
+    const ticks = setInterval(() => host.cancelTool(owner), 0);
+    try { await assert.rejects(running, { code: 'ECANCELED' }); } finally { clearInterval(ticks); }
+    assert.deepEqual(fs.readdirSync(docs), ['many']);
+  } finally { done(); }
+});
+
 test('a see-through picture made a JPG is on white; a long name in any script keeps its letters', { skip: !real && 'needs ffmpeg, bwrap, bsdtar and prlimit' }, async () => {
   const { docs, host, done } = setup();
   const pixel = (file, x) => [...execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', `crop=2:2:${x}:4,format=rgb24`, '-frames:v', '1', '-f', 'rawvideo', 'pipe:1'])].slice(0, 3);

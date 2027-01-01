@@ -300,7 +300,8 @@ test('one that lists: Atmos asks it, shows its last answer meanwhile, and runs t
 });
 
 test('what a plugin sends is cleaned: plain text, known shapes, a few of each', async () => {
-  const { cleanSuggestions, cleanResult, cleanOptionValues } = await load();
+  const { cleanSuggestions, cleanResult } = await load();
+  const { cleanOptionValues } = await import('./option-values.js');
   const cleaned = cleanSuggestions({
     rows: [
       { title: '  <b>General</b>\n room ', sub: 'x'.repeat(300), action: 'Open now please ok', value: 42, complete: ' General\n', danger: 'yes', onclick: 'alert(1)' },

@@ -35,6 +35,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const { isAtmos } = require('./atmos-name.cjs');
+const { titleOfId } = require('../sdk/plugin-refs.mjs');
 const { normalizePermissions } = require('./plugin-permissions.cjs');
 const { windowWishes } = require('./plugin-windows.cjs');
 const { IGNORED_NAMES } = require('./plugin-integrity.cjs');
@@ -186,10 +187,6 @@ function plainLabel(value, fallback) {
   return text || fallback;
 }
 
-function titleCase(id) {
-  return id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-}
-
 /** A relative, forward-slash path inside the plugin, or null. */
 function safeRelative(value) {
   if (typeof value !== 'string' || !value || value.length > 200) return null;
@@ -211,7 +208,7 @@ function describeContributions(entry, files) {
   const declared = manifest.contributes && typeof manifest.contributes === 'object' ? manifest.contributes : null;
   const has = file => files.includes(file);
   const wishes = windowWishes(entry);
-  const baseLabel = plainLabel(manifest.displayName, titleCase(entry.id));
+  const baseLabel = plainLabel(manifest.displayName, titleOfId(entry.id));
   const out = [];
   const add = (surface, def, index) => {
     const entryFile = safeRelative(def?.entry ?? CONVENTIONAL_ENTRY[surface]);
@@ -342,7 +339,7 @@ function describeSlot(entry, files) {
   const popup = safeRelative(def.popup);
   return {
     // Never Atmos's own name: its button is on the same bar.
-    label: [def.label, manifest.displayName].map(name => plainLabel(name, '')).find(name => name && !isAtmos(name)) || titleCase(entry.id),
+    label: [def.label, manifest.displayName].map(name => plainLabel(name, '')).find(name => name && !isAtmos(name)) || titleOfId(entry.id),
     icon: icon && icon.endsWith('.svg') && files.includes(icon) ? icon : null,
     click: def.click === true,
     popup: def.click !== true && popup && popup.endsWith('.js') && files.includes(popup)

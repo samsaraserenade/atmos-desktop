@@ -20,7 +20,7 @@
 -- now at that path; any difference, and it keeps to its one window and says
 -- "log out to finish updating".
 -- (atmosLua is a global so Atmos's `hyprctl eval` and linux/tests/hyprland.test.cjs can read it.)
-atmosLua = { contract = 16 }
+atmosLua = { contract = 17 }
 do
     local info = debug and debug.getinfo and debug.getinfo(1, "S")
     local path = info and type(info.source) == "string" and info.source:match("^@(/.+%.lua)$")
@@ -365,6 +365,7 @@ function atmosScreens.settle()
         end
     end
     atmosScreens.sizes = sizes
+    if atmosGrid then atmosGrid.tell() end
     if #list == 1 and atmosScreens.count <= 1 then atmosScreens.count = 1 return end
     hl.workspace_rule({ workspace = "1", monitor = main.name, default = true })
     hl.workspace_rule({ workspace = "3", monitor = main.name })
@@ -660,12 +661,13 @@ local function realSize(value) return type(value) == "number" and value >= 1 end
 -- A window's place and size with Atmos's bar above it (atmosBars, below:
 -- the compositor draws it outside the window, so Hyprland's own place for the
 -- window is under the bar): { x, y, width, height }, or nil. Windows are
--- maximised, snapped and kept on the screen by this, the bar included.
+-- maximised, snapped and kept on the screen by this, the bar included. Then whether it's a real size (realSize).
 local function outerRect(window)
-    local x, y, w, h = at(window.at, 1), at(window.at, 2), at(window.size, 1), at(window.size, 2)
+    local place, size = window.at, window.size -- (each read makes a table of its own)
+    local x, y, w, h = at(place, 1), at(place, 2), at(size, 1), at(size, 2)
     if not (x and y and w and h) then return nil end
     local top = atmosBars and atmosBars.height(window) or 0
-    return { x = x, y = y - top, width = w, height = h + top }
+    return { x = x, y = y - top, width = w, height = h + top }, realSize(w) and realSize(h)
 end
 -- Something Hyprland hands Lua: its windows, monitors and workspaces are
 -- objects (userdata, LuaMonitor.cpp, LuaWindow.cpp), read like tables but
@@ -852,8 +854,8 @@ function atmosMax.tick()
             end
         elseif window.floating and (window.fullscreen or 0) == 0 and not atmosMax.max[address] and not atmosOwn(window) then
             -- Where it is now (with its bar), for when it's maximised and put back.
-            local r = outerRect(window)
-            if r and realSize(at(window.size, 1)) and realSize(at(window.size, 2)) then
+            local r, sized = outerRect(window)
+            if r and sized then
                 -- Just opened on another screen, bigger than it (an app that remembers the main one's size): fitted to it.
                 local area = not atmosMax.last[address] and not onMain(window) and atmosMax.areaOf(window)
                 if area and (r.width > area.width or r.height > area.height) then
@@ -1016,8 +1018,8 @@ local function snappable(window)
         and not (window.workspace and window.workspace.id == GAMES_WORKSPACE)
 end
 local function rectOf(window)
-    if not (realSize(at(window.size, 1)) and realSize(at(window.size, 2))) then return nil end
-    return outerRect(window)
+    local rect, sized = outerRect(window)
+    return sized and rect or nil
 end
 -- Still where it was snapped to: each edge within SNAP_SLACK of the zone's. A window may not take the zone's size
 -- exactly (a terminal sizing itself to whole cells, an app's least size; 5 Dec, a tester on 2.0.7: Super and the arrows
@@ -1472,6 +1474,15 @@ local function onGrid(value, origin, step) return origin + math.floor((value - o
 -- One gap everywhere, half a step: from the screen's edges and the taskbar, and between windows. So a left or top edge
 -- stands on a line, and a right or bottom one a gap before a line; near the screen's edge, a gap from that.
 local GLIDE_MS, GLIDE_STEP = 110, 8
+function atmosGrid.tell()
+    local bars = atmosBars and atmosBars.compositor()
+    if bars and atmosCanvas and atmosCanvas.tellLines then atmosCanvas.tellLines(bars) end
+end
+-- Settings → Desktop → Windows (hypr.cjs windowGrid).
+function atmosGrid.set(points)
+    atmosGrid.size = points
+    atmosGrid.tell()
+end
 function atmosGrid.fine(window)
     local monitor = window.monitor
     if not object(monitor) then monitor = hl.get_active_monitor() end
@@ -1728,9 +1739,13 @@ function atmosGrid.tick()
     local present = {}
     for _, window in ipairs(windowsNow()) do
         local address = window.address
-        local x, y, w, h = at(window.at, 1), at(window.at, 2), at(window.size, 1), at(window.size, 2)
+        local x, y, w, h
         if window.class == "atmos" and snappable(window) and (window.fullscreen or 0) == 0 and not tostring(window.title):find("^Atmos ")
-            and not atmosMax.max[address] and not atmosSnap.state(window) and x and y and realSize(w) and realSize(h) then
+            and not atmosMax.max[address] and not atmosSnap.state(window) then
+            local place, size = window.at, window.size
+            x, y, w, h = at(place, 1), at(place, 2), at(size, 1), at(size, 2)
+        end
+        if x and y and realSize(w) and realSize(h) then
             present[address] = true
             local key = string.format("%.2f,%.2f %.2fx%.2f", x, y, w, h)
             local still = atmosGrid.seen[address] == key
@@ -1759,18 +1774,28 @@ end
 -- still, to read where they are. Hyprland says nothing of it, and Atmos went by where they last were (31 Dec 2026: the
 -- snap layouts opened below where the button had been).
 atmosMoved = {}
+-- Whether every window in `places` (by address) stands where it does in `others`, and there are no more there.
+local function samePlaces(places, others)
+    if places == others then return true end
+    if not others then return false end
+    for address, rect in pairs(places) do
+        local other = others[address]
+        if not other or other.x ~= rect.x or other.y ~= rect.y or other.width ~= rect.width or other.height ~= rect.height then return false end
+    end
+    for address in pairs(others) do if not places[address] then return false end end
+    return true
+end
 function atmosMoved.tick()
     if atmosSnap.pressed then return end
-    local places = {}
+    local now = {}
     for _, window in ipairs(windowsNow()) do
         local rect = window.address and not roleOf(window) and rectOf(window)
-        if rect then table.insert(places, string.format("%s %.0f,%.0f %.0fx%.0f", window.address, rect.x, rect.y, rect.width, rect.height)) end
+        if rect then now[window.address] = rect end
     end
-    table.sort(places) -- the list goes by what was used last
-    local now = table.concat(places, " ")
-    local still = now == atmosMoved.seen
-    atmosMoved.seen = now
-    if not still or now == atmosMoved.told then return end
+    -- Nothing moved: the last list stands, so it's the one told too.
+    if not samePlaces(now, atmosMoved.seen) then atmosMoved.seen = now return end
+    now = atmosMoved.seen
+    if samePlaces(now, atmosMoved.told) then return end
     local first = atmosMoved.told == nil
     atmosMoved.told = now
     if not first then atmosTell("moved") end
@@ -1903,6 +1928,7 @@ end
 -- of a change (shell-host.cjs).
 function atmosShell.start()
     if atmosShell.timer then return end
+    atmosGrid.tell()
     local found, make = pcall(function() return hl.timer end)
     if not found or type(make) ~= "function" then return end
     local ok, timer = pcall(make, atmosShell.tick, { timeout = 50, type = "repeat" })
@@ -2016,12 +2042,13 @@ hl.on("window.open", function(window)
     -- An app's window takes Backdrop Shadow as it opens, if its app is wired to it.
     if object(window) then atmosShadow.apply(window) end
 end)
--- A window closed: what Atmos said of it is forgotten (atmosWindows,
--- atmosShadow.lit), as Hyprland can give its address to the next window that opens.
+-- A window closed: what's kept of it is forgotten at once, as Hyprland can give its address to the next window that opens.
 hl.on("window.close", function(window)
     if object(window) and window.address then
         local role = atmosWindows[window.address]
-        atmosWindows[window.address] = nil; atmosShadow.lit[window.address] = nil
+        for _, list in ipairs({ atmosWindows, atmosShadow.lit, atmosShell.kept, atmosScreens.strays, atmosSnap.snapped,
+            atmosMax.max, atmosMax.last, atmosMax.pending, atmosMax.square, atmosMax.said,
+            atmosGrid.seen, atmosGrid.tried, atmosGrid.rest, atmosGrid.least }) do list[window.address] = nil end
         -- And what Atmos noted of it at run time (18 Nov): its places as it opened (hypr.cjs placeOnOpen's
         -- atmosOpening: done, placed). Kept, a window
         -- given its address later was taken for placed already: neither placed as it opened nor when Atmos found it.
@@ -2255,10 +2282,11 @@ hl.bind("SUPER + mouse_up", function() superUsed() atmosCanvas.zoom(-1) end)
 --   Super + 0         100 %, the view where it was before it was zoomed out
 --   Super + - / =     out and back in a notch, as the wheel
 -- Zoomed out, a window dragged is moved among the others; a click on it still comes back in to it (zoom.cpp).
--- The window grid's step, for the compositor: a click on a window comes back in to it by whole steps of it (zoom.cpp into).
+-- The window grid's step, for the compositor (as it starts, as it changes, and with the screen's scale): neighbours that
+-- stretch together are this far apart (drag.cpp), and a click on a window comes back in to it by whole steps of it (zoom.cpp into).
 function atmosCanvas.tellLines(bars)
     if type(bars.lines) ~= "function" then return end
-    pcall(bars.lines, atmosGrid.size > 0 and atmosGrid.lines((atmosGrid.fine({}))) or 0)
+    pcall(bars.lines, atmosGrid.size > 0 and atmosGrid.lines((atmosGrid.fine({ monitor = atmosScreens.now() }))) or 0)
 end
 function atmosCanvas.fit()
     -- A fullscreen window covers the canvas: zoomed out under it, there'd be nothing to see.
@@ -2609,7 +2637,7 @@ function atmosSnip.fire(token)
     atmosSnip.pending = nil
     atmosSnip.log(string.format("%s: pointer hidden in the bind; %s; Atmos told (%s-ready)", word,
         held and string.format("the key came up %d ms after it went down, applied then", held) or "no key came up: after Hyprland's cursor tick", word))
-    hl.exec_cmd(CONTROL .. word .. "-ready")
+    atmosTell(word .. "-ready")
     -- Shown again if Atmos never does (an Atmos that ended meanwhile).
     snipTimer(SNIP_SAFETY_MS, function()
         if atmosSnip.hiddenBy == token then

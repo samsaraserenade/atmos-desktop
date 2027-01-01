@@ -273,6 +273,19 @@ test('erase: deletes for good what\'s in the Trash (and its .trashinfo and direc
   assert.equal((await trash.list([{ dir: homeTrash, top: null }])).length, 0);
 });
 
+test('erase, many: the lines of what went are cleared once, by tidySizes', async () => {
+  const { home, trash, homeTrash } = setup();
+  const moved = [];
+  for (const name of ['one', 'two', 'stays']) { const dir = path.join(home, name); fs.mkdirSync(dir); moved.push(await trash.trash(dir, fs.lstatSync(dir))); }
+  await trash.settled();
+  const sizes = () => fs.readFileSync(path.join(homeTrash, 'directorysizes'), 'utf8');
+  for (const { trash: dir, name } of moved.slice(0, 2)) await trash.erase(dir, name, { tidy: false });
+  assert.match(sizes(), /one[^]*two/);
+  await trash.tidySizes(homeTrash);
+  assert.doesNotMatch(sizes(), /one|two/);
+  assert.match(sizes(), /stays/);
+});
+
 test('erase: a file, a link, a damaged entry (no info); refuses names out of files/ and a changed entry', async () => {
   const { home, root, trash, homeTrash } = setup();
   const keep = path.join(root, 'target.txt');

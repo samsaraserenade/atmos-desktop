@@ -14,6 +14,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { atQuit } = require('../at-quit.cjs');
 const { createShellHost } = require('./shell-host.cjs');
 const { lua: hyprLua } = require('../windows/hypr.cjs');
 const { readDisplayConf, readMonitor } = require('../devices/display-scale.cjs');
@@ -61,20 +62,20 @@ function createShellMain({
     // The mark stays while they're on, and goes as Atmos quits as it should: a
     // crash at any point (Chromium ending Atmos in a shell window's frame) is
     // found at the next start, which gives way.
-    app.on('will-quit', () => { _shell?.stop(); _shellGuard.stopped(); });
+    atQuit(app, () => { _shell?.stop(); _shellGuard.stopped(); });
     _switcher.start();
     // Once the screen is known: the work area maximised windows fill (hyprland.lua atmosMax).
     void _shell.start(['taskbar', 'bar', 'switcher', 'flyout']).then(_tellKeptSpace);
     // Clipboard history (Super+V): watched from now on, while it's on.
     _clipboardHistory().start();
-    app.on('will-quit', () => _clipboard()?.stop());
+    atQuit(app, () => _clipboard()?.stop());
     // The panels with windows of their own.
     _panels.start();
     // Your order, for the taskbar as it starts.
     _tellTaskbarApps();
     // Files as the file chooser: its socket.
     void _filesMain.startPicker();
-    app.on('will-quit', () => { void _filesMain.stopPicker(); });
+    atQuit(app, () => { void _filesMain.stopPicker(); });
   }
 
   return { start: _startShell };

@@ -169,6 +169,11 @@ test('zooming out tells the compositor the window grid\'s step, 0 with it off: a
   assert.match(answers.at(-1), /^error 0(\.0)?$/);
 });
 
+test('the window grid chosen: the compositor told its step at once, not at the next zoom (neighbours stretch together by it)', { skip: !lua && 'no lua' }, () => {
+  const answers = run([...SETUP, 'eval hl.atmos.lines = function(step) lines = step end', 'eval atmosGrid.set(128)', say('tostring(lines)')]);
+  assert.match(answers.at(-1), /^error 128(\.0)?$/);
+});
+
 test('Super+Tab from a game (on its own workspace, 3): back to the canvas; with a fullscreen window over it: nothing', { skip: !lua && 'no lua' }, () => {
   const setup = [...SETUP, "eval hl.atmos.fit = function() said = 'fit' return true end; hl.dsp.focus = function(to) return to end; hl.dispatch = function(to) went = to.workspace end"];
   const on = (workspace, more = '') => [`eval said, went = nil, nil; hl.get_active_workspace = function() return { id = ${workspace}${more} } end`, 'key SUPER + Tab', say('tostring(said) .. " " .. tostring(went)')];

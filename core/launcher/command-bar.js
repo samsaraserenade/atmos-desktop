@@ -32,9 +32,10 @@
  * has been in the list a moment.
  */
 import {
-  PLACEHOLDER, SETTINGS_PAGES, POWER_COMMANDS, suggest, findRows, cleanSuggestions, cleanResult, cleanOptionValues, parseCommand,
+  PLACEHOLDER, SETTINGS_PAGES, POWER_COMMANDS, suggest, findRows, cleanSuggestions, cleanResult, parseCommand,
   textFromPlugin, ownCommand, choosableForUser as choosableFor, mergeFollow, appsByUse, openedNow,
 } from './command-list.js';
+import { cleanOptionValues } from './option-values.js';
 import { registerCoreStateNamespace, scheduleSave } from '../shared/persist.js';
 import { activatePanelPlugin, getActivePanelPluginId, isWindowedPanel, listPanelPlugins } from '../desktop/panel-registry.js';
 import { getAppFont, getAppTheme, getThemeColours, listAppFonts, listAppThemes, setAppFont, setAppTheme, setThemeColour } from '../theme/appearance.js';
@@ -90,22 +91,26 @@ let fontList = null;
 let scaleChoices = null;
 let appList = null; // the installed apps (Linux): typed by name, Enter starts one
 function readSettingsLists() {
-  window.atmosCore?.apps?.list?.().then(list => { appList = Array.isArray(list) ? list : null; if (open) paint(); }, () => {});
-  listAppFonts().then(list => { fontList = list; if (open) paint(); }, () => {});
-  window.atmosCore?.display?.get?.().then(reply => {
-    scaleChoices = reply?.ok ? { choices: (reply.choices || []).map(choice => ({ percent: choice.percent, label: `${choice.percent}%` })), current: reply.current ?? null } : null;
-    if (open) paint();
-  }, () => { scaleChoices = null; });
+  return Promise.all([
+    window.atmosCore?.apps?.list?.().then(list => { appList = Array.isArray(list) ? list : null; if (open) paint(); }, () => {}),
+    listAppFonts().then(list => { fontList = list; if (open) paint(); }, () => {}),
+    window.atmosCore?.display?.get?.().then(reply => {
+      scaleChoices = reply?.ok ? { choices: (reply.choices || []).map(choice => ({ percent: choice.percent, label: `${choice.percent}%` })), current: reply.current ?? null } : null;
+      if (open) paint();
+    }, () => { scaleChoices = null; }),
+  ]);
 }
 // rev/output's and rev/volume's facts (sound.cjs), in the Atmos session
 // on Linux: read as the bar opens, the last ones standing until the new ones come.
 let audio = null;
 function readAudio() {
   const tray = window.atmosCore?.tray;
-  if (!tray) { audio = null; return; }
+  if (!tray) { audio = null; return Promise.resolve(); }
   audio ??= { outputs: null, volume: null };
-  tray.outputs().then(list => { audio = { ...audio, outputs: Array.isArray(list) ? list : [] }; if (open) paint(); }, () => { audio = { ...audio, outputs: [] }; if (open) paint(); });
-  tray.volume().then(value => { audio = { ...audio, volume: value || null }; if (open) paint(); }, () => {});
+  return Promise.all([
+    tray.outputs().then(list => { audio = { ...audio, outputs: Array.isArray(list) ? list : [] }; if (open) paint(); }, () => { audio = { ...audio, outputs: [] }; if (open) paint(); }),
+    tray.volume().then(value => { audio = { ...audio, volume: value || null }; if (open) paint(); }, () => {}),
+  ]);
 }
 // rev/find (fast search): the last answer ({ query, rows, matched, capped, problems, hidden } or { query, error }), and what's being asked.
 let found = null;
@@ -289,17 +294,31 @@ function listState() {
   };
 }
 
-function paint() {
-  if (!open) return;
-  const sources = extensionCommandSources(previousFocus);
-  const result = suggest(input.value, {
-    panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources, fetched, prefer: preferred,
+/** What suggest() matches a line against, as it is now; the bar adds the plugins' commands and what `find` found. */
+function facts({ sources = [], fetched = null, prefer = null, found = null } = {}) {
+  return {
+    panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources, fetched, prefer,
     power: true, terminal: terminalAvailable(), files: filesAvailable(), screenshot: screenshotAvailable(),
     restack: inShell,
     themes: { list: listAppThemes(), current: getAppTheme() }, colours: getThemeColours(), fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
     apps: appList ? { list: appList } : null,
     found, audio,
-  });
+  };
+}
+
+/** The `wallpaper` command's `target` to the wallpaper (core/system/wallpaper/boot.js); its answer comes in `said` and `now`. */
+function tellWallpaper(target) {
+  const adjust = /^adjust:([a-z]+):([+-]?\d{1,3})$/.exec(target || '');
+  const action = adjust ? 'adjust' : ['choose', 'next', 'paste'].includes(target) ? target : 'choose';
+  const detail = { action, ...(adjust && { input: adjust[1], amount: adjust[2] }), said: null };
+  window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail }));
+  return detail;
+}
+
+function paint() {
+  if (!open) return;
+  const sources = extensionCommandSources(previousFocus);
+  const result = suggest(input.value, facts({ sources, fetched, prefer: preferred, found }));
   if (result.parsed.command?.name === 'find' && !result.parsed.command.source) scheduleFind(result.parsed.args.trim());
   // The command a row chose stands while its name does.
   if (preferred && result.parsed.name !== preferred.name) preferred = null;
@@ -548,11 +567,7 @@ function run({ command, target }, go = false) {
     // had it, so the keyboard isn't handed back first.
     const where = barRect();
     closeBar({ restoreFocus: target !== 'paste' });
-    const adjust = /^adjust:([a-z]+):([+-]?\d{1,3})$/.exec(target || '');
-    const action = adjust ? 'adjust' : ['choose', 'next', 'paste'].includes(target) ? target : 'choose';
-    const detail = adjust ? { action, input: adjust[1], amount: adjust[2], said: null } : { action, said: null };
-    window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail }));
-    Promise.resolve(detail.said).then(said => { if (said) flash(said, where); }, () => {});
+    Promise.resolve(tellWallpaper(target).said).then(said => { if (said) flash(said, where); }, () => {});
     return;
   }
   // An installed app: Core starts it (main.js apps:launch; Hyprland, on Hyprland).
@@ -907,18 +922,8 @@ async function orderWindows(target) {
  */
 async function runTyped(text) {
   // What the bar reads as it opens, read now (the apps typed by name, the fonts, the scale, the sound).
-  readSettingsLists();
-  readAudio();
-  if (!appList) appList = await window.atmosCore?.apps?.list?.().then(list => (Array.isArray(list) ? list : null), () => null) ?? null;
-  if (!fontList) fontList = await listAppFonts().catch(() => null);
-  const result = suggest(String(text).replace(/^rev\//i, ''), {
-    panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources: [], fetched: null, prefer: null,
-    power: true, terminal: terminalAvailable(), files: filesAvailable(), screenshot: screenshotAvailable(),
-    restack: inShell,
-    themes: { list: listAppThemes(), current: getAppTheme() }, colours: getThemeColours(), fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
-    apps: appList ? { list: appList } : null,
-    found: null, audio,
-  });
+  await Promise.all([readSettingsLists(), readAudio()]);
+  const result = suggest(String(text).replace(/^rev\//i, ''), facts());
   const row = result.rows.find(item => item.enter);
   if (!row) return { ok: false, text: `Nothing matches “${text}”` };
   const step = row.enter;
@@ -928,13 +933,10 @@ async function runTyped(text) {
     // The wallpaper says whether it changed (core/system/wallpaper/boot.js: what went wrong, or nothing): waited for,
     // so "done" means done.
     if (step.run.command === 'wallpaper') {
-      const adjust = /^adjust:([a-z]+):([+-]?\d{1,3})$/.exec(step.run.target || '');
-      const action = adjust ? 'adjust' : ['choose', 'next', 'paste'].includes(step.run.target) ? step.run.target : 'choose';
-      const detail = adjust ? { action, input: adjust[1], amount: adjust[2], said: null } : { action, said: null };
-      window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail }));
+      const detail = tellWallpaper(step.run.target);
       const said = await Promise.resolve(detail.said).catch(error => error?.message || 'The wallpaper didn’t change');
-      if (said || (adjust && !detail.now)) return { ok: false, text: String(said || 'The wallpaper didn’t change') };
-      return { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : action === 'next' ? 'The next wallpaper' : row.title.replace(/^Wallpaper: /, 'Wallpaper ') };
+      if (said || (detail.action === 'adjust' && !detail.now)) return { ok: false, text: String(said || 'The wallpaper didn’t change') };
+      return { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : detail.action === 'next' ? 'The next wallpaper' : row.title.replace(/^Wallpaper: /, 'Wallpaper ') };
     }
     if (step.run.command === 'sort') return orderWindows(step.run.target);
     run(step.run, undefined);

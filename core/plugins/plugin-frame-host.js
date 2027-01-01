@@ -28,6 +28,7 @@ import { openMenu, closeOpenMenu, openMenuOwner } from '../shared/context-menu.j
 import {
   registerPanelPlugin, unregisterPanelPlugin, activatePanelPlugin, isPanelPluginRegistered, ensureDefaultPanelPlugin,
 } from '../desktop/panel-registry.js';
+import { titleOfId } from '../sdk/plugin-refs.mjs';
 import { channelMessage } from '../sdk/midi-filter.mjs';
 import { surfaceDocument } from '../desktop/surface-document.js';
 import { registerSettingsPanel, unregisterSettingsPanel } from '../settings/settings-registry.js';
@@ -84,8 +85,9 @@ const _services = {
   get: target => _exposed.get(target),
   has: target => _exposed.has(target),
   set(target, value) {
-    _exposed.set(target, value);
-    for (const resolve of _serviceWaiters.get(target) || []) resolve(value);
+    const service = _countedService(target, value);
+    _exposed.set(target, service);
+    for (const resolve of _serviceWaiters.get(target) || []) resolve(service);
     _serviceWaiters.delete(target);
   },
   delete: target => _exposed.delete(target),
@@ -103,8 +105,10 @@ function _remoteService(target, caller) {
   };
 }
 
+/** A service whose calls count as its frame being at work, whoever makes them (it isn't put to sleep meanwhile). */
 function _countedService(target, service) {
   return {
+    owner: service.owner,
     methods: service.methods,
     call: (method, args, caller) => {
       const controller = _controllerForPlugin(target);
@@ -116,7 +120,7 @@ function _countedService(target, service) {
 
 /** The service `target` exposes, for `caller`: here, or through the relay. */
 function _serviceFor(target, caller) {
-  if (_exposed.has(target)) return Promise.resolve(_countedService(target, _exposed.get(target)));
+  if (_exposed.has(target)) return Promise.resolve(_exposed.get(target));
   // A sleeping boot frame that exposes this service comes back for the call.
   const boot = _bootFrames.get(target);
   if (boot?.asleep) {
@@ -651,7 +655,7 @@ function _replaceState(extension, value, from, tag = null) {
   const record = _stateFor(extension), before = record.value;
   record.value = structuredClone(value);
   _writeState(key(extension));
-  _broadcast(key(extension), 'state', structuredClone(record.value), from);
+  _broadcast(key(extension), 'state', record.value, from); // (each frame's message is a copy)
   // Its frames in the other windows hear it too (the main process tells only
   // those that speak for it; `tag`: the change was one of theirs, so not its sender).
   if (_inShellDesktop) relayPush('state', { ref: key(extension), value: _plainCopy(record.value), tag });
@@ -944,7 +948,7 @@ async function _wallpaperSummary(owner = null) {
 function _commandLabel(ref) {
   const clean = _displayName(ref).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
   const id = String(ref).split(':')[1] || String(ref);
-  return clean || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+  return clean || titleOfId(id);
 }
 
 const USED_RECENTLY_MS = 5000;
@@ -970,7 +974,7 @@ function _displayName(ref) {
   const declared = extension?.manifest?.displayName;
   if (typeof declared === 'string' && declared.trim()) return declared.trim();
   const id = String(ref).split(':')[1] || String(ref);
-  return id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+  return titleOfId(id);
 }
 
 /**
@@ -1493,7 +1497,7 @@ function _createFrame(extension, surface, container, options = {}) {
       current = handle;
       sleeping = false;
       if (_sleepPolicy.get(sleepKey)) _sleepPolicy.wake(sleepKey);
-      else _sleepPolicy.register({ key: sleepKey, extension: extensionKey, surface: surface.type, visible: controller.isVisible(), focused: controller.isFocused() });
+      else register();
       _refreshFrameVisibility();
       waking = handle.ready.then(() => { waking = null; return true; }, () => { waking = null; return false; });
       return waking;
@@ -1523,6 +1527,13 @@ function _createFrame(extension, surface, container, options = {}) {
     return handle;
   }
 
+  // Known to the sleep policy, with what may already keep it awake.
+  function register() {
+    _sleepPolicy.register({ key: sleepKey, extension: extensionKey, surface: surface.type, visible: controller.isVisible(), focused: controller.isFocused() });
+    if (surface.sleeps === false) controller.setBusy('stays', true);
+    if (_sounding) controller.setBusy('sound', true);
+  }
+
   _frameControllers.set(sleepKey, controller);
   // Waits to be asked: nothing is made until it wakes.
   if (options.asleep) {
@@ -1532,9 +1543,7 @@ function _createFrame(extension, surface, container, options = {}) {
   }
   current = mount();
   initialReady = current.ready;
-  _sleepPolicy.register({ key: sleepKey, extension: extensionKey, surface: surface.type, visible: controller.isVisible(), focused: controller.isFocused() });
-  if (surface.sleeps === false) controller.setBusy('stays', true);
-  if (_sounding) controller.setBusy('sound', true);
+  register();
   _refreshFrameVisibility();
   return controller;
 }

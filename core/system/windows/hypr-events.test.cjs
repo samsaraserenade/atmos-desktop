@@ -23,11 +23,12 @@ test('the events the window model uses, as Hyprland writes them', () => {
   assert.deepEqual(parseEvent('urgent>>55aa01'), { type: 'urgent', address: '0x55aa01' });
 });
 
-test('a monitor added or gone: its output, either form (25 Oct 2026: the shell\'s windows left on no monitor after one came back)', () => {
+test('a monitor added or gone: its output, once (25 Oct 2026: the shell\'s windows left on no monitor after one came back)', () => {
   assert.deepEqual(parseEvent('monitoradded>>HDMI-A-1'), { type: 'monitor', change: 'added', output: 'HDMI-A-1' });
-  assert.deepEqual(parseEvent('monitoraddedv2>>1,HDMI-A-1,GIGA-BYTE TECHNOLOGY CO., LTD. M28U'), { type: 'monitor', change: 'added', output: 'HDMI-A-1' });
   assert.deepEqual(parseEvent('monitorremoved>>HDMI-A-1'), { type: 'monitor', change: 'removed', output: 'HDMI-A-1' });
-  assert.deepEqual(parseEvent('monitorremovedv2>>0,HDMI-A-1,M28U'), { type: 'monitor', change: 'removed', output: 'HDMI-A-1' });
+  // Hyprland says each a second time, as v2.
+  assert.equal(parseEvent('monitoraddedv2>>1,HDMI-A-1,GIGA-BYTE TECHNOLOGY CO., LTD. M28U'), null);
+  assert.equal(parseEvent('monitorremovedv2>>0,HDMI-A-1,M28U'), null);
 });
 
 test('the screen you\'re on now, as the pointer or the keyboard goes to another', () => {

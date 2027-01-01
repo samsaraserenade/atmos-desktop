@@ -30,17 +30,16 @@ export function unregisterBootHook(id) {
 }
 
 /**
- * Run every registered boot hook once, sequentially, in ascending `order`
- * (ties broken by registration order — Map preserves insertion order, and
- * Array#sort is stable). A hook that throws or rejects is logged and
+ * Run every registered boot hook once, in ascending `order`: those of one order together (a plugin that doesn't
+ * answer keeps none of the others waiting), the next once they're done. A hook that throws or rejects is logged and
  * skipped; it does not stop the rest of startup.
  */
 export async function runBootHooks(ctx) {
-  const ordered = [..._hooks.entries()].sort(
-    (a, b) => (a[1].order ?? 0) - (b[1].order ?? 0)
-  );
-  for (const [id, def] of ordered) {
-    if (_started.has(id)) continue;
+  const orders = [...new Set([..._hooks.values()].map(def => def.order ?? 0))].sort((a, b) => a - b);
+  for (const order of orders) await Promise.all([..._hooks].filter(([, def]) => (def.order ?? 0) === order).map(runHook));
+
+  async function runHook([id, def]) {
+    if (_started.has(id)) return;
     _started.add(id);
     const inherited = ctx && typeof ctx === 'object' ? ctx : {};
     const scope = createLifecycleScope(id, 'boot', { ...inherited, app: ctx });

@@ -20,22 +20,6 @@ const { Worker, isMainThread, parentPort, workerData } = require('worker_threads
 const PACKAGE_EXTENSION = '.atmos';
 const LIMITS = Object.freeze({ entries: 20000, entryBytes: 512 * 1024 * 1024, totalBytes: 2 * 1024 * 1024 * 1024 });
 
-let crcTable = null;
-function crc32(buffer) {
-  if (typeof zlib.crc32 === 'function') return zlib.crc32(buffer) >>> 0;
-  if (!crcTable) {
-    crcTable = new Uint32Array(256);
-    for (let n = 0; n < 256; n += 1) {
-      let c = n;
-      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      crcTable[n] = c >>> 0;
-    }
-  }
-  let crc = 0xffffffff;
-  for (const byte of buffer) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
 // A part Windows would read as something else: a reserved device name (with
 // any extension), or one ending in a dot or space (Windows drops them, so
 // "a.js." would be written as "a.js", beside or over a hashed file).
@@ -74,7 +58,7 @@ function writePackage(files) {
     const deflated = zlib.deflateRawSync(data, { level: 9 });
     const useDeflate = deflated.length < data.length;
     const body = useDeflate ? deflated : data;
-    const crc = crc32(data);
+    const crc = zlib.crc32(data);
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
@@ -160,7 +144,7 @@ function readPackage(buffer, limits = LIMITS, onEntry = null) {
     const body = buffer.subarray(dataAt, dataAt + compressedSize);
     if (body.length !== compressedSize) throw new Error(`Package entry ${name} is truncated`);
     const data = method === 8 ? zlib.inflateRawSync(body, { maxOutputLength: Math.max(size, 1) }) : Buffer.from(body);
-    if (data.length !== size || crc32(data) !== crc) throw new Error(`Package entry ${name} is corrupt`);
+    if (data.length !== size || zlib.crc32(data) !== crc) throw new Error(`Package entry ${name} is corrupt`);
     if (onEntry) onEntry({ name, data });
     else out.push({ name, data });
   }

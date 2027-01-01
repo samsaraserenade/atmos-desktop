@@ -1,6 +1,7 @@
 /**
  * Settings → Plugins as a store: cards, a plugin's page, their pictures.
  */
+import { titleOfId } from '../sdk/plugin-refs.mjs';
 import { view, manager } from './state.js';
 import { extensionLabel, extensionIconHtml, FALLBACK_ICON, formatSize } from './controls.js';
 import { creatorOf, UNTRUSTED, installedCardHtml, isSlotOnly, foldedLine } from './cards.js';
@@ -75,7 +76,7 @@ export function storeItem(key) {
   const publisher = pkg && !pkg.community && pkg.publisher === 'atmos' ? 'Atmos' : (pkg?.publisher || pkg?.repo || '');
   return {
     key, kind, id, installed, pkg,
-    name: installed ? extensionLabel(installed) : (pkg.displayName || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')),
+    name: installed ? extensionLabel(installed) : (pkg.displayName || titleOfId(id)),
     line: (typeof manifest?.description === 'string' && manifest.description) || pkg?.description || '',
     about: (typeof manifest?.about === 'string' && manifest.about.trim()) || store?.about || '',
     links: _ownLinks(manifest?.links) || store?.links || {},

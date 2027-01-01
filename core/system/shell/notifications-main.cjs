@@ -11,6 +11,7 @@
  *   → { present, dismiss, appNotifications }
  */
 const path = require('path');
+const { atQuit } = require('../at-quit.cjs');
 const { createAppNotifications } = require('./app-notifications.cjs');
 
 function createNotificationsMain({
@@ -41,7 +42,7 @@ function createNotificationsMain({
     browser: () => { for (const [panel, spec] of _panelWindowSpecs()) if (spec.web) return { panel, name: spec.label, icon: spec.icon }; return null; },
     openPanel: id => void _panelWindows()?.open(id),
   });
-  app.on('will-quit', () => _appNotifications.stop());
+  atQuit(app, () => _appNotifications.stop());
 
   return { present: _presentNotification, dismiss: _dismissNotification, appNotifications: _appNotifications };
 }

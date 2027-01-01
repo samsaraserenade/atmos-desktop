@@ -141,4 +141,4 @@ function cropRgb(frame, { x, y, width, height }) {
   return out;
 }
 
-module.exports = { encodePng, encodePngOnWorkers, encodeBand, cropRgb };
+module.exports = { chunk, encodePng, encodePngOnWorkers, encodeBand, cropRgb };

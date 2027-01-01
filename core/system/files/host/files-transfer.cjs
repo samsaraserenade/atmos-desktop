@@ -90,11 +90,11 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
     try { return await fsp.lstat(fsPath(where)); } catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   };
 
-  // Files and bytes under an entry, symlinks not followed, capped.
-  async function count(root) {
+  // Files and bytes under an entry, symlinks not followed, capped, until `stopped()`.
+  async function count(root, stopped = () => false) {
     let files = 0, bytes = 0, walked = 0;
     const stack = [root];
-    while (stack.length && walked < MAX_COUNTED) {
+    while (stack.length && walked < MAX_COUNTED && !stopped()) {
       const where = stack.pop();
       walked++;
       const stat = await lstatOrNull(where);
@@ -253,7 +253,7 @@ function createTransfers({ fsp, spawn, policy, paths, trash, procIo, fsTypeOf = 
     const counted = new Map();
     for (const item of record.items) {
       const sameDrive = record.mode === 'move' && item.device === record.intoDevice;
-      const size = item.folder && !sameDrive ? (await count(item.from)).bytes : sameDrive ? 0 : item.size;
+      const size = item.folder && !sameDrive ? (await count(item.from, () => job.cancelled)).bytes : sameDrive ? 0 : item.size;
       counted.set(item, size);
       total.bytes += size;
     }
