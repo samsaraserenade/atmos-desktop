@@ -119,6 +119,47 @@ export async function renderMonitor(host) {
 }
 
 /**
+ * Appearance → Windows' first row, in the session: windows' edges lit by the pointer (the compositor's src/atmos/rim.cpp),
+ * told at once. Off, or one of edge-light-presets.cjs's styles. `card` is that section's.
+ */
+export async function renderEdgeLight(card) {
+  const display = window.atmosCore?.display;
+  const state = display ? await display.get().catch(() => ({ ok: false })) : { ok: false };
+  if (!state.ok || !card?.isConnected) return;
+  const host = card.ownerDocument.createElement('div');
+  host.className = 'sa-row sm-display-edge-light';
+  host.innerHTML = `<span class="sa-label">Edge light</span>
+        <span class="sa-control"><span class="sa-segmented" role="radiogroup" aria-label="Edge light">${[{ id: '', label: 'Off' }, ...(state.edgeLightStyles || [])].map(style => {
+          const on = style.id === '' ? state.edgeLight !== true : state.edgeLight === true && style.id === state.edgeLightStyle;
+          return `<button type="button" role="radio" data-edge-light="${escapeHtml(style.id)}" aria-checked="${on}"${on ? ' class="active"' : ''}>${escapeHtml(style.label)}</button>`;
+        }).join('')}</span></span>`;
+  card.prepend(host);
+  const lightButtons = [...host.querySelectorAll('[data-edge-light]')];
+  const pressLight = () => {
+    for (const button of lightButtons) {
+      const on = button.dataset.edgeLight === '' ? state.edgeLight !== true : state.edgeLight === true && button.dataset.edgeLight === state.edgeLightStyle;
+      button.classList.toggle('active', on);
+      button.setAttribute('aria-checked', String(on));
+    }
+  };
+  for (const button of lightButtons) button.addEventListener('click', async () => {
+    const id = button.dataset.edgeLight;
+    lightButtons.forEach(item => { item.disabled = true; });
+    if (id && id !== state.edgeLightStyle) {
+      const styled = await display.setEdgeLightStyle?.(id);
+      if (styled?.ok) state.edgeLightStyle = id;
+    }
+    const wanted = id !== '';
+    if (wanted !== (state.edgeLight === true)) {
+      const result = await display.setEdgeLight?.(wanted);
+      if (result?.ok) state.edgeLight = wanted;
+    }
+    lightButtons.forEach(item => { item.disabled = false; });
+    pressLight();
+  });
+}
+
+/**
  * Settings → Desktop, in the session: the taskbar's switches (display-scale.cjs keeps them, as the scale) and the
  * clipboard history (only with the shell's windows, where its flyout is), into `host`.
  */
@@ -134,8 +175,6 @@ export async function renderDesktopSession(host) {
       <div class="sa-card">
       <div class="sa-row sm-display-autohide"><span class="sa-label">Hide automatically</span>
         <span class="sa-control">${toggleHtml(state.autohide === true, 'Hide the taskbar automatically')}</span></div>
-      ${keepers.map(app => `<div class="sa-row sm-display-keeps" data-id="${escapeHtml(app.id)}"><span class="sa-label">Keep ${escapeHtml(app.label)} running when closed</span>
-        <span class="sa-control">${toggleHtml(app.stays, `Keep ${app.label} running when closed`)}</span></div>`).join('')}
       <div class="sa-row sm-display-shell-restart" hidden><span class="sa-label">Needs a restart</span>
         <span class="sa-control"><button type="button" class="sa-btn">Restart Atmos</button></span></div>
       </div>
@@ -143,11 +182,13 @@ export async function renderDesktopSession(host) {
     <section class="sa-section">
       <div class="sa-heading">Windows</div>
       <div class="sa-card">
-      <div class="sa-row sm-display-window-grid" title="Hold Alt to leave a window where it is"><span class="sa-label">Snap to grid</span>
+      <div class="sa-row sm-display-window-grid"><span class="sa-label">Snap to grid</span>
         <span class="sa-control"><span class="sa-segmented" role="radiogroup" aria-label="Snap to grid">${[[0, 'Off'], [16, '16'], [32, '32'], [64, '64'], [128, '128']].map(([points, label]) => {
           const on = points === (state.windowGrid || 0);
           return `<button type="button" role="radio" data-window-grid="${points}" aria-checked="${on}"${on ? ' class="active"' : ''}>${label}</button>`;
         }).join('')}</span></span></div>
+      ${keepers.map(app => `<div class="sa-row sm-display-keeps" data-id="${escapeHtml(app.id)}"><span class="sa-label">Keep ${escapeHtml(app.label)} running when closed</span>
+        <span class="sa-control">${toggleHtml(app.stays, `Keep ${app.label} running when closed`)}</span></div>`).join('')}
       </div>
     </section>
     <section class="sa-section">
@@ -157,16 +198,6 @@ export async function renderDesktopSession(host) {
         <span class="sa-control"><button type="button" class="sa-btn sm-notify-try">Try it</button>${toggleHtml(true, 'Show notifications')}</span></div>
       <div class="sa-row sm-notify-sound"><span class="sa-label">Sound</span>
         <span class="sa-control">${toggleHtml(false, 'A sound with each notification')}</span></div>
-      </div>
-    </section>
-    <section class="sa-section">
-      <div class="sa-heading">Glass</div>
-      <div class="sa-card">
-      <div class="sa-row sm-display-edge-light"><span class="sa-label">Edge light</span>
-        <span class="sa-control"><span class="sa-segmented" role="radiogroup" aria-label="Edge light">${[{ id: '', label: 'Off', about: 'No light on windows\' edges' }, ...(state.edgeLightStyles || [])].map(style => {
-          const on = style.id === '' ? state.edgeLight !== true : state.edgeLight === true && style.id === state.edgeLightStyle;
-          return `<button type="button" role="radio" data-edge-light="${escapeHtml(style.id)}" title="${escapeHtml(style.about || '')}" aria-checked="${on}"${on ? ' class="active"' : ''}>${escapeHtml(style.label)}</button>`;
-        }).join('')}</span></span></div>
       </div>
     </section>
     <section class="sa-section sm-display-clipboard" hidden>
@@ -227,32 +258,6 @@ export async function renderDesktopSession(host) {
       item.classList.toggle('active', item === button);
       item.setAttribute('aria-checked', String(item === button));
     });
-  });
-  // Edge light:
-  // windows' edges lit by the pointer (the compositor's src/atmos/rim.cpp), told at once. One row since 17 Dec: Off, or one of edge-light-presets.cjs's
-  // styles (Ambient, White), the switch and the style's list gone.
-  const lightButtons = [...host.querySelectorAll('[data-edge-light]')];
-  const pressLight = () => {
-    for (const button of lightButtons) {
-      const on = button.dataset.edgeLight === '' ? state.edgeLight !== true : state.edgeLight === true && button.dataset.edgeLight === state.edgeLightStyle;
-      button.classList.toggle('active', on);
-      button.setAttribute('aria-checked', String(on));
-    }
-  };
-  for (const button of lightButtons) button.addEventListener('click', async () => {
-    const id = button.dataset.edgeLight;
-    lightButtons.forEach(item => { item.disabled = true; });
-    if (id && id !== state.edgeLightStyle) {
-      const styled = await display.setEdgeLightStyle?.(id);
-      if (styled?.ok) state.edgeLightStyle = id;
-    }
-    const wanted = id !== '';
-    if (wanted !== (state.edgeLight === true)) {
-      const result = await display.setEdgeLight?.(wanted);
-      if (result?.ok) state.edgeLight = wanted;
-    }
-    lightButtons.forEach(item => { item.disabled = false; });
-    pressLight();
   });
   // The taskbar a window of its own, always (29 Oct: its switch cut). Restarting turns it on where it was off, and tries
   // it again where it gave way this login (shell-guard.cjs).

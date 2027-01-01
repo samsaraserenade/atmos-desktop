@@ -50,7 +50,7 @@ export function mountColourPicker(input, context) {
   pop.innerHTML = `
     <div class="sa-colour-area" role="slider" tabindex="0" aria-label="Saturation and brightness"><span class="sa-colour-dot"></span></div>
     <input type="range" class="sa-colour-hue" min="0" max="360" step="1" aria-label="Hue">
-    <div class="sa-colour-row"><input type="text" class="sa-colour-text" aria-label="Hex" maxlength="9" autocomplete="off" spellcheck="false"><button type="button" class="sa-colour-dropper" title="Pick from the screen" aria-label="Pick from the screen" hidden>${DROPPER_ICON}</button></div>`;
+    <div class="sa-colour-row"><input type="text" class="sa-colour-text" aria-label="Hex" maxlength="9" autocomplete="off" spellcheck="false"><button type="button" class="sa-colour-dropper" aria-label="Pick from the screen" hidden>${DROPPER_ICON}</button></div>`;
   input.closest('.sa-colour').after(pop);
   input.setAttribute('aria-haspopup', 'dialog');
   const area = pop.querySelector('.sa-colour-area');

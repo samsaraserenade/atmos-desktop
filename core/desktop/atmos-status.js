@@ -3,7 +3,7 @@
  * the mouse's back button do. The taskbar has no Settings or Plugins button,
  * so what they'd say is a dot on the Atmos button: a newer Atmos, or in the
  * negative colour a plugin that needs you (an approval, an update, a
- * failure), said on hover. With the shell's windows the taskbar is a window of
+ * failure). With the shell's windows the taskbar is a window of
  * its own, told by shell-link.js (onAtmosDot); otherwise it's in this page.
  */
 function toggleSettings() {
@@ -31,7 +31,6 @@ function renderAtmosDot() {
     brand.classList.toggle('has-update', atmosDot.state === 'update');
     brand.classList.toggle('has-attention', atmosDot.state === 'attention');
     const name = brand.querySelector('.sidebar-footer-name');
-    name?.setAttribute('title', said || 'Launcher (Super)');
     name?.setAttribute('aria-label', said ? `Atmos: ${said}` : 'Atmos: launcher');
   }
   for (const fn of atmosDotListeners) fn(atmosDot);

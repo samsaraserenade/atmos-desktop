@@ -164,13 +164,13 @@ async function header(page) {
         const name = bar.querySelector('.sidebar-footer-name').getBoundingClientRect();
         return {
           labels: buttons.map(button => button.textContent.trim()).filter(Boolean),
-          titles: buttons.map(button => button.title),
+          titles: buttons.map(button => button.getAttribute('aria-label')),
           pills: buttons.map(button => getComputedStyle(button, '::after').content !== 'none'),
           active: buttons.map(button => button.classList.contains('active')),
           wordmarkOff: Math.abs((name.top + name.height / 2) - mid),
         };
       });
-      check('panels as icons only, each named on hover', look.labels.length === 0 && look.titles.every(Boolean) && look.titles.length === 3, look);
+      check('panels as icons only, each named for a screen reader, no tooltips', look.labels.length === 0 && look.titles.every(Boolean) && look.titles.length === 3, look);
       check('a pill under the one showing, and only it', JSON.stringify(look.pills) === JSON.stringify(look.active), look);
       check('ATMOS alone, on the bar\'s midline', look.wordmarkOff <= 0.5, look);
       const live = await page.evaluate(() => {

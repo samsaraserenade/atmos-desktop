@@ -220,7 +220,7 @@ export interface TaskbarSlot {
   text?: string | number;
   /** A smaller line under it, at most 32. */
   sub?: string | number;
-  /** Its tooltip, at most 200. */
+  /** What a screen reader says for it, at most 200. */
   title?: string;
   /** SDK 1.27: a small picture right of the text, square: a png, jpeg or webp data: URL of at most 96 KB. */
   image?: string | null;

@@ -64,12 +64,12 @@ bar.setAttribute('role', 'toolbar');
 bar.setAttribute('aria-label', 'Taskbar');
 bar.innerHTML = `
   <div class="taskbar-start">
-  <div class="sidebar-footer-brand"><span class="sidebar-footer-name" role="button" tabindex="0" title="Launcher (Super)" aria-label="Atmos: launcher">ATMOS</span></div>
+  <div class="sidebar-footer-brand"><span class="sidebar-footer-name" role="button" tabindex="0" aria-label="Atmos: launcher">ATMOS</span></div>
   <div class="taskbar-tray" data-side="left"><div class="taskbar-panels" data-tray="apps" role="tablist" aria-label="Open windows"></div></div>
   </div>
   <div class="taskbar-tray" data-side="centre"></div>
   <div class="taskbar-tray" data-side="right"></div>
-  <button type="button" class="taskbar-show-desktop" title="Show desktop" aria-label="Show desktop"></button>`;
+  <button type="button" class="taskbar-show-desktop" aria-label="Show desktop"></button>`;
 const tray = bar.querySelector('.taskbar-tray[data-side="right"]');
 for (const slot of TRAY_ORDER) {
   const element = document.createElement('span');
@@ -82,12 +82,11 @@ document.body.append(bar);
 const entriesHost = bar.querySelector('.taskbar-panels');
 const wordmark = bar.querySelector('.sidebar-footer-name');
 wordmark.addEventListener('click', () => link?.send('command-bar'));
-/** What Settings has to say (a newer Atmos, a plugin that needs you): a dot on the Atmos button, said on hover. */
+/** What Settings has to say (a newer Atmos, a plugin that needs you): a dot on the Atmos button. */
 function showDot({ state = null, said = '' } = {}) {
   const brand = bar.querySelector('.sidebar-footer-brand');
   brand.classList.toggle('has-attention', state === 'attention');
   brand.classList.toggle('has-update', state === 'update');
-  wordmark.title = said || 'Launcher (Super)';
   wordmark.setAttribute('aria-label', said ? `Atmos: ${said}` : 'Atmos: launcher');
 }
 wordmark.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); link?.send('command-bar'); } });
@@ -131,7 +130,7 @@ function render() {
     if (entries.some(entry => entry.key === key)) continue;
     entries.push({ key, html: `
     <button type="button" class="taskbar-entry is-background" role="tab" aria-selected="false"
-      data-kind="background-app" data-id="${escapeHtml(app.id)}" data-key="${escapeHtml(key)}" title="${escapeHtml(`${app.label} · running in the background`)}" aria-label="${escapeHtml(app.label)}, running in the background"
+      data-kind="background-app" data-id="${escapeHtml(app.id)}" data-key="${escapeHtml(key)}" aria-label="${escapeHtml(app.label)}, running in the background"
       aria-description="Middle-click to quit">
       <span class="taskbar-entry-icon" aria-hidden="true">${imageIcon(app.icon, { mono: true, fallback: taskbarIcon('window') })}</span>
     </button>` });
@@ -146,8 +145,7 @@ function render() {
   if (html !== drawn) { entriesHost.innerHTML = html; drawn = html; }
   const elements = entriesHost.querySelectorAll('.taskbar-entry[data-key]');
   for (const [index, { label }] of arranged.entries()) {
-    if (label === undefined || elements[index].title === label) continue;
-    elements[index].title = label;
+    if (label === undefined || elements[index].getAttribute('aria-label') === label) continue;
     elements[index].setAttribute('aria-label', label);
   }
 }

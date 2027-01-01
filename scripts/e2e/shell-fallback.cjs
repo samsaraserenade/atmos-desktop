@@ -121,9 +121,9 @@ const waitShell = async app => { for (let i = 0; i < 100; i++) { const found = s
         const detail = toast?.querySelector('.atmos-toast-detail');
         const cut = detail ? getComputedStyle(detail).whiteSpace === 'nowrap' : null;
         toast?.querySelector('.atmos-toast-text')?.click();
-        return { title: detail?.title || '', cut, unfolded: detail ? getComputedStyle(detail).whiteSpace !== 'nowrap' : null };
+        return { title: detail?.textContent || '', cut, unfolded: detail ? getComputedStyle(detail).whiteSpace !== 'nowrap' : null };
       });
-      check('…its whole reason shown on hover (its title) and unfolded on a click', /bar window/.test(notice.title) && notice.title.length > 40 && notice.cut === true && notice.unfolded === true, notice);
+      check('…its whole reason unfolded on a click', /bar window/.test(notice.title) && notice.title.length > 40 && notice.cut === true && notice.unfolded === true, notice);
       await page.screenshot({ path: path.join(out, 'fallback.png') }).catch(() => {});
     });
 

@@ -110,7 +110,7 @@ fs.writeFileSync(path.join(ghost, 'settings.js'), "document.body.innerHTML = '<d
     return window.__atmos.wallpaper.get().then(summary => ({ canRestore: summary.canRestore, mode: summary.mode }));
   });
   await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsMenu());
-  await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item[title="Appearance"]')?.click());
+  await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item[data-page="__appearance__"]')?.click());
   r.wallpaperRow = await until(() => page.evaluate(() => {
     const status = document.querySelector('.wallpaper-image-status')?.textContent;
     const restore = document.querySelector('.wallpaper-restore');

@@ -37,7 +37,7 @@ export function closePanel(id) {
 }
 
 /**
- * Icons only, as Windows' taskbar: the name on hover, a pill under the one
+ * Icons only, as Windows' taskbar: a pill under the one
  * showing. A panel's own icon (its plugin's), else the set's.
  */
 function render() {
@@ -45,7 +45,7 @@ function render() {
   if (!host) return;
   host.innerHTML = taskbarEntries().map(entry => `
     <button type="button" class="taskbar-entry${entry.active ? ' active' : ''}" role="tab" aria-selected="${entry.active}"
-      data-kind="${entry.kind}" data-id="${escapeHtml(entry.id)}" title="${escapeHtml(entry.label)}"
+      data-kind="${entry.kind}" data-id="${escapeHtml(entry.id)}"
       aria-label="${escapeHtml(entry.label)}" aria-description="Middle-click or right-click to close">
       <span class="taskbar-entry-icon" aria-hidden="true">${entry.icon || taskbarIcon('panel')}</span>
     </button>`).join('');

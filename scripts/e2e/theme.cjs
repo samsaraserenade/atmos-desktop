@@ -87,7 +87,7 @@ async function launch() {
 
     // No see-through window: nothing in Settings → Appearance or on the page's bridge for it.
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsMenu());
-    await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item[title="Appearance"]')?.click());
+    await page.evaluate(() => document.querySelector('#settings-menu .sm-nav-item[data-page="__appearance__"]')?.click());
     let settings = null;
     for (let tries = 0; tries < 50 && !settings; tries++) {
       settings = await page.evaluate(() => {

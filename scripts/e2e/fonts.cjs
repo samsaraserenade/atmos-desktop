@@ -73,7 +73,7 @@ async function drawnWith(page, selector) {
   const appFont = page => page.evaluate(() => document.documentElement.style.getPropertyValue('--app-font-family').trim());
   const openAppearance = async page => {
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).toggleSettingsMenu());
-    await page.locator('#settings-menu .sm-nav-item[title="Appearance"]').click();
+    await page.locator('#settings-menu .sm-nav-item[data-page="__appearance__"]').click();
     await page.waitForSelector('#app-font-button', { timeout: 10000 });
     await new Promise(resolve => setTimeout(resolve, 700));
     await page.waitForFunction(() => document.querySelector('#app-font-button').textContent !== 'Default', null, { timeout: 10000 }).catch(() => {});
@@ -184,7 +184,7 @@ async function drawnWith(page, selector) {
         fs.copyFileSync(file, copy);
         await page.setInputFiles('#app-font-file', copy);
         await page.waitForFunction(() => /^[✓!]$/.test(document.querySelector('#app-font-import').textContent), null, { timeout: 30000 });
-        return page.evaluate(() => { const button = document.querySelector('#app-font-import'); const said = { ok: button.textContent === '✓', title: button.title }; button.textContent = '+'; return said; });
+        return page.evaluate(() => { const button = document.querySelector('#app-font-import'); const said = { ok: button.textContent === '✓', title: button.closest('.sa-row').querySelector('.sa-label small').textContent }; button.textContent = '+'; return said; });
       };
       const refused = await importFont(tooBig, 'Emoji.ttf');
       check('past 10 MB refused, saying so', !refused.ok && /max 10MB/.test(refused.title), refused);

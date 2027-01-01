@@ -1059,7 +1059,7 @@ function removeTree(root) {
       check('\u2026Esc: Files at that folder', closed.viewers === 0 && closed.here === 'From elsewhere', closed);
       // A song: played in its row; opened again, still playing. From the launcher (files <path>) too; what isn't there, said.
       execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=440:d=60', path.join(outside, 'd song.mp3')]);
-      const heard = () => files.evaluate(() => ({ row: document.querySelector('.files-item.files-playing')?.title ?? null, said: navigator.mediaSession.metadata?.title ?? null, paused: !!document.querySelector('.files-item.files-playing.files-paused'), here: document.querySelector('.files-crumb[aria-current]')?.textContent, view: document.querySelector('.files-view')?.textContent.slice(0, 300) }));
+      const heard = () => files.evaluate(() => ({ row: document.querySelector('.files-item.files-playing')?.dataset.name ?? null, said: navigator.mediaSession.metadata?.title ?? null, paused: !!document.querySelector('.files-item.files-playing.files-paused'), here: document.querySelector('.files-crumb[aria-current]')?.textContent, view: document.querySelector('.files-view')?.textContent.slice(0, 300) }));
       openOutside('d song.mp3');
       const played = await waitFor(heard, value => value.row === 'd song.mp3' && value.said === 'd song', 60);
       details.outsideSong = played;

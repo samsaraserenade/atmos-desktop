@@ -192,7 +192,7 @@ function plantHome(home) {
     const loaded = await waitFor(() => files.evaluate(() => [...document.querySelectorAll('.files-item img')].filter(img => img.complete && img.naturalWidth > 0).length), n => n >= 12, 150, 200);
     const layout = await files.evaluate(() => ({
       columns: !!document.querySelector('.files-columns') && getComputedStyle(document.querySelector('.files-columns')).display !== 'none',
-      rows: [...document.querySelectorAll('.files-item')].map(el => ({ name: el.title, h: el.getBoundingClientRect().height, y: Math.round(el.getBoundingClientRect().top), size: el.querySelector('.files-col-size')?.textContent || '', nw: el.querySelector('img')?.naturalWidth || 0 })),
+      rows: [...document.querySelectorAll('.files-item')].map(el => ({ name: el.dataset.name, h: el.getBoundingClientRect().height, y: Math.round(el.getBoundingClientRect().top), size: el.querySelector('.files-col-size')?.textContent || '', nw: el.querySelector('img')?.naturalWidth || 0 })),
       gone: document.querySelectorAll('.files-section-label, .files-zoom, .files-details, .files-hero').length,
     }));
     await files.screenshot({ path: path.join(out, '03-one-view.png') });
@@ -292,10 +292,10 @@ function plantHome(home) {
     fs.writeFileSync(mimeapps, '[Default Applications]\nimage/bmp=stand-in-pictures.desktop\nimage/jpeg=atmos-viewer.desktop\n');
     execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=blue:s=64x64', '-frames:v', '1', path.join(trip, 'zz-other.bmp')]);
     const viewerUp = () => files.evaluate(() => !!document.querySelector('.files-viewer'));
-    await files.locator('.files-item[title="zz-other.bmp"]').first().dblclick();
+    await files.locator('.files-item[data-name="zz-other.bmp"]').first().dblclick();
     const handed = await waitFor(async () => (fs.existsSync(openedWith) ? fs.readFileSync(openedWith, 'utf8').trim() : ''), Boolean, 50, 100);
     const viewerAfter = await viewerUp();
-    await files.locator('.files-item[title="p01-1600x1000.jpg"]').first().dblclick();
+    await files.locator('.files-item[data-name="p01-1600x1000.jpg"]').first().dblclick();
     const ours = await waitFor(viewerUp, Boolean, 50, 100);
     await files.keyboard.press('Escape'); await waitFor(async () => !await viewerUp(), Boolean, 50, 100);
     check('a picture opens in its type\'s default app: another one where it\'s set, else Files\' own viewer', handed === path.join(trip, 'zz-other.bmp') && !viewerAfter && ours && fs.readFileSync(openedWith, 'utf8').trim() === handed, { handed, viewerAfter, ours });
@@ -353,7 +353,7 @@ function plantHome(home) {
       });
       const pickIn = text => files.locator('.files-convert .files-choice label', { hasText: text }).first().click();
       const openConvert = async (name, sized) => {
-        await files.locator(`.files-item[title="${name}"]`).first().click();
+        await files.locator(`.files-item[data-name="${name}"]`).first().click();
         return waitFor(convertNow, now => now?.of === name && now.sizes[0] === sized, 60, 100);
       };
       await files.locator('[data-act="preview"]').click();
@@ -389,8 +389,8 @@ function plantHome(home) {
       const odd = await openConvert('clip-wide.mp4', 'Full');
       check('…a video the window can\'t play: its sizes by name', odd.sizes.join() === 'Full,1080p,720p,480p', odd);
       await files.keyboard.press('Escape');
-      await files.locator('.files-item[title="p01-1600x1000.jpg"]').first().click();
-      await files.locator('.files-item[title="p02-900x1600.jpg"]').first().click({ modifiers: ['Control'] });
+      await files.locator('.files-item[data-name="p01-1600x1000.jpg"]').first().click();
+      await files.locator('.files-item[data-name="p02-900x1600.jpg"]').first().click({ modifiers: ['Control'] });
       const two = await waitFor(convertNow, now => now?.sizes[0] === 'Full' && now.format === 'JPEG', 60, 100);
       await pickIn('Half');
       const both = await convertNow();
@@ -400,7 +400,7 @@ function plantHome(home) {
     }
 
     // F2 on a row.
-    await files.locator('.files-item[title="notes.txt"]').first().click();
+    await files.locator('.files-item[data-name="notes.txt"]').first().click();
     await files.keyboard.press('F2');
     const chosen = await waitFor(() => files.evaluate(() => document.querySelector('.files-rename')?.selectionEnd), value => value === 5, 40, 100);
     await files.keyboard.type('ideas');
@@ -459,11 +459,11 @@ function plantHome(home) {
     await files.keyboard.press('Enter');
     await waitFor(() => files.evaluate(() => document.querySelectorAll('.files-item').length), n => n > 0 && n < 8, 60, 100);
     // The song's row is its player (21 Dec): opened, it plays there, in place of its date, size and type.
-    const row = name => files.locator(`.files-item[title="${name}"]`).first();
+    const row = name => files.locator(`.files-item[data-name="${name}"]`).first();
     const playing = () => files.evaluate(() => {
       const row = document.querySelector('.files-item.files-playing'), away = document.querySelector('.files-away');
       const [at, bar, length] = ['.files-song-at', '.files-song-bar', '.files-song-length'].map(part => row?.querySelector(part));
-      return { row: row?.title || null, paused: !!row?.classList.contains('files-paused'), at: at?.textContent, length: length?.textContent,
+      return { row: row?.dataset.name || null, paused: !!row?.classList.contains('files-paused'), at: at?.textContent, length: length?.textContent,
         filled: bar ? bar.firstElementChild.getBoundingClientRect().width / bar.getBoundingClientRect().width : null,
         columns: row ? [...row.querySelectorAll('.files-col-modified, .files-col-size, .files-col-type')].filter(cell => cell.offsetWidth).length : null,
         rows: document.querySelectorAll('.files-playing').length, away: away.hidden ? null : away.textContent.trim(), dialog: document.querySelector('.files-dialog h2')?.textContent || null };
@@ -734,7 +734,7 @@ function plantHome(home) {
     await files.keyboard.press('Escape');
     // A folder's star: into Places and out again.
     const inPlaces = () => files.evaluate(() => [...document.querySelectorAll('.files-place')].some(el => el.textContent === 'Music'));
-    const star = async label => { await files.locator('.files-item[title^="Music"]').first().click({ button: 'right' }); await files.locator(`.files-menu .ctx-button[aria-label="${label}"]`).waitFor({ timeout: 4000 }); await sleep(250); await files.screenshot({ path: path.join(out, `18-star-${label.split(' ')[0]}.png`) }); await files.locator(`.files-menu .ctx-button[aria-label="${label}"]`).click(); };
+    const star = async label => { await files.locator('.files-item[data-name^="Music"]').first().click({ button: 'right' }); await files.locator(`.files-menu .ctx-button[aria-label="${label}"]`).waitFor({ timeout: 4000 }); await sleep(250); await files.screenshot({ path: path.join(out, `18-star-${label.split(' ')[0]}.png`) }); await files.locator(`.files-menu .ctx-button[aria-label="${label}"]`).click(); };
     await files.locator('.files-place', { hasText: 'Home' }).click();
     await star('Add to Places');
     const starred = await waitFor(inPlaces, Boolean, 40, 100);

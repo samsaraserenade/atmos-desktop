@@ -188,7 +188,7 @@ export function createView(host, handlers) {
     element._item = item;
     const kind = kindOf(item);
     element.dataset.kind = kind;
-    element.title = item.title || displayOf(item.name);
+    element.dataset.name = item.title || displayOf(item.name);
     // A thumbnail (made in the sandbox, served by token) where there is one, else the kind's icon.
     const icon = `<span class="files-icon${thumb ? ' files-has-thumb' : ''}">${thumb ? '<img class="files-thumb" alt="" draggable="false">' : kindIcon(kind)}${kind === 'audio' && handlers.onSongPlay ? `<button type="button" class="files-song-play" tabindex="-1" aria-label="Play or pause">${UI.play}${UI.pause}</button>` : ''}</span>`;
     element.innerHTML = `<span class="files-cell files-col-name"><span class="files-grab" draggable="true">${icon}<span class="files-name"></span><span class="files-sub"></span></span></span><span class="files-cell files-col-folder"></span><span class="files-cell files-col-modified"></span><span class="files-cell files-col-size"></span><span class="files-cell files-col-type"></span>`;

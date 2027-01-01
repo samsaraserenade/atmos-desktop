@@ -45,7 +45,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
   panel.setAttribute('aria-label', 'Preview');
   panel.hidden = true;
   panel.innerHTML = `
-    <div class="files-preview-edge" title="Drag to resize"></div>
+    <div class="files-preview-edge"></div>
     <div class="files-preview-head"></div>
     <div class="files-preview-body"></div>`;
   host.append(panel);
@@ -238,7 +238,6 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
       row.innerHTML = `<span class="files-icon">${kindIcon(M.kindOf(item))}</span><span class="files-name"></span><span class="files-inside-size"></span>`;
       row.dataset.kind = M.kindOf(item);
       row.querySelector('.files-name').textContent = M.displayOf(item.name);
-      row.title = M.displayOf(item.name);
       if (!M.isFolder(item)) row.querySelector('.files-inside-size').textContent = M.formatSize(item.size);
       row.addEventListener('click', () => subject.openInside(item));
       list.append(row);

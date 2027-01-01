@@ -14,7 +14,7 @@
  * not in `screens`, or that one unplugged: on the main screen's taskbar)
  *
  * What a slot says is data, never markup: `text`, a smaller `sub` under it,
- * `title` for its tooltip, `image` a small picture after them (a song's
+ * `title` what a screen reader says, `image` a small picture after them (a song's
  * cover), `dim` for what's there but resting, `tone` ('up' or 'down') the smaller
  * line in the theme's gain or loss colour. The taskbar is told at once, but
  * at most every TELL_MS however often it's said.

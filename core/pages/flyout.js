@@ -49,7 +49,7 @@ function windows(data) {
   root.classList.add('taskbar-window-list');
   root.setAttribute('aria-label', data.title);
   root.innerHTML = `<div class="taskbar-popover-title">${escapeHtml(data.title)}</div>${data.windows.map(window => `
-    <button type="button" class="taskbar-window-item${window.active ? ' active' : ''}${window.minimised ? ' is-minimised' : ''}" data-address="${escapeHtml(window.address)}" title="${escapeHtml(window.label)}">
+    <button type="button" class="taskbar-window-item${window.active ? ' active' : ''}${window.minimised ? ' is-minimised' : ''}" data-address="${escapeHtml(window.address)}">
       <span class="taskbar-entry-icon" aria-hidden="true">${imageIcon(window.icon, { mono: window.mono === true, fallback: taskbarIcon('window') })}</span>
       <span class="taskbar-window-title">${escapeHtml(window.label)}</span>
     </button>`).join('')}`;
@@ -73,14 +73,14 @@ function clipboardItem(item) {
   const content = item.kind === 'image'
     ? (typeof item.image === 'string' && PICTURE.test(item.image) ? `<img class="clipboard-picture" src="${item.image}" alt="Picture">` : '<span class="clipboard-text is-note">Picture</span>')
     : item.secret === true
-      ? `<span class="clipboard-text is-secret" title="Looks like a password: shown masked, forgotten a minute after it was copied unless pinned">${escapeHtml(String(item.text ?? ''))}</span>`
+      ? `<span class="clipboard-text is-secret">${escapeHtml(String(item.text ?? ''))}</span>`
       : `<span class="clipboard-text">${escapeHtml(String(item.text ?? ''))}${item.more ? '…' : ''}</span>`;
   return `
     <div class="clipboard-item${item.pinned ? ' is-pinned' : ''}" data-id="${id}">
-      <button type="button" class="clipboard-paste" data-paste="${id}" role="option" title="Paste">${content}</button>
+      <button type="button" class="clipboard-paste" data-paste="${id}" role="option">${content}</button>
       <span class="clipboard-actions">
-        <button type="button" class="clipboard-action" data-pin="${id}" aria-pressed="${item.pinned === true}" title="${item.pinned ? 'Unpin' : 'Pin: kept through Clear all and restarts'}">${taskbarIcon('pin')}</button>
-        <button type="button" class="clipboard-action" data-remove="${id}" title="Delete">${taskbarIcon('trash')}</button>
+        <button type="button" class="clipboard-action" data-pin="${id}" aria-pressed="${item.pinned === true}" aria-label="${item.pinned ? 'Unpin' : 'Pin: kept through Clear all and restarts'}">${taskbarIcon('pin')}</button>
+        <button type="button" class="clipboard-action" data-remove="${id}" aria-label="Delete">${taskbarIcon('trash')}</button>
       </span>
     </div>`;
 }

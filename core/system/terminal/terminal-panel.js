@@ -144,10 +144,10 @@ function renderTabs() {
   const buttons = tabs.map(tab => `
     <div class="terminal-tab${tab === active ? ' active' : ''}${tab.asks ? ' asks' : ''}" role="tab" aria-selected="${tab === active}">
       <span class="terminal-tab-icon"${tab.asks ? ' role="img" aria-label="Wants you"' : ''}>${ICON}</span>
-      <button type="button" class="terminal-tab-name" data-tab="${tab.id}" title="${escapeHtml(tab.title)}">${escapeHtml(tabLabel(tab))}</button>
-      <button type="button" class="terminal-tab-close" data-close="${tab.id}" aria-label="Close" title="Close (Ctrl+W)">${CLOSE}</button>
+      <button type="button" class="terminal-tab-name" data-tab="${tab.id}">${escapeHtml(tabLabel(tab))}</button>
+      <button type="button" class="terminal-tab-close" data-close="${tab.id}" aria-label="Close">${CLOSE}</button>
     </div>`).join('');
-  tabsEl.innerHTML = `${buttons}<button type="button" class="terminal-tab-new" aria-label="New terminal" title="New terminal (Ctrl+Shift+T)">${PLUS}</button>`;
+  tabsEl.innerHTML = `${buttons}<button type="button" class="terminal-tab-new" aria-label="New terminal">${PLUS}</button>`;
   tabsEl.querySelector('.terminal-tab-new').addEventListener('click', () => { void newTab(); });
 }
 
@@ -158,7 +158,6 @@ function retitle(tab, title) {
   const name = tabsEl.querySelector(`[data-tab="${tab.id}"]`);
   if (!name) return; // drawn with the strip
   name.textContent = tabLabel(tab);
-  name.title = title;
 }
 
 function fitActive() {

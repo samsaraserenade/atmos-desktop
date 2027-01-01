@@ -3,7 +3,7 @@
  * This computer, in the main process: Settings → System's About, Storage, Default apps
  * (system-about.cjs) and Updates (system-updates.cjs).
  *
- *   createComputerMain({ electron, page, ROLE, runProgram, answer, appCatalog, openInFiles, runInTerminal })
+ *   createComputerMain({ electron, page, ROLE, runProgram, answer, appCatalog, runInTerminal })
  *     page, ROLE   the gate every channel is registered through
  *     answer       devices-main.cjs's: a call's result as { ok, ... } or { ok: false, error }
  */
@@ -15,7 +15,7 @@ const { createSystemUpdates, ensureDbWith } = require('./system-updates.cjs');
 
 function createComputerMain({
   electron, page: _page, ROLE, runProgram: _runProgram, answer: _answer,
-  appCatalog: _appCatalog, openInFiles: _openInFiles, runInTerminal: _runInTerminal,
+  appCatalog: _appCatalog, runInTerminal: _runInTerminal,
 }) {
 
   // About this PC, its drives, and the default apps (system-about.cjs, 19 Dec).
@@ -36,13 +36,6 @@ function createComputerMain({
   const _aboutAnswer = call => _answer(() => call(_systemAbout()));
   _page.handle('system:about:get', [ROLE.desktop], () => _aboutAnswer(about => about.about()));
   _page.handle('system:storage:get', [ROLE.desktop], () => _aboutAnswer(about => about.storage()));
-  // Shown in Files: only a drive the list has now (never a path the page names freely).
-  _page.handle('system:storage:open', [ROLE.desktop], (_event, target) => _aboutAnswer(async about => {
-    const { drives = [] } = await about.storage();
-    if (typeof target !== 'string' || !drives.some(drive => drive.target === target)) return { error: 'That drive isn’t here any more' };
-    await _openInFiles(target);
-    return { done: true };
-  }));
   // Arch's updates (system-updates.cjs, 20 Dec): checked in a package database of Atmos's own; Update runs
   // `sudo pacman -Syu` in a new Terminal tab, never when pacman's dry run said it would break Atmos.
   let _systemUpdatesMade = null;

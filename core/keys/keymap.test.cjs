@@ -122,7 +122,7 @@ test('Settings lists the desktop\'s keys and Atmos\'s in one section, nothing tw
   const titles = sections => sections.map(section => section.title);
   const session = settingsShortcutSections();
   assert.deepEqual(titles(session), ['Shortcuts'], 'no app\'s keys: they\'re its own to show');
-  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+Shift+R', 'Super+V', 'Super+S', 'Super+E', 'Ctrl+Shift+Esc', 'Super+L', 'Alt+Tab', 'Alt+F4', 'Super+Drag', 'Super+Wheel, Super+-, Super+=', 'Super+Tab, Super+A', 'Super+0, Esc', 'Ctrl+Alt+Delete', 'Ctrl+R', 'Esc']);
+  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+Shift+R', 'Super+V', 'Super+S', 'Super+E', 'Ctrl+Shift+Esc', 'Super+L', 'Alt+Tab', 'Alt+F4', 'Super+Drag', 'Alt+Drag', 'Super+Wheel, Super+-, Super+=', 'Super+Tab, Super+A', 'Super+0, Esc', 'Ctrl+Alt+Delete', 'Ctrl+R', 'Esc']);
   const labels = session[0].rows.map(row => row.label);
   assert.equal(new Set(labels).size, labels.length);
 });

@@ -64,7 +64,6 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
   toggle.className = 'files-tool files-code-toggle';
   toggle.innerHTML = UI.outline;
   toggle.setAttribute('aria-label', 'Outline');
-  toggle.title = 'Outline';
   bar.insertBefore(toggle, bar.querySelector('.files-text-save'));
 
   // ── Markdown, formatted ──
@@ -78,7 +77,6 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
     format.className = 'files-tool files-code-toggle';
     format.innerHTML = UI.formatted;
     format.setAttribute('aria-label', 'Formatted');
-    format.title = 'Formatted, or its text to change';
     toggle.before(format);
     format.addEventListener('click', () => { formatted = !reading; read(formatted); focus(); });
   }
@@ -204,7 +202,6 @@ export function openCode({ look, area, bar, name, like = area.value, diff = null
       row.className = 'files-code-entry';
       row.dataset.kind = entry.kind;
       row.tabIndex = -1;
-      row.title = `${entry.name}\nLine ${numberOf(entry.line).toLocaleString()}, ${count.toLocaleString()} ${count === 1 ? 'line' : 'lines'}`;
       row.style.setProperty('--depth', Math.min(entry.depth + (sectioned && entry.kind !== 'section' ? 1 : 0), 5));
       const share = count / (entry.kind === 'section' ? longestSection : longestOther);
       row.style.setProperty('--size', share < 0.04 ? 0 : share.toFixed(3)); // a speck says nothing

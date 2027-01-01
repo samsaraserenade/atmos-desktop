@@ -49,10 +49,10 @@ export function openViewer({ api, items, start, first, quick = false, onClose = 
     <div class="files-viewer-bar">
       <span class="files-viewer-name"></span>
       <span class="files-viewer-count"></span>
-      <button type="button" class="files-viewer-close" aria-label="Close (Esc)" title="Close (Esc)">${UI.close}</button>
+      <button type="button" class="files-viewer-close" aria-label="Close (Esc)">${UI.close}</button>
     </div>
-    <button type="button" class="files-viewer-step files-viewer-prev" aria-label="Previous" title="Previous (←)">${UI.back}</button>
-    <button type="button" class="files-viewer-step files-viewer-next" aria-label="Next" title="Next (→)">${UI.forward}</button>
+    <button type="button" class="files-viewer-step files-viewer-prev" aria-label="Previous">${UI.back}</button>
+    <button type="button" class="files-viewer-step files-viewer-next" aria-label="Next">${UI.forward}</button>
     <div class="files-viewer-error" hidden></div>`;
   doc.body.append(overlay);
   const stage = overlay.querySelector('.files-viewer-stage');

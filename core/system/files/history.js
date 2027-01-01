@@ -89,7 +89,6 @@ export function openHistory({ api, path, name, look, bar, area, code }) {
     when.textContent = stop?.when ? whenLabel(stop.when) : '';
     plus.textContent = stop?.added ? `+${stop.added.toLocaleString()}` : '';
     minus.textContent = stop?.removed ? `−${stop.removed.toLocaleString()}` : '';
-    caption.title = words.textContent;
     caption.hidden = !stop;
     box.classList.toggle('is-telling', !!stop);
     strip.classList.toggle('is-looking', chosen !== null);

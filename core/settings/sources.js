@@ -50,7 +50,7 @@ function _sourceCardHtml(source) {
         <div class="sm-icon">${source.community ? _SOURCE_REPO_ICON : web ? _SOURCE_WEB_ICON : _SOURCE_FOLDER_ICON}</div>
         <div class="sm-card-text">
           <div class="sm-card-name">${escapeHtml(title)}${origin ? ` <span class="sm-source-tag">${origin}</span>` : ''}</div>
-          <div class="sm-card-detail" title="${escapeHtml(source.location)}">${escapeHtml(where)}</div>
+          <div class="sm-card-detail">${escapeHtml(where)}</div>
         </div>
         <span class="sm-source-state ${state}"${state === 'error' ? ` title="${escapeHtml(source.error || '')}"` : ''}><i class="sm-source-dot ${state}"></i>${escapeHtml(label)}</span>
         ${source.origin === 'user' ? '<button type="button" class="sm-trust-secondary" data-manager-action="remove-source">Remove</button>' : ''}
@@ -68,7 +68,7 @@ function _devFolderCardHtml(folder) {
         <div class="sm-icon">${_SOURCE_FOLDER_ICON}</div>
         <div class="sm-card-text">
           <div class="sm-card-name">${escapeHtml(title)} <span class="sm-source-tag">Developing</span></div>
-          <div class="sm-card-detail" title="${escapeHtml(folder)}">${escapeHtml(folder)}</div>
+          <div class="sm-card-detail">${escapeHtml(folder)}</div>
         </div>
         <button type="button" class="sm-trust-secondary" data-manager-action="forget-dev-folder"${manager.busy.has('devfolder') ? ' disabled' : ''}>Remove</button>
       </div>

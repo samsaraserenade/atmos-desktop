@@ -52,12 +52,10 @@ for (const button of document.querySelectorAll('.panel-titlebar-buttons button[d
 // the top edge), Esc or F11 puts it back as a window.
 const maximiseButton = document.querySelector('.panel-titlebar-buttons [data-action="maximise"]');
 let mode = 'window';
-const MAXIMISE_TITLE = 'Maximise (Ctrl+click: full screen)';
 function showMode(next) {
   mode = next;
   if (next === 'window') delete document.documentElement.dataset.chrome; else document.documentElement.dataset.chrome = next;
   document.documentElement.removeAttribute('data-chrome-peek');
-  maximiseButton.title = next === 'window' ? MAXIMISE_TITLE : 'Back to a window (Esc)';
   maximiseButton.setAttribute('aria-label', next === 'window' ? 'Maximise' : 'Back to a window');
 }
 showMode('window');

@@ -372,7 +372,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
     },
     storage: {
       get: () => ipcRenderer.invoke('system:storage:get'),
-      open: target => ipcRenderer.invoke('system:storage:open', String(target ?? '')),
     },
     defaults: {
       get: () => ipcRenderer.invoke('system:defaults:get'),

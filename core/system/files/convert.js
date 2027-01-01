@@ -109,7 +109,6 @@ export function createConvert({ items, kind, onConvert, onEscape = () => {} }) {
     // Too long, its beginning is cut: the size and the format at its end are what's being chosen.
     const end = one ? /(?: \([^()]*\))?\.[^.]+$/.exec(text).index : text.length;
     to.replaceChildren(...[text.slice(0, end), text.slice(end)].map(part => Object.assign(document.createElement('span'), { textContent: part })));
-    to.title = text;
     return { format, size: at, label };
   }
   element.addEventListener('submit', event => { event.preventDefault(); const chosen = draw(); if (chosen) onConvert(chosen); });

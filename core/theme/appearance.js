@@ -784,7 +784,7 @@ function _syncOnStateLoaded(context, fn) {
 const THEME_COLOUR_ROWS = Object.freeze([['tint', 'Accent'], ['positive', 'Positive'], ['negative', 'Negative']]);
 // Back to the mode's.
 const RESET_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3.2 2.4v2.8H6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const _colourRow = (id, label) => _row(label, `<button type="button" class="sa-colour-reset" id="app-colour-${id}-reset" title="Reset" aria-label="Reset ${escapeHtml(label.toLowerCase())}" hidden>${RESET_ICON}</button>
+const _colourRow = (id, label) => _row(label, `<button type="button" class="sa-colour-reset" id="app-colour-${id}-reset" aria-label="Reset ${escapeHtml(label.toLowerCase())}" hidden>${RESET_ICON}</button>
   <span class="sa-colour-hex" id="app-colour-${id}-value"></span>
   <label class="sa-colour"><input type="color" id="app-colour-${id}" aria-label="${escapeHtml(label)}"></label>`);
 /** A colour row's colour as the theme itself has it. */
@@ -805,8 +805,8 @@ export function mountLookControls(body, context) {
       _row('Mode', _segmented('app-mode', 'Mode', [['dark', 'Dark'], ['light', 'Light'], ['amoled', 'AMOLED']])),
       _row('Font', `
         <div id="app-font-picker"></div>
-        <button type="button" id="app-font-remove" class="sa-btn sa-btn-icon" title="Remove font" aria-label="Remove font" hidden>&times;</button>
-        <button type="button" id="app-font-import" class="sa-btn sa-btn-icon" title="Import font" aria-label="Import font">+</button>
+        <button type="button" id="app-font-remove" class="sa-btn sa-btn-icon" aria-label="Remove font" hidden>&times;</button>
+        <button type="button" id="app-font-import" class="sa-btn sa-btn-icon" aria-label="Import font">+</button>
         <input type="file" id="app-font-file" accept=".ttf,.otf,.woff,.woff2" hidden>`),
       ...THEME_COLOUR_ROWS.map(([id, label]) => _colourRow(id, label)),
       _sliderRow('Blur', 'app-glass-blur', 0, 60),
@@ -914,16 +914,19 @@ function _mountFont(body, context) {
   // Chosen elsewhere (the launcher's font): shown here too.
   context.onCleanup(onAppearanceChange(() => { if (getAppFont() !== shownFont) renderOptions(); }));
 
+  // Why a font couldn't be added: under the row's name.
+  const importError = importBtn.closest('.sa-row').querySelector('.sa-label').appendChild(Object.assign(importBtn.ownerDocument.createElement('small'), { hidden: true }));
   const setImportFeedback = (message, isError) => {
     importBtn.textContent = isError ? '!' : '✓';
     importBtn.style.color = isError ? 'var(--color-negative, #f87171)' : 'var(--color-positive, #34d399)';
-    importBtn.title = message;
+    importError.textContent = isError ? message : '';
+    importError.hidden = !isError;
     clearTimeout(importBtn._feedbackTimer);
     importBtn._feedbackTimer = setTimeout(() => {
       importBtn.textContent = '+';
       importBtn.style.color = '';
-      importBtn.title = 'Import font';
-    }, isError ? 4000 : 1200);
+      importError.hidden = true;
+    }, isError ? 6000 : 1200);
   };
 
   context.listen(select, 'change', () => {

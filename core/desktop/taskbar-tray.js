@@ -69,13 +69,12 @@ function drawSlot(element, { key, label, icon, opens, shows }) {
   else if (image.src !== shows.image) image.src = shows.image;
   element.querySelector('.taskbar-slot-text').textContent = shows.text;
   element.querySelector('.taskbar-slot-sub').textContent = shows.sub;
-  element.title = shows.title || label;
   element.classList.toggle('opens', opens);
   element.classList.toggle('is-dim', shows.dim === true);
   element.classList.toggle('is-up', shows.tone === 'up');
   element.classList.toggle('is-down', shows.tone === 'down');
   element.classList.toggle('is-read', shows.read === true);
-  if (opens) { element.setAttribute('role', 'button'); element.tabIndex = 0; element.setAttribute('aria-label', `${label}: ${[shows.text, shows.sub].filter(Boolean).join(', ')}`); }
+  if (opens) { element.setAttribute('role', 'button'); element.tabIndex = 0; element.setAttribute('aria-label', `${label}: ${shows.title || [shows.text, shows.sub].filter(Boolean).join(', ')}`); }
 }
 
 /** A notification comes, goes, or gives its place to the next: it opens out to its width, what's beside it making way. */
@@ -216,8 +215,7 @@ function setupRecording() {
     const time = state.started ? clockText(Date.now() - state.started) : '';
     element.querySelector('.taskbar-slot-text').textContent = time;
     element.querySelector('.taskbar-slot-sub').textContent = sizeText(state.bytes);
-    element.title = `Recording the screen${time ? ` · ${time}` : ''}${state.bytes ? ` · ${sizeText(state.bytes)}` : ''} — click or Super+Shift+R to stop`;
-    element.setAttribute('aria-label', element.title);
+    element.setAttribute('aria-label', `Recording the screen${time ? ` · ${time}` : ''}${state.bytes ? ` · ${sizeText(state.bytes)}` : ''} — click or Super+Shift+R to stop`);
   };
   const apply = next => {
     state = next && typeof next === 'object' ? next : { recording: false };

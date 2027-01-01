@@ -89,7 +89,6 @@ function upgradeSelect(select) {
   const render = () => {
     const chosen = select.selectedOptions?.[0];
     button.textContent = chosen?.textContent.trim() || '';
-    button.title = button.textContent;
     button.disabled = select.disabled;
     if (pop.matches(':popover-open')) renderList();
   };

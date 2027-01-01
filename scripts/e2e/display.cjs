@@ -92,7 +92,7 @@ const server = net.createServer(socket => socket.once('data', data => {
       const headings = sections.map(section => section.querySelector('.sa-heading')?.textContent);
       return headings.length ? { headings, desktop: sections[0]?.textContent.replace(/\s+/g, ' '), keyboard: !!document.querySelector('#sm-pages .sm-page[data-page="__devices__"] .sm-keyboard') } : null;
     }, null, { timeout: 10000 }).then(handle => handle.jsonValue()).catch(() => null);
-    check('Settings → Devices lists the session\'s keys first (Desktop), after the devices', keys?.headings?.[0] === 'Desktop' && /Super\+Shift\+F/.test(keys.desktop) && /Ctrl\+Alt\+Delete/.test(keys.desktop), keys);
+    check('Settings → Devices lists the shortcuts in one section, after the devices', keys?.headings?.join() === 'Shortcuts' && /Super\+Shift\+F/.test(keys.desktop) && /Ctrl\+Alt\+Delete/.test(keys.desktop), keys);
     // No Display page; its old name opens
     // Devices, the scale in its Monitor section.
     const navNames = await page.evaluate(() => [...document.querySelectorAll('#settings-menu .sm-nav-label')].map(label => label.textContent.trim()));
@@ -144,6 +144,8 @@ const server = net.createServer(socket => socket.once('data', data => {
     // ── The window grid (Settings → Desktop → Windows, 23 Dec) ──
     current = 'the window grid';
     const grid = () => page.evaluate(() => [...document.querySelectorAll('[data-window-grid]')].map(b => b.dataset.windowGrid + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join(' '));
+    await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).openSettingsPage('desktop'));
+    await page.waitForSelector('[data-window-grid="32"]', { timeout: 10000 });
     const gridBefore = await grid();
     await page.click('[data-window-grid="32"]');
     await page.waitForFunction(() => document.querySelector('[data-window-grid="32"]').getAttribute('aria-checked') === 'true', null, { timeout: 5000 }).catch(() => {});
@@ -172,7 +174,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     await sleep(1300);
     check('…and it goes again when the pointer leaves', (await layout()).barTop >= hidden.height);
     await page.evaluate(async () => (await import('atmos-core/settings/settings-menu.js')).toggleSettingsMenu());
-    await page.locator('#settings-menu .sm-nav-item[title="Devices"]').click();
+    await page.locator('#settings-menu .sm-nav-item[data-page="__desktop__"]').click();
     await page.waitForSelector('.sm-display-autohide .sm-toggle', { timeout: 10000 });
     await sleep(700);
     await page.click('.sm-display-autohide .sm-toggle');
@@ -209,7 +211,7 @@ const server = net.createServer(socket => socket.once('data', data => {
 
     current = 'Settings → Devices, again';
     // The search let go by going to a page: Devices, its scales as they are.
-    await page.locator('#settings-menu .sm-nav-item[title="Devices"]').click();
+    await page.locator('#settings-menu .sm-nav-item[data-page="__devices__"]').click();
     await sleep(700);
     await page.waitForSelector('#sm-pages .sm-page[data-page="__devices__"] [data-percent]', { timeout: 10000 });
     const again = await page.evaluate(() => ({

@@ -128,7 +128,7 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
     check('its Snap to grid: on from the start, off, off the next time it opens, on again at 64', onFirst === true && String(off).endsWith('(0)') && onNext === false && String(on).endsWith('(64)'), { onFirst, off, onNext, on, menuRows });
 
     current = 'edge light styles';
-    // Edge light's styles (Settings → Desktop → Glass → Edge light → Style; edge-light-presets.cjs): offered, one chosen, saved.
+    // Edge light's styles (Settings → Appearance → Windows → Edge light; edge-light-presets.cjs): offered, one chosen, saved.
     const styles = await page.evaluate(async () => {
       const display = window.atmosCore.display;
       const before = await display.get();

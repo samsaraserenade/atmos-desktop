@@ -159,16 +159,15 @@ select[data-picker] { display: none !important; }
 .ss-battery { position: relative; width: 34px; height: 14px; border: 1px solid rgba(var(--ink-rgb),.45); border-radius: 3px; padding: 1.5px; }
 .ss-battery::after { content: ''; position: absolute; right: -4px; top: 4px; width: 2px; height: 4px; border-radius: 0 1px 1px 0; background: rgba(var(--ink-rgb),.45); }
 .ss-battery > span { display: block; height: 100%; border-radius: 1.5px; background: rgb(var(--ink-rgb)); }
-.ss-mute { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; color: rgba(var(--ink-rgb),.6); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.ss-mute:hover { background: rgba(var(--ink-rgb),.07); color: rgb(var(--ink-rgb)); }
-.ss-mute svg { width: 16px; height: 16px; }
+.ss-icon { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px; background: none; color: rgba(var(--ink-rgb),.6); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.ss-icon:hover { background: rgba(var(--ink-rgb),.07); color: rgb(var(--ink-rgb)); }
+.ss-icon svg { width: 16px; height: 16px; }
+.ss-icon:disabled { cursor: default; }
+.ss-icon.is-spinning svg { animation: ss-spin 1s linear infinite; }
+@keyframes ss-spin { to { transform: rotate(360deg); } }
 .is-muted .sa-slider { opacity: .4; }
-.ss-usage { position: relative; width: clamp(90px, 12vw, 160px); height: 6px; border-radius: 3px; background: rgba(var(--ink-rgb),.12); overflow: hidden; }
-.ss-usage > span { display: block; height: 100%; border-radius: 3px; background: rgba(var(--ink-rgb),.85); }
-.ss-usage.is-full > span { background: rgb(var(--ink-rgb)); box-shadow: 0 0 6px rgba(var(--ink-rgb),.5); }
-.ss-drive .sa-control { gap: 12px; }
 .sa-row.ss-info { grid-template-columns: max-content minmax(0, 1fr); gap: 24px; }
-.sa-control.ss-value { display: block; min-width: 0; user-select: text; cursor: text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(var(--ink-rgb),.72); font-size: .82rem; text-align: right; }
+.sa-control.ss-value { display: block; min-width: 0; user-select: text; cursor: text; overflow-wrap: anywhere; color: rgba(var(--ink-rgb),.72); font-size: .82rem; text-align: right; }
 /* A command whole on its line where it fits. */
 .ss-section code { display: inline-block; }
 .ss-section .sm-display-note code { font-size: .92em; padding: 1px 4px; border-radius: 4px; background: rgba(var(--ink-rgb),.07); user-select: text; }
@@ -186,7 +185,7 @@ select[data-picker] { display: none !important; }
 .sa-segmented button + button { border-left: 1px solid rgba(var(--ink-rgb),.15); }
 .sa-segmented button:hover { color: rgba(var(--ink-rgb),.9); }
 .sa-segmented button.active { background: rgba(var(--ink-rgb),.1); color: rgb(var(--ink-rgb)); }
-/* The wallpaper's status: the Image row's tooltip (controls.js), under its label only when it's an error. */
+/* The wallpaper's status: under its label only when it's an error. */
 .sa-label small:has(> .wallpaper-image-status:not(.is-error)) { display: none; }
 .wallpaper-image-status.is-error { color: var(--color-negative, #f87171); }
 

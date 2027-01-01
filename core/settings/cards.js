@@ -133,7 +133,7 @@ function _signatureBadge(extension) {
   const title = signed
     ? `Signed by its author${signature?.keyId ? ` (key ${signature.keyId})` : ''}`
     : 'Not signed: its author can’t be checked';
-  return ` <span class="sm-tier-badge" data-tier="${signed ? 'signed' : 'unsigned'}" title="${escapeHtml(title)}">${signed ? 'Signed' : 'Unsigned'}</span>`;
+  return ` <span class="sm-tier-badge" data-tier="${signed ? 'signed' : 'unsigned'}">${signed ? 'Signed' : 'Unsigned'}</span>`;
 }
 
 /** Where an installed plugin came from and whether it is signed, as lines (HTML). */
@@ -310,7 +310,7 @@ export function installedCardHtml(extension, { remove = '', below = '', removing
   const label = extensionLabel(extension);
   const system = extension.access === 'system';
   // Its settings page (28 Oct): in its own window, or under the card where Atmos has no windows for it.
-  const settings = _settingsSurfaceOf(extension) ? `<button type="button" class="sm-trust-secondary" data-extension-settings title="${escapeHtml(label)}'s settings">Settings</button>` : '';
+  const settings = _settingsSurfaceOf(extension) ? `<button type="button" class="sm-trust-secondary" data-extension-settings>Settings</button>` : '';
   const restartReason = _restartReason(extension);
   const restart = restartReason ? markHtml(RELOAD_ICON, restartReason, { attrs: 'data-trust-action="restart"' }) : '';
   // On its own page (the store): the switch and buttons under a word on whether it's on; its name and badge are above.

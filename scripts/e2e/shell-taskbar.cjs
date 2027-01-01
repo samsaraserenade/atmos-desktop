@@ -138,10 +138,10 @@ const told = async (text, from = 0, timeout = 4000) => {
     check('…with ATMOS, the apps, and the tray in its order: the recorder\'s, Now Playing\'s, the clock, no Settings of its own', JSON.stringify(tray) === JSON.stringify(['apps', 'notice', 'record', 'plugin:now-playing', 'plugin:clock']), tray);
     let dot = null;
     for (let i = 0; i < 80 && !dot; i++) {
-      dot = await shell?.evaluate(() => (document.querySelector('.sidebar-footer-brand').classList.contains('has-attention') ? document.querySelector('.sidebar-footer-name').title : null));
+      dot = await shell?.evaluate(() => (document.querySelector('.sidebar-footer-brand').classList.contains('has-attention') ? document.querySelector('.sidebar-footer-name').getAttribute('aria-label') : null));
       if (!dot) await sleep(150);
     }
-    check('what Settings has to say is a dot on the Atmos button, said on hover (a plugin waiting for approval)', /Dot Probe needs your approval/.test(dot || ''), dot);
+    check('what Settings has to say is a dot on the Atmos button, said to a screen reader (a plugin waiting for approval)', /Dot Probe needs your approval/.test(dot || ''), dot);
     await shell?.screenshot({ path: path.join(out, 'taskbar-dot.png') }).catch(() => {});
 
     current = 'Hyprland told where';
@@ -179,7 +179,7 @@ const told = async (text, from = 0, timeout = 4000) => {
     send('openwindow>>b2,1,e2eviewer,Viewer');
     send('openwindow>>c3,1,foot,x');
     const windowEntries = () => shell.evaluate(() => [...document.querySelectorAll('.taskbar-entry[data-kind="app"]')].map(entry => ({
-      id: entry.dataset.id, title: entry.title, active: entry.classList.contains('active'), minimised: entry.classList.contains('is-minimised'), icon: entry.querySelector('img')?.getAttribute('src') || null,
+      id: entry.dataset.id, title: entry.getAttribute('aria-label'), active: entry.classList.contains('active'), minimised: entry.classList.contains('is-minimised'), icon: entry.querySelector('img')?.getAttribute('src') || null,
     })));
     let natives = [];
     for (let i = 0; i < 50 && natives.length < 2; i++) { natives = await windowEntries(); if (natives.length < 2) await sleep(100); }

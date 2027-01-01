@@ -66,7 +66,6 @@ export function mountFontPicker(host, context, { entries, current, choose }) {
     const entry = all.find(font => font.id === current()) || all[0];
     button.textContent = entry?.label || 'System Default';
     button.style.fontFamily = entry && PREVIEW_GROUPS.has(entry.group) ? entry.stack : '';
-    button.title = entry?.label || '';
     if (pop.matches(':popover-open')) renderList();
   };
 

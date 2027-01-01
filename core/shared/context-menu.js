@@ -71,7 +71,7 @@ function renderMenuRow(container, entry, closeFn) {
       if (button.icon) element.innerHTML = button.icon;
       else element.textContent = button.label ?? '';
       const title = button.title || (button.icon ? button.label : '');
-      if (title) { element.title = title; element.setAttribute('aria-label', title); }
+      if (title) element.setAttribute('aria-label', title);
       element.addEventListener('click', async event => {
         event.stopPropagation();
         closeFn();

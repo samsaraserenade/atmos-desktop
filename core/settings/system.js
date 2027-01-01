@@ -2,7 +2,7 @@
  * Settings → System,
  * in the Atmos session: Wi-Fi, Bluetooth, power
  * (the battery, the screen's brightness, the power mode), and (19 Dec) default apps,
- * storage and About this PC, and updates: Atmos's and Arch's. Each section only
+ * About this PC (its drives among it), and updates: Atmos's and Arch's. Each section only
  * where there's something to set: no Wi-Fi card, no Wi-Fi section; no
  * battery, no battery row. What's done goes through the main process
  * (system-settings.cjs: the system's own services); what it couldn't do is
@@ -13,6 +13,7 @@
  */
 import { escapeHtml } from '../shared/escape-html.js';
 import { mountAtmos } from './atmos.js';
+import { RELOAD_ICON } from './controls.js';
 
 const ICONS = {
   speaker: muted => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>${muted ? '<path d="m16 9.5 5 5m0-5-5 5"/>' : '<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/>'}</svg>`,
@@ -27,6 +28,8 @@ function bars(signal) {
 }
 const toggle = (checked, label, data) => `<label class="sm-toggle"><input type="checkbox" ${checked ? 'checked' : ''} aria-label="${escapeHtml(label)}" ${data}><span class="sm-toggle-track"><span class="sm-toggle-thumb"></span></span></label>`;
 const button = (label, data, { disabled = false } = {}) => `<button type="button" class="sa-btn" ${data}${disabled ? ' disabled' : ''}>${escapeHtml(label)}</button>`;
+/** A button that's an icon alone, `said` for a screen reader. */
+const iconButton = (icon, said, data, { disabled = false, spins = false } = {}) => `<button type="button" class="ss-icon${spins ? ' is-spinning' : ''}" ${data} aria-label="${escapeHtml(said)}"${disabled ? ' disabled' : ''}>${icon}</button>`;
 const minutesText = minutes => (minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}` : `${minutes} min`);
 
 /**
@@ -64,17 +67,17 @@ async function wifiSection(host, api, keep) {
   const draw = quiet => {
     if (!state.available) { show(`<div class="sa-row"><span class="sa-label">Wi-Fi<small>${MISSING[state.missing] || ''}</small></span></div>`, quiet); return; }
     const current = state.networks.find(network => network.inUse);
-    const rows = [`<div class="sa-row"><span class="sa-label">Wi-Fi<small>${state.on ? (current ? `Connected to ${escapeHtml(current.ssid)}` : 'Not connected') : 'Off'}</small></span>
-      <span class="sa-control">${state.on ? button(busy?.what === 'scan' ? 'Looking…' : 'Look for networks', 'data-act="scan"', { disabled: !!busy }) : ''}${toggle(state.on, 'Wi-Fi', 'data-act="power"')}</span></div>`];
+    const rows = [`<div class="sa-row"><span class="sa-label">Wi-Fi${state.on && current ? '' : `<small>${state.on ? 'Not connected' : 'Off'}</small>`}</span>
+      <span class="sa-control">${state.on ? iconButton(RELOAD_ICON, 'Look for networks', 'data-act="scan"', { disabled: !!busy, spins: busy?.what === 'scan' }) : ''}${toggle(state.on, 'Wi-Fi', 'data-act="power"')}</span></div>`];
     if (state.on) {
       for (const network of state.networks) {
         const ssid = escapeHtml(network.ssid);
         const doing = busy?.ssid === network.ssid ? busy.what : null;
         const facts = [network.inUse ? 'Connected' : network.saved ? 'Saved' : '', network.enterprise ? 'Work or school sign-in' : ''].filter(Boolean).join(' · ');
         const actions = doing ? `<span class="ss-doing">${doing}</span>`
-          : network.inUse ? `${button('Disconnect', `data-act="disconnect"`, { disabled: !!busy })}${button('Forget', `data-act="forget" data-ssid="${ssid}"`, { disabled: !!busy })}`
+          : network.inUse ? `${button('Forget', `data-act="forget" data-ssid="${ssid}"`, { disabled: !!busy })}${button('Disconnect', `data-act="disconnect"`, { disabled: !!busy })}`
             : `${network.saved ? button('Forget', `data-act="forget" data-ssid="${ssid}"`, { disabled: !!busy }) : ''}${network.enterprise ? '' : button('Connect', `data-act="connect" data-ssid="${ssid}"`, { disabled: !!busy })}`;
-        rows.push(`<div class="sa-row ss-network${network.inUse ? ' is-current' : ''}" data-ssid="${ssid}"><span class="sa-label"><span class="ss-name">${bars(network.signal)}${network.secure ? `<span class="ss-lock" title="Needs a password">${ICONS.lock}</span>` : ''}<span>${ssid}</span></span><small>${facts}</small></span>
+        rows.push(`<div class="sa-row ss-network${network.inUse ? ' is-current' : ''}" data-ssid="${ssid}"><span class="sa-label"><span class="ss-name">${bars(network.signal)}${network.secure ? `<span class="ss-lock">${ICONS.lock}</span>` : ''}<span>${ssid}</span></span><small>${facts}</small></span>
           <span class="sa-control">${actions}</span></div>`);
         if (asking === network.ssid) {
           rows.push(`<div class="sa-row ss-password"><span class="sa-label"><small>Password for ${ssid}</small></span><span class="sa-control">
@@ -156,8 +159,7 @@ async function bluetoothSection(host, api, keep) {
       return;
     }
     settingUp = false;
-    const connected = state.devices.filter(device => device.connected);
-    const rows = [`<div class="sa-row"><span class="sa-label">Bluetooth<small>${state.on ? (connected.length ? `Connected to ${escapeHtml(connected.map(device => device.name).join(', '))}` : 'On') : 'Off'}</small></span>
+    const rows = [`<div class="sa-row"><span class="sa-label">Bluetooth${state.on ? '' : '<small>Off</small>'}</span>
       <span class="sa-control">${state.on ? button(busy?.what === 'scan' ? 'Looking…' : 'Add a device', 'data-act="scan"', { disabled: !!busy }) : ''}${toggle(state.on, 'Bluetooth', 'data-act="power"')}</span></div>`];
     if (state.on) {
       for (const device of state.devices) {
@@ -165,7 +167,7 @@ async function bluetoothSection(host, api, keep) {
         const facts = [device.connected ? 'Connected' : device.paired ? 'Paired' : 'Found', BT_KIND[device.kind], device.battery !== null ? `${device.battery}% battery` : ''].filter(Boolean).join(' · ');
         const address = escapeHtml(device.address);
         const actions = doing ? `<span class="ss-doing">${doing}</span>`
-          : `${device.connected ? button('Disconnect', `data-act="disconnect" data-address="${address}"`, { disabled: !!busy }) : button(device.paired ? 'Connect' : 'Pair', `data-act="connect" data-address="${address}"`, { disabled: !!busy })}${device.paired ? button('Remove', `data-act="remove" data-address="${address}"`, { disabled: !!busy }) : ''}`;
+          : `${device.paired ? button('Remove', `data-act="remove" data-address="${address}"`, { disabled: !!busy }) : ''}${device.connected ? button('Disconnect', `data-act="disconnect" data-address="${address}"`, { disabled: !!busy }) : button(device.paired ? 'Connect' : 'Pair', `data-act="connect" data-address="${address}"`, { disabled: !!busy })}`;
         rows.push(`<div class="sa-row"><span class="sa-label">${escapeHtml(device.name)}<small>${facts}</small></span><span class="sa-control">${actions}</span></div>`);
       }
       if (!state.devices.length) rows.push('<div class="sa-row"><span class="sa-label"><small>No devices yet. Put one in pairing mode, then Add a device</small></span></div>');
@@ -229,7 +231,7 @@ export async function renderAudio(host) {
       const volume = state.volume?.percent ?? 100, muted = state.volume?.muted === true;
       const said = `${muted ? 'Unmute' : 'Mute'} ${title.toLowerCase()}`;
       return `
-      <div class="sa-row${muted ? ' is-muted' : ''}"><span class="sa-label">${title} volume</span><span class="sa-control"><button type="button" class="ss-mute" data-mute="${id}" aria-label="${said}" title="${said}">${ICONS[id === 'in' ? 'mic' : 'speaker'](muted)}</button><span class="sa-slider"><input type="range" class="crange ss-audio-volume" data-kind="${id}" min="0" max="100" step="1" value="${volume}" aria-label="${title} volume"><output>${volume}%</output></span></span></div>`;
+      <div class="sa-row${muted ? ' is-muted' : ''}"><span class="sa-label">${title} volume</span><span class="sa-control">${iconButton(ICONS[id === 'in' ? 'mic' : 'speaker'](muted), said, `data-mute="${id}"`)}<span class="sa-slider"><input type="range" class="crange ss-audio-volume" data-kind="${id}" min="0" max="100" step="1" value="${volume}" aria-label="${title} volume"><output>${volume}%</output></span></span></div>`;
     }).join('');
   };
   const act = async (id, what) => {
@@ -275,25 +277,7 @@ async function defaultsSection(host, api) {
   draw();
 }
 
-// ── Storage: how full each drive is ─────────────────────────────────────────
 const bytesText = bytes => (bytes >= 1e12 ? `${(bytes / 1e12).toFixed(bytes >= 1e13 ? 0 : 1)} TB` : `${Math.round(bytes / 1e9)} GB`);
-async function storageSection(host, api) {
-  const state = await api.get().catch(() => ({ available: false }));
-  if (!state.available) return;
-  const { element, card, say } = section(host, { title: 'Storage', keywords: 'storage disk drive space free full ssd' });
-  card.innerHTML = state.drives.map(drive => {
-    const used = drive.size ? Math.min(100, Math.round((drive.used / drive.size) * 100)) : 0;
-    return `<div class="sa-row ss-drive"><span class="sa-label">${escapeHtml(drive.label)}<small>${bytesText(drive.free)} free of ${bytesText(drive.size)}${drive.target === '/' ? '' : ` · ${escapeHtml(drive.target)}`}</small></span>
-      <span class="sa-control"><span class="ss-usage${used >= 90 ? ' is-full' : ''}" role="img" aria-label="${used}% used"><span style="width:${used}%"></span></span>${button('Open', `data-target="${escapeHtml(drive.target)}"`)}</span></div>`;
-  }).join('');
-  element.addEventListener('click', async event => {
-    const open = event.target.closest('[data-target]');
-    if (!open) return;
-    const result = await api.open(open.dataset.target).catch(error => ({ ok: false, error: error.message }));
-    say(result.ok === false ? result.error : '');
-  });
-}
-
 // ── Updates: Atmos's (atmos.js), and Arch's through pacman (system-updates.cjs) ──
 const sizeText = bytes => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
 const agoText = at => { const minutes = Math.round((Date.now() - at) / 60000); return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago` : `at ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
@@ -315,8 +299,7 @@ async function updatesSection(host, api) {
     else if (!state.count) summary = `Up to date · checked ${agoText(state.checked)}`;
     else summary = `${state.count} update${state.count === 1 ? '' : 's'}${state.download ? ` · ${sizeText(state.download)} to download` : ''}`;
     const may = !checking && !state.stale && state.count > 0 && !state.blocked?.length && !state.refused && !state.error;
-    const names = state.count ? state.packages.map(item => item.name).join(', ') : '';
-    arch.innerHTML = `<div class="sa-row"><span class="sa-label">Arch Linux<small${names ? ` title="${escapeHtml(names)}"` : ''}>${escapeHtml(summary)}</small></span>
+    arch.innerHTML = `<div class="sa-row"><span class="sa-label">Arch Linux<small>${escapeHtml(summary)}</small></span>
       <span class="sa-control">${button(checking ? 'Checking…' : 'Check', 'data-updates="check"', { disabled: checking })}${may ? button('Update', 'data-updates="run"') : ''}</span></div>`;
     if (state.error) say(state.error);
     else if (state.blocked?.length) {
@@ -349,19 +332,20 @@ async function updatesSection(host, api) {
 const MEMORY_SIZES = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
 const memoryText = bytes => { const gib = bytes / 2 ** 30; return MEMORY_SIZES.find(size => size >= gib * 0.97) ?? Math.round(gib); };
 const uptimeText = seconds => { const days = Math.floor(seconds / 86400), hours = Math.floor((seconds % 86400) / 3600), minutes = Math.floor((seconds % 3600) / 60); return days ? `${days} d ${hours} h` : hours ? `${hours} h ${minutes} min` : `${minutes} min`; };
-async function aboutSection(host, api) {
-  const state = await api.get().catch(() => ({ ok: false }));
+async function aboutSection(host, api, storage) {
+  const [state, { drives = [] }] = await Promise.all([api.get().catch(() => ({ ok: false })), storage.get().catch(() => ({}))]);
   if (state.ok === false) return;
-  const { card } = section(host, { title: 'About this PC', keywords: 'about pc computer specs cpu gpu graphics memory ram kernel version system info' });
+  const { card } = section(host, { title: 'About this PC', keywords: 'about pc computer specs cpu gpu graphics memory ram storage disk drive space free full ssd kernel version system info' });
   const lines = [
     ['Processor', state.cpu ? `${state.cpu}${state.threads ? ` · ${state.threads} threads` : ''}` : null],
     ['Graphics', state.gpus?.length ? state.gpus.join(', ') : null],
     ['Memory', state.memory ? `${memoryText(state.memory)} GB` : null],
+    ...drives.map(drive => [drive.target === '/' ? 'Storage' : drive.label, `${bytesText(drive.free)} free of ${bytesText(drive.size)}`]),
     ['System', state.system],
     ['Kernel', state.kernel],
     ['On for', Number.isFinite(state.uptime) ? uptimeText(state.uptime) : null],
   ].filter(([, value]) => value);
-  card.innerHTML = lines.map(([label, value]) => `<div class="sa-row ss-info"><span class="sa-label">${label}</span><span class="sa-control ss-value" title="${escapeHtml(value)}">${escapeHtml(value)}</span></div>`).join('');
+  card.innerHTML = lines.map(([label, value]) => `<div class="sa-row ss-info"><span class="sa-label">${label}</span><span class="sa-control ss-value">${escapeHtml(value)}</span></div>`).join('');
 }
 
 // ── Power: the battery, the brightness, the power mode ──────────────────────
@@ -448,9 +432,8 @@ export async function renderSystemPage(host, context, onSection = () => {}) {
     part => bluetoothSection(part, system.bluetooth, keep),
     part => powerSection(part, system.power, system.brightness, keep),
     part => defaultsSection(part, system.defaults),
-    part => storageSection(part, system.storage),
     part => updatesSection(part, system.updates),
-    part => aboutSection(part, system.about),
+    part => aboutSection(part, system.about, system.storage),
   ].map(draw => {
     const part = document.createDocumentFragment();
     return { part, drawn: Promise.resolve(draw(part)).catch(error => console.warn('[settings]', error?.message || error)) };

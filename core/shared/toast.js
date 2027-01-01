@@ -67,11 +67,11 @@ export function showToast({ title, detail = '', image = null, open = null, actio
     <div class="atmos-toast-body">
       <div class="atmos-toast-text">
         <div class="atmos-toast-title">${escapeHtml(title)}</div>
-        ${detail ? `<div class="atmos-toast-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div>` : ''}
+        ${detail ? `<div class="atmos-toast-detail">${escapeHtml(detail)}</div>` : ''}
       </div>
       <div class="atmos-toast-actions">
         ${actions.map((action, index) => `<button type="button" data-action="${index}">${escapeHtml(action.label)}</button>`).join('')}
-        ${image && open ? '' : '<button type="button" class="atmos-toast-close" aria-label="Dismiss" title="Dismiss">×</button>'}
+        ${image && open ? '' : '<button type="button" class="atmos-toast-close" aria-label="Dismiss">×</button>'}
       </div>
     </div>`;
   if (image) element.querySelector('.atmos-toast-image').src = image; // a data: URL, set as a property, never markup

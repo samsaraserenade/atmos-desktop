@@ -50,7 +50,7 @@ import { managerAttentionCount, refreshPlugins, loadManager } from './manager.js
 import { mountLookControls, LOOK_GROUPS } from '../theme/appearance.js';
 import { listSettingsPanels, mountSettingsPanel, unmountSettingsPanel } from './settings-registry.js';
 import { renderPluginManagerPage } from './plugins.js';
-import { renderDesktopSession, renderMonitor, renderRecording } from './desktop.js';
+import { renderDesktopSession, renderEdgeLight, renderMonitor, renderRecording } from './desktop.js';
 import { drawDevices } from './keyboard.js';
 import { renderAudio, renderSystemPage } from './system.js';
 
@@ -297,7 +297,6 @@ function _renderNav() {
     const element = document.createElement('div');
     element.className = 'sm-nav-item' + (view.page === id && !view.searchTerm ? ' active' : '');
     element.dataset.page = id;
-    element.title = label;
     element.innerHTML = `
       <span class="sm-nav-icon sm-tile" data-tile="${tile}">${icon}</span>
       <span class="sm-nav-label">${escapeHtml(label)}</span>${extra}`;
@@ -426,6 +425,7 @@ function _renderPages() {
   const byCard = name => sections.querySelector(`:scope > [data-card="${name}"]`);
   left.append(byCard('theme'), ...sections.querySelectorAll(':scope > .sm-appearance-contribution'));
   right.append(...LOOK_GROUPS.map(group => byCard(group.id)).filter(Boolean));
+  void renderEdgeLight(right.querySelector('[data-card="windows"] .sa-card'));
 
   // Desktop (29 Oct): the taskbar and the clipboard (in the session). In the list's order.
   const desktop = page(_DESKTOP_PAGE_ID);

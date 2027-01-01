@@ -236,10 +236,10 @@ const mapSettings = hypr => {
           display: [...document.querySelectorAll('#settings-menu-panel .sm-nav-label')].map(label => label.textContent.trim()).includes('Display'),
         };
       });
-      check('Appearance in its window: its heading; on the left the Theme (Mode, Font, Accent, Positive, Negative, Blur) and the wallpaper\'s; on the right Bars and Windows (Opacity, Tint, Shadow; Windows its Corners); nothing listed of one thing\'s own, no Display page',
+      check('Appearance in its window: its heading; on the left the Theme (Mode, Font, Accent, Positive, Negative, Blur) and the wallpaper\'s; on the right Bars and Windows (Opacity, Tint, Shadow; Windows its Edge light and Corners); nothing listed of one thing\'s own, no Display page',
         appearanceSeen.heading === 'Appearance' && JSON.stringify(appearanceSeen.columns) === JSON.stringify([['Theme', 'Wallpaper'], ['Bars', 'Windows']])
         && appearanceSeen.rows.theme?.join() === 'Mode,Font,Accent,Positive,Negative,Blur' && appearanceSeen.rows.bars?.join() === 'Opacity,Tint,Shadow'
-        && appearanceSeen.rows.windows?.join() === 'Opacity,Tint,Corners,Shadow'
+        && appearanceSeen.rows.windows?.join() === 'Edge light,Opacity,Tint,Corners,Shadow'
         && appearanceSeen.mode.join() === 'dark*,light,amoled' && appearanceSeen.extensions.join() === 'contribution:wallpaper'
         && !appearanceSeen.exceptions && !appearanceSeen.display, appearanceSeen);
       await own.screenshot({ path: path.join(out, 'settings-appearance.png') }).catch(() => {});

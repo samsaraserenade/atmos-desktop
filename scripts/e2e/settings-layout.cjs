@@ -75,6 +75,7 @@ const server = net.createServer(socket => socket.once('data', data => {
       answer('system:speakers:get', () => ({ ...audio, outputs: [{ sink: 'a', label: 'Built-in Audio Analog Stereo', current: true }] }));
       answer('system:mic:get', () => ({ ...audio, volume: { percent: 60, muted: true }, inputs: [{ source: 'a', label: 'Built-in Audio Analog Stereo', current: true }] }));
       answer('system:updates:get', () => ({ ok: true, available: true, checked: Date.now(), count: 1, download: 15e6, packages: [{ name: 'example' }] }));
+      answer('system:storage:get', () => ({ ok: true, available: true, drives: [{ target: '/', label: 'System', size: 519e9, used: 315e9, free: 204e9 }] }));
       answer('recording:get', () => ({ ok: true, installed: true, size: 'screen', bitrate: '30', limit: '10' }));
     });
     const layout = () => page.evaluate(() => {
@@ -96,6 +97,8 @@ const server = net.createServer(socket => socket.once('data', data => {
     const found = await page.evaluate(() => [...document.querySelectorAll('.ss-section')].filter(section => section.getClientRects().length).map(section => section.querySelector('.sa-heading').textContent));
     check('Appearance: System asked nothing; a search for one of its settings draws it and finds it', unasked === 0 && found.join() === 'Bluetooth' && await app.evaluate(() => globalThis.__stand.wifi) === 1, { unasked, found });
     await open('system');
+    const wifiRows = await page.evaluate(() => { const rows = [...document.querySelectorAll('.ss-section')].find(section => section.querySelector('.sa-heading').textContent === 'Wi-Fi').querySelectorAll('.sa-row'); return { top: rows[0].textContent.trim(), refresh: !!rows[0].querySelector('.ss-icon[data-act="scan"]'), buttons: [...rows[1].querySelectorAll('.sa-btn')].map(button => button.textContent).join() }; });
+    check('Wi-Fi: the network named once, a refresh icon, Forget then Disconnect', wifiRows.top === 'Wi-Fi' && wifiRows.refresh && wifiRows.buttons === 'Forget,Disconnect', wifiRows);
     let seen = await layout();
     check('System: no line under a section\'s last row', seen.sections >= 4 && !seen.lined.length, seen);
     check('System: Updates\' note under its row, not its title', seen.notes.length === 1 && Math.abs(seen.notes[0].left) < 1 && seen.notes[0].gap >= 0 && seen.notes[0].gap < 20, seen.notes);
@@ -105,7 +108,11 @@ const server = net.createServer(socket => socket.once('data', data => {
       return { names: rows.map(row => row.querySelector('.sa-label').firstChild.textContent.trim()), check: !!rows[0]?.querySelector('[data-manager-action="check"]'), foot: document.querySelector('.sm-sidebar').lastElementChild.id };
     });
     check('System: Updates starts with Atmos (its version, a check), then Arch; nothing under the page list', /^Atmos \d/.test(updates.names[0]) && updates.names.at(-1) === 'Arch Linux' && updates.check && updates.foot === 'sm-nav', updates);
+    const about = await page.evaluate(() => [...document.querySelectorAll('.ss-info')].map(row => `${row.querySelector('.sa-label').textContent}: ${row.querySelector('.ss-value').textContent}`));
+    check('System: the drive is a row of About this PC', about.includes('Storage: 204 GB free of 519 GB'), about);
     await page.screenshot({ path: path.join(out, 'system.png') });
+    await page.evaluate(() => document.querySelector('.ss-info:last-child').scrollIntoView()); await pause(200);
+    await page.screenshot({ path: path.join(out, 'system-end.png') });
     await open('devices');
     const devices = await layout();
     const headings = await page.evaluate(() => [...document.querySelectorAll('#sm-pages .sm-page:not([hidden]) .sa-section')].filter(section => section.getClientRects().length).map(section => section.querySelector('.sa-heading').textContent));
@@ -122,7 +129,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     await page.screenshot({ path: path.join(out, 'appearance.png') });
     await open('devices');
     check('Devices and Appearance: a section\'s sliders are together, its switches after them', await page.locator('.sm-mouse .sa-slider').count() === 2 && !onDevices.length && !onAppearance.length, { onDevices, onAppearance });
-    check('Audio: mute is a small icon by its slider, crossed out and the slider dimmed once muted', await page.evaluate(() => { const [out, into] = document.querySelectorAll('.ss-mute'); return out.offsetWidth < 32 && out.title === 'Mute output' && into.title === 'Unmute input' && into.closest('.sa-row').classList.contains('is-muted'); }), null);
+    check('Audio: mute is a small icon by its slider, crossed out and the slider dimmed once muted', await page.evaluate(() => { const [out, into] = document.querySelectorAll('.ss-icon[data-mute]'); return out.offsetWidth < 32 && out.ariaLabel === 'Mute output' && into.ariaLabel === 'Unmute input' && !document.querySelector('#sm-pages [title], .sm-sidebar [title]') && into.closest('.sa-row').classList.contains('is-muted'); }), null);
     const lefts = () => page.evaluate(() => ['.sa-pick-button', '.sa-slider'].map(what => [...document.querySelectorAll(`#sm-pages .sm-page:not([hidden]) ${what}`)].filter(element => element.getClientRects().length).map(element => Math.round(element.getBoundingClientRect().left))));
     const uneven = [];
     for (const width of [1500, 1250, 900, 640]) {
@@ -142,7 +149,7 @@ const server = net.createServer(socket => socket.once('data', data => {
     await app.evaluate(() => { globalThis.__stand.bluetooth = { ok: true, available: true, on: true, devices: [] }; });
     await pause(6500);
     const after = await row();
-    check('…and once it\'s there, Bluetooth is, by itself', /On.*Add a device/.test(after), after);
+    check('…and once it\'s there, Bluetooth is, by itself', /^\s*Bluetooth\s*Add a device/.test(after), after);
     await open('desktop');
     seen = await layout();
     await page.evaluate(() => { document.querySelector('.sm-display-shell-restart').hidden = true; });

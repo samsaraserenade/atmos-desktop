@@ -108,7 +108,7 @@ export function renderPluginManagerPage() {
   const updates = status.packages.filter(item => item.action === 'update' && !pendingByKey.has(`${item.kind}:${item.id}`));
   const matches = item => matchesSearch(item.name, item.id) || (view.searchTerm && matchesSearch(item.line || '', ''));
 
-  // Beside the search box: restart when changes wait, the tabs, check now (when it last did, on hover), and the
+  // Beside the search box: restart when changes wait, the tabs, check now, and the
   // sources (with a dot when one has a problem).
   const tab = (id, label) => `<button type="button" role="tab" data-store-tab="${id}" aria-selected="${!sourcesMode && manager.tab === id}">${label}</button>`;
   view.headerActionsEl.innerHTML = `
@@ -118,8 +118,8 @@ export function renderPluginManagerPage() {
       ${tab('installed', `Installed <span class="sx-count">${mine.length}</span>`)}
       ${tab('updates', `Updates${updates.length ? ` <span class="sx-pill">${updates.length}</span>` : ''}`)}
     </span>
-    <button type="button" class="sx-icon-button" data-manager-action="check" title="${manager.busy.has('check') ? 'Checking…' : `Check for updates${status.checkedAt ? ` (checked ${escapeHtml(formatWhen(status.checkedAt))})` : ''}`}" aria-label="Check for updates"${manager.busy.has('check') ? ' disabled' : ''}>${CHECK_ICON}</button>
-    <button type="button" class="sx-icon-button" data-store-sources aria-pressed="${sourcesMode}" title="${sourceTrouble ? 'Sources, files and folders: a source has a problem' : 'Sources, files and folders'}" aria-label="Sources, files and folders">${MODE_SOURCES_ICON}${sourceTrouble ? '<i class="sm-source-dot error"></i>' : ''}</button>`;
+    <button type="button" class="sx-icon-button" data-manager-action="check" aria-label="${manager.busy.has('check') ? 'Checking…' : `Check for updates${status.checkedAt ? ` (checked ${escapeHtml(formatWhen(status.checkedAt))})` : ''}`}" aria-label="Check for updates"${manager.busy.has('check') ? ' disabled' : ''}>${CHECK_ICON}</button>
+    <button type="button" class="sx-icon-button" data-store-sources aria-pressed="${sourcesMode}" aria-label="${sourceTrouble ? 'Sources, files and folders: a source has a problem' : 'Sources, files and folders'}" aria-label="Sources, files and folders">${MODE_SOURCES_ICON}${sourceTrouble ? '<i class="sm-source-dot error"></i>' : ''}</button>`;
   sections.push(managerErrorHtml('check'));
 
   if (sourcesMode) {

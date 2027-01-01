@@ -212,7 +212,6 @@ export function createCleanup({ api, path, onFolder, onApp, onAppMenu, onCleared
     for (const app of apps) {
       const button = make('button', 'files-clean-folder files-clean-app');
       button.type = 'button';
-      button.title = app.generic ? `${app.name} \u00b7 ${app.generic}` : app.name;
       if (typeof app.icon === 'string' && app.icon.startsWith('data:image/')) button.append(Object.assign(new Image(), { src: app.icon, alt: '', draggable: false }));
       else button.innerHTML = UI.apps;
       button.append(make('span', 'files-clean-name', app.name));

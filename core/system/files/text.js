@@ -57,7 +57,7 @@ export function openText({ api, host, path, name, read, ask, head, onEscape = ()
   look.innerHTML = `
     <div class="files-text-bar">
       <span class="files-text-state"></span>
-      <button type="button" class="files-text-save" title="Save (Ctrl+S)" hidden>Save</button>
+      <button type="button" class="files-text-save" hidden>Save</button>
     </div>
     <textarea class="files-text-area" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Text"></textarea>`;
   host.append(look);

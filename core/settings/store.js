@@ -96,7 +96,7 @@ function _mediaRef(item, role, n = 0) {
 function _tierBadgeHtml(tier) {
   if (!tier) return '';
   const label = tier.tier === 'signed' ? 'Signed' : tier.tier === 'broken' ? 'Signature broken' : 'Unsigned';
-  return `<span class="sx-badge" data-tier="${tier.tier}" title="${escapeHtml(tier.title)}">${tier.tier === 'signed' ? _SIGNED_ICON : ''}${label}</span>`;
+  return `<span class="sx-badge" data-tier="${tier.tier}">${tier.tier === 'signed' ? _SIGNED_ICON : ''}${label}</span>`;
 }
 
 /** A word or two on a card: on, off, waiting, an update. */
@@ -232,7 +232,7 @@ export function storeDetailHtml(item, pendingByKey, controls) {
       <span class="sx-icon-fallback">${iconFallback}</span>
     </div>`;
   const links = _LINKS.filter(([kind]) => item.links[kind])
-    .map(([kind, label, path]) => `<button type="button" class="sx-link" data-store-link="${escapeHtml(item.links[kind])}" title="${escapeHtml(`${label}: ${item.links[kind]}`)}" aria-label="${escapeHtml(label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg></button>`).join('');
+    .map(([kind, label, path]) => `<button type="button" class="sx-link" data-store-link="${escapeHtml(item.links[kind])}" aria-label="${escapeHtml(label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg></button>`).join('');
   const shots = Array.from({ length: item.screenshots }, (_, n) => `<button type="button" class="sx-shot" data-store-shot aria-label="Screenshot ${n + 1}, larger"><img alt="" hidden data-store-media="${escapeHtml(_mediaRef(item, 'screenshot', n))}"></button>`).join('');
 
   // What can be done: install, update, wait for a restart, or (installed) everything its card had.
@@ -345,7 +345,7 @@ export function loadGivenFolders() {
   const draw = folders => {
     if (!list.isConnected) return;
     list.innerHTML = folders.length
-      ? folders.map(folder => `<li title="${escapeHtml(folder.path)}"><span class="sx-given-path">${escapeHtml(_homeShort(folder.path))}</span><button type="button" class="sx-given-forget" data-given-forget="${escapeHtml(folder.path)}">Take back</button></li>`).join('')
+      ? folders.map(folder => `<li><span class="sx-given-path">${escapeHtml(_homeShort(folder.path))}</span><button type="button" class="sx-given-forget" data-given-forget="${escapeHtml(folder.path)}">Take back</button></li>`).join('')
       : '<li class="sx-given-none">None yet: it asks when it needs one.</li>';
     list.querySelectorAll('[data-given-forget]').forEach(button => button.addEventListener('click', async () => {
       button.disabled = true;

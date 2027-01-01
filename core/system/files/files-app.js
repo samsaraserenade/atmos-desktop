@@ -55,20 +55,20 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       <div class="files-tabs" role="tablist" hidden></div>
       <div class="files-toolbar">
         <div class="files-nav">
-          <button type="button" class="files-tool" data-act="back" title="Back (Alt+Left)" aria-label="Back">${UI.back}</button>
-          <button type="button" class="files-tool" data-act="forward" title="Forward (Alt+Right)" aria-label="Forward">${UI.forward}</button>
+          <button type="button" class="files-tool" data-act="back" aria-label="Back">${UI.back}</button>
+          <button type="button" class="files-tool" data-act="forward" aria-label="Forward">${UI.forward}</button>
         </div>
         <div class="files-pathbar">
           <div class="files-crumbs" role="navigation" aria-label="Path"></div>
           <input class="files-bar" type="text" spellcheck="false" autocomplete="off" aria-label="Search, or a path" hidden>
-          <button type="button" class="files-bar-search" data-act="search" title="Search (Ctrl+F)" aria-label="Search">${UI.search}</button>
+          <button type="button" class="files-bar-search" data-act="search" aria-label="Search">${UI.search}</button>
         </div>
-        <button type="button" class="files-tool files-subfolders" data-act="subfolders" title="Search subfolders (Ctrl+Shift+F)" aria-label="Search subfolders" aria-pressed="false">${UI.subfolders}</button>
+        <button type="button" class="files-tool files-subfolders" data-act="subfolders" aria-label="Search subfolders" aria-pressed="false">${UI.subfolders}</button>
         <div class="files-search-filters" hidden>
           <select class="files-search-type" aria-label="Kind of file">${M.SEARCH_TYPES.map(([value, label]) => `<option value="${value ?? ''}">${label}</option>`).join('')}</select>
           <select class="files-search-within" aria-label="Modified">${M.SEARCH_WITHIN.map(([value, label]) => `<option value="${value ?? ''}">${label}</option>`).join('')}</select>
         </div>
-        ${pick ? '' : `<button type="button" class="files-tool" data-act="preview" title="Preview (Alt+P)" aria-label="Preview" aria-pressed="false">${UI.preview}</button>`}
+        ${pick ? '' : `<button type="button" class="files-tool" data-act="preview" aria-label="Preview" aria-pressed="false">${UI.preview}</button>`}
       </div>
       <div class="files-body"></div>
       <footer class="files-status">
@@ -76,7 +76,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         <span class="files-index" hidden></span>
         <span class="files-notice" role="status" aria-live="polite"></span>
         <span class="files-transfer" hidden><span class="files-transfer-label"></span><span class="files-transfer-bar"><i></i></span><button type="button" class="files-transfer-cancel">Cancel</button></span>
-        <span class="files-away" hidden><button type="button" class="files-away-play" aria-label="Play or pause"></button><button type="button" class="files-away-name" title="Show in its folder"></button><span class="files-away-time"></span><button type="button" class="files-away-stop" title="Stop" aria-label="Stop">${UI.close}</button></span>
+        <span class="files-away" hidden><button type="button" class="files-away-play" aria-label="Play or pause"></button><button type="button" class="files-away-name"></button><span class="files-away-time"></span><button type="button" class="files-away-stop" aria-label="Stop">${UI.close}</button></span>
       </footer>
       ${pick ? `<div class="files-pickbar">
         <span class="files-pick-asker"></span>
@@ -220,7 +220,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       button.innerHTML = `${row.icon || placeIcon(row.id)}<span></span>`;
       button.dataset.place = row.key;
       button.querySelector('span').textContent = row.label;
-      button.title = pathless(row.location) ? locationLabel(row.location) : M.displayOf(row.location.path);
       button._place = row;
       button.addEventListener('click', () => go(active, row.location));
       button.addEventListener('auxclick', event => { if (event.button === 1) openTab(row.location, { focus: false }); });
@@ -265,7 +264,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         button.innerHTML = `${row.icon}<span class="files-drive-text"><span class="files-drive-name"></span><span class="files-drive-free"></span></span>`;
         button.querySelector('.files-drive-name').textContent = row.label;
         button.querySelector('.files-drive-free').textContent = `${M.formatSize(row.size)} · not mounted`;
-        button.title = `${row.device}: click to mount`;
         button._place = row;
         button.addEventListener('click', () => void mountDrive(row));
         button.addEventListener('contextmenu', event => { event.preventDefault(); placeMenu(row, event); });
@@ -287,7 +285,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       } else {
         button.querySelector('.files-drive-bar').remove();
       }
-      button.title = M.displayOf(row.location.path);
       button._place = row;
       button.addEventListener('click', () => openDrive(row.location));
       button.addEventListener('auxclick', event => { if (event.button === 1) openTab(row.location, { focus: false }); });
@@ -300,8 +297,7 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
         eject.type = 'button';
         eject.className = 'files-drive-eject';
         eject.innerHTML = UI.eject;
-        eject.title = `Eject \u201c${row.label}\u201d`;
-        eject.setAttribute('aria-label', eject.title);
+        eject.setAttribute('aria-label', `Eject \u201c${row.label}\u201d`);
         eject.addEventListener('click', event => { event.stopPropagation(); void ejectDrive(row); });
         line.append(eject);
       }
@@ -571,10 +567,9 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       element.setAttribute('role', 'tab');
       element.dataset.tabId = tab.id;
       element.setAttribute('aria-selected', String(tab === active));
-      element.innerHTML = `${titleBar ? `<span class="files-tab-icon">${tabIcon(tab.location)}</span>` : ''}<button type="button" class="files-tab-name"></button><button type="button" class="files-tab-close" aria-label="Close tab" title="Close tab (Ctrl+W)">${UI.close}</button>`;
+      element.innerHTML = `${titleBar ? `<span class="files-tab-icon">${tabIcon(tab.location)}</span>` : ''}<button type="button" class="files-tab-name"></button><button type="button" class="files-tab-close" aria-label="Close tab">${UI.close}</button>`;
       const name = element.querySelector('.files-tab-name');
       name.textContent = locationLabel(tab.location);
-      name.title = pathless(tab.location) ? locationLabel(tab.location) : M.displayOf(tab.location.path);
       name.addEventListener('click', () => { if (tab !== active) activate(tab); }); // from the keyboard; a mouse's is onRelease
       element.addEventListener('auxclick', event => { if (event.button === 1) closeTab(tab); });
       element.addEventListener('mousedown', event => { if (event.button === 1) event.preventDefault(); }); // its own middle click: no autoscroll
@@ -1043,7 +1038,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
       if (tab.location.fast) pill.dataset.fast = '';
       pill.classList.add('files-crumb-search');
       pill.setAttribute('aria-current', 'page');
-      pill.title = tab.location.fast ? 'Search results: by name, everywhere in your home (from the file index)' : 'Search results: by name, in this folder and every folder in it';
       crumbs.append(pill);
     }
     crumbs.append(...filterPill(tab));
@@ -1054,7 +1048,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     if (!tab.filter) return [];
     const pill = crumb({ label: `“${tab.filter}”`, icon: UI.search }, editSearch);
     pill.classList.add('files-crumb-search');
-    pill.title = 'Only what matches is shown';
     return [pill];
   }
   function crumb({ label, icon }, run) {
@@ -2594,7 +2587,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     const line = M.indexLine(status);
     indexEl.hidden = !line;
     indexEl.textContent = line?.text || '';
-    indexEl.title = line?.title || '';
   }
   // Fast search is the bar's while the index is on and built (files-index.cjs).
   const setIndexOn = status => {
@@ -2699,7 +2691,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     onTitle(pickRequest.title, { whole: true });
     // Who asks, from the portal's app id: the title above is the app's own words.
     pickAskerEl.textContent = M.pickAsker(pickRequest);
-    pickAskerEl.title = pickAskerEl.textContent;
     pickAcceptButton.textContent = pickRequest.acceptLabel;
     pickQuiet.begin();
     if (pickRequest.kind === 'save') {

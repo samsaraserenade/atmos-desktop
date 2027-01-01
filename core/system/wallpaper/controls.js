@@ -25,13 +25,10 @@ export function mountControls(body, context) {
   const removeButton = body.querySelector('.wallpaper-remove');
   const restoreButton = body.querySelector('.wallpaper-restore');
   const imageStatus = body.querySelector('.wallpaper-image-status');
-  // What the wallpaper is now: the Image row's tooltip, as Settings' hints are (12 Oct); said under its
-  // label only when something went wrong.
-  const imageRow = imageStatus.closest('.sa-row');
+  // What the wallpaper is now; shown under its label only when something went wrong.
   const say = (text, error = false) => {
     imageStatus.textContent = text;
     imageStatus.classList.toggle('is-error', error);
-    imageRow.title = error ? '' : text;
   };
 
   // Image
@@ -43,8 +40,6 @@ export function mountControls(body, context) {
     say(setBy ? `Set by ${setBy}`
       : video ? `Your own video: ${video}` : kind === 'own' ? 'Your own image' : 'None');
     restoreButton.hidden = !(setBy && wallpaperState.previous);
-    restoreButton.title = wallpaperState.previous === 'video' ? 'Your own video'
-      : wallpaperState.previous === 'own' ? 'Your own image' : 'No wallpaper';
     removeButton.hidden = kind === 'none';
   };
   context.listen(restoreButton, 'click', async () => {

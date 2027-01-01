@@ -6,7 +6,7 @@
  *   about      this PC: CPU, graphics (lspci), memory, the system (os-release), kernel, how long
  *              it's been on. Read only; the values can be selected and copied.
  *   storage    the drives in use (findmnt --real): how full each is, one row per drive (a drive mounted twice is
- *              shown once), /boot and the EFI partition left out. Open shows it in Files.
+ *              shown once), /boot and the EFI partition left out.
  *   defaults   which app opens links, music, videos, pictures, text and PDFs: gio's own lists (`gio mime TYPE`),
  *              chosen for every type in the group at once (`gio mime TYPE APP`, ~/.config/mimeapps.list). Only an
  *              app gio lists for that group can be chosen, and never one that would run what it opens.

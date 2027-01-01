@@ -1177,7 +1177,7 @@ const { display: _display } = _devices;
 // About this PC, its drives, the default apps, and Arch's updates.
 createComputerMain({
   electron: { app }, page: _page, ROLE, runProgram: _runProgram, answer: _devices.answer,
-  appCatalog: () => _appCatalog(), openInFiles: where => _filesMain.openFromApp(where), runInTerminal: line => _runInTerminal(line),
+  appCatalog: () => _appCatalog(), runInTerminal: line => _runInTerminal(line),
 });
 
 // ── Appearance (system/appearance/appearance-main.cjs) ────────────────────────────────────

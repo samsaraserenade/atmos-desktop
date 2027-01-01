@@ -28,9 +28,9 @@ window.atmosCore?.surfaceWindow?.onSquare?.((kind, square, maximised) => {
 
 // Core's title bar (panel.html's): an icon, the name; minimise, maximise, close.
 const TITLE_BUTTONS = `
-  <button type="button" data-action="minimise" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></button>
-  <button type="button" data-action="maximise" aria-label="Maximise" title="Maximise"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>
-  <button type="button" data-action="close" aria-label="Close" title="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor" stroke-width="1"/></svg></button>`;
+  <button type="button" data-action="minimise" aria-label="Minimise"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg></button>
+  <button type="button" data-action="maximise" aria-label="Maximise"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>
+  <button type="button" data-action="close" aria-label="Close"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor" stroke-width="1"/></svg></button>`;
 
 /**
  * Core's title bar in a child window's document: dragged to move the window
