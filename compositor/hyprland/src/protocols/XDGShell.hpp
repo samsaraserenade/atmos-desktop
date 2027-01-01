@@ -172,6 +172,8 @@ class CXDGToplevelResource {
     UP<SEventLoopDoLaterLock> m_stateUpdate;
 
     void                      scheduleStateApplication();
+    void                      sendStates();
+    void                      answerUnmaximize();
     bool                      shouldIgnoreInitialMaximizeds() const;
 };
 

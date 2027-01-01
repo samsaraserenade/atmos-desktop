@@ -276,6 +276,7 @@ CXDGToplevelResource::CXDGToplevelResource(SP<CXdgToplevel> resource_, SP<CXDGSu
         m_state.requestsMaximize = false;
         m_events.stateChanged.emit();
         m_state.requestsMaximize.reset();
+        answerUnmaximize();
     });
 
     m_resource->setSetFullscreen([this](CXdgToplevel* r, wl_resource* output) {
@@ -488,18 +489,36 @@ void CXDGToplevelResource::scheduleStateApplication() {
         return;
 
     m_stateUpdate = g_pEventLoopManager->doLaterLock([this] {
-        wl_array arr;
-        wl_array_init(&arr);
-
-        if (const auto PSTATES = sc<int*>(wl_array_add(&arr, m_pendingApply.states.size() * sizeof(int))))
-            std::ranges::copy(m_pendingApply.states, PSTATES);
-
-        m_resource->sendConfigure(m_pendingApply.size.x, m_pendingApply.size.y, &arr);
-
-        wl_array_release(&arr);
-
+        sendStates();
         m_stateUpdate.reset();
     });
+}
+
+void CXDGToplevelResource::sendStates() {
+    wl_array arr;
+    wl_array_init(&arr);
+
+    if (const auto PSTATES = sc<int*>(wl_array_add(&arr, m_pendingApply.states.size() * sizeof(int))))
+        std::ranges::copy(m_pendingApply.states, PSTATES);
+
+    m_resource->sendConfigure(m_pendingApply.size.x, m_pendingApply.size.y, &arr);
+
+    wl_array_release(&arr);
+}
+
+// Apps are always told they're maximised (no title bar of their own), so one asking not to be never heard yes. Chromium 156
+// asks once and waits for that answer: every double-click on a title bar after the first did nothing (31 Dec 2026).
+// So: told it isn't, at once, and then that it is again.
+void CXDGToplevelResource::answerUnmaximize() {
+    if (!std::erase(m_pendingApply.states, XDG_TOPLEVEL_STATE_MAXIMIZED))
+        return;
+
+    m_owner->scheduleConfigure(); // its serial, or the one already waiting: sent now
+    m_stateUpdate.reset();
+    sendStates();
+    m_owner->configure();
+
+    setMaximized(true);
 }
 
 void CXDGToplevelResource::close() {
