@@ -330,12 +330,16 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     check('…↑ glides the band and the name to the next, nothing else', inRow.rows.length < 2 || (stepped.some(item => item.pseudo === '::before') && stepped.some(item => item.what === 'command-bar-item-text') && !stepped.some(item => item.what.includes('bar-window-list'))), stepped);
     await bar.evaluate(() => { window.__moved = []; });
     const typedFrom = hypr.evals.length;
+    // Each frame: how far the icons leaving are drawn above the rail's edge.
+    await bar.evaluate(() => { window.__over = 0; const until = performance.now() + 700; const look = () => { const top = document.querySelector('.bar-window-list').getBoundingClientRect().top; for (const box of document.querySelectorAll('.bar-rail-leaving')) if (box.querySelector('.bar-rail-ghost')) window.__over = Math.max(window.__over, top - box.getBoundingClientRect().top); if (performance.now() < until) requestAnimationFrame(look); }; look(); });
     await bar.keyboard.type(inRow.rows[0].title.slice(0, 3), { delay: 15 });
     await sleep(60);
     const leaving = await bar.evaluate(() => document.querySelectorAll('.bar-rail-ghost').length);
     await sleep(500);
     const narrowed = await bar.evaluate(() => ({ moved: window.__moved, rows: document.querySelectorAll('.command-bar-item').length, ghosts: document.querySelectorAll('.bar-rail-ghost').length, height: Math.round(document.querySelector('.bar-window-list').getBoundingClientRect().height) }));
     check('typing: what no longer matches shrinks away, the rail follows, as tall as what\'s left, Hyprland not told for each key', leaving > 0 && narrowed.ghosts === 0 && narrowed.moved.some(item => item.what.includes('bar-window-list')) && narrowed.height === narrowed.rows * 54 + 1 && placesOf('0xa3', hypr.evals.slice(typedFrom)).length <= 1, { leaving, narrowed, places: placesOf('0xa3', hypr.evals.slice(typedFrom)).length });
+    const over = await bar.evaluate(() => window.__over);
+    check('…cut off by its edge as it comes down, never over the wallpaper', over <= 1.5, over);
     await bar.keyboard.type('zzqq', { delay: 15 });
     await sleep(500);
     const none = await bar.evaluate(() => ({ list: getComputedStyle(document.querySelector('.bar-window-list')).display, says: document.querySelector('.bar-window-list').textContent, ghosts: document.querySelectorAll('.bar-rail-ghost').length }));

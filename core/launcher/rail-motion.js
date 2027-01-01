@@ -56,19 +56,20 @@ export function railMotion({ root, list }) {
     const rows = new Map();
     for (const item of list.querySelectorAll('.command-bar-item')) rows.set(keyOf(item), { item, center: center(item) });
     const active = list.querySelector('.command-bar-item.active');
-    return { height: list.getBoundingClientRect().height, rows, active: active ? center(active) : null };
+    const { height, bottom } = list.getBoundingClientRect();
+    return { height, bottom, rows, active: active ? center(active) : null };
   }
 
-  /** What's gone from the rail, shrinking away where it was. */
-  function leave({ item, center: at }) {
+  /** What's gone from the rail, shrinking away where it was, in `box` (the rail's, as it closes over them). */
+  function leave({ item, center: at }, box, bottom) {
     const icon = item.querySelector('.command-bar-item-icon');
     if (!icon) return;
     const ghost = document.createElement('div');
     ghost.className = 'bar-rail-ghost';
-    ghost.style.top = `${Math.round(at - root.getBoundingClientRect().top)}px`;
+    ghost.style.bottom = `${Math.round(bottom - at)}px`;
     ghost.append(icon);
-    root.append(ghost);
-    ghost.animate([{ opacity: 1, transform: 'translateY(-50%) scale(1)' }, { opacity: 0, transform: 'translateY(-50%) scale(.55)' }], { duration: 130, easing: 'ease-in', fill: 'forwards' }).onfinish = () => ghost.remove();
+    box.append(ghost);
+    ghost.animate([{ opacity: 1, transform: 'translateY(50%) scale(1)' }, { opacity: 0, transform: 'translateY(50%) scale(.55)' }], { duration: 130, easing: 'ease-in', fill: 'forwards' });
   }
 
   /**
@@ -85,6 +86,9 @@ export function railMotion({ root, list }) {
 
   /** The rows drawn again: each from where it was; what's new pops in, what's gone leaves, the rail's top follows. */
   function change(from, items) {
+    // Still moving from the key before: from here on it's this one's (`from` has where it had got to), or what's
+    // measured below would be that move's halfway, and not where the rail ends.
+    for (const running of list.getAnimations()) running.cancel();
     const height = list.getBoundingClientRect().height;
     const kept = new Set();
     // Measured before anything's set moving: a row's own move would count twice. All of them first (18 Nov): each
@@ -106,8 +110,20 @@ export function railMotion({ root, list }) {
       if (item === active) activeMoved = moved;
       if (Math.abs(moved) > 0.5) item.animate({ transform: [`translateY(${moved}px)`, 'none'] }, { duration: 320, easing: item === active ? easing : SPRING });
     }
-    for (const [key, row] of from.rows) if (!kept.has(key)) leave(row);
-    if (Math.abs(from.height - height) > 0.5) list.animate({ height: [`${from.height}px`, `${height}px`] }, { duration: 320, easing: RISE });
+    const edge = [{ height: [`${from.height}px`, `${height}px`] }, { duration: 320, easing: RISE }];
+    if (Math.abs(from.height - height) > 0.5) list.animate(...edge);
+    // Cut off by the rail's edge as it comes down (31 Dec: they hung over the wallpaper, the rail already below them).
+    const close = box => { for (const running of box.getAnimations()) running.cancel(); box.animate(...edge).onfinish = () => box.remove(); };
+    for (const box of root.querySelectorAll('.bar-rail-leaving')) close(box); // typed fast: those still going, by the edge as it is now
+    const gone = [...from.rows].filter(([key]) => !kept.has(key));
+    if (gone.length && height > 0.5) {
+      const box = document.createElement('div');
+      box.className = 'bar-rail-leaving';
+      box.style.bottom = `${root.getBoundingClientRect().bottom - from.bottom}px`;
+      root.append(box);
+      for (const [, row] of gone) leave(row, box, from.bottom);
+      close(box);
+    }
     // The chosen one's band and name go from one to the next as one thing; a name that wasn't there slides out.
     const name = active?.querySelector('.command-bar-item-text');
     if (!active || !name) return;
@@ -131,6 +147,6 @@ export function railMotion({ root, list }) {
       else change(from, items);
     },
     /** It closed: nothing left over. */
-    clear() { for (const ghost of root.querySelectorAll('.bar-rail-ghost')) ghost.remove(); },
+    clear() { for (const ghost of root.querySelectorAll('.bar-rail-leaving')) ghost.remove(); },
   };
 }

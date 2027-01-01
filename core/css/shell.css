@@ -434,6 +434,7 @@ html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shado
 .bar-window[data-rail] .command-bar-item-icon, .bar-rail-ghost .command-bar-item-icon { position:relative; display:grid; place-items:center; width:22px; height:22px; }
 .bar-window[data-rail] .command-bar-item-icon :is(svg, .atmos-extension-icon), .bar-rail-ghost .command-bar-item-icon :is(svg, .atmos-extension-icon) { display:block; width:22px; height:22px; stroke-width:2.1; opacity:.88; }
 /* What no longer matches, shrinking away where it was (its row's already gone). */
+.bar-rail-leaving { position:absolute; left:0; width:54px; overflow:hidden; pointer-events:none; }
 .bar-rail-ghost { position:absolute; left:0; width:53px; height:54px; display:grid; place-items:center; pointer-events:none; }
 .bar-window[data-rail] :is(.command-bar-item-text, .command-bar-item-source, .command-bar-item-action) { display:none; }
 .bar-window[data-rail] .command-bar-item:is(.active, :hover) .command-bar-item-text {
