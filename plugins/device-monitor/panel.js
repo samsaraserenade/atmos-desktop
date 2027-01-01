@@ -20,9 +20,9 @@ main { height: 100%; display: flex; flex-direction: column; font-variant-numeric
 .pc dt { color: rgba(var(--ink-rgb), .4); }
 .pc .plain dt { display: none; }
 .pc dd { margin: 0; color: rgba(var(--ink-rgb), .7); }
-.columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 76px 76px 108px 108px 122px; }
-.no-gpu :is([data-sort="gpu"], td:nth-child(3)) { display: none; }
-.no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 76px 108px 108px 122px; }
+.columns, tr, h2 { display: grid; grid-template-columns: minmax(0, 1fr) 76px 76px 108px 108px 122px; }
+.no-gpu :is([data-sort="gpu"], td:nth-child(3), h2 .gpu) { display: none; }
+.no-gpu :is(.columns, tr, h2) { grid-template-columns: minmax(0, 1fr) 76px 108px 108px 122px; }
 .columns { flex: none; border-bottom: 1px solid rgba(var(--ink-rgb), .1); }
 .columns button { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding: 8px 14px 10px 0; border: 0; background: none; font: inherit; color: inherit; white-space: nowrap; cursor: pointer; }
 .columns button:last-child, td:last-child { padding-right: 28px; }
@@ -37,7 +37,10 @@ main { height: 100%; display: flex; flex-direction: column; font-variant-numeric
 .columns [aria-pressed="true"] span::after { content: ' \\2193'; }
 .columns [aria-pressed="true"].up span::after { content: ' \\2191'; }
 .list { flex: 1; min-height: 0; overflow: auto; }
-h2 { margin: 0; padding: 14px 28px 7px; font-size: 13px; font-weight: 600; }
+h2 { align-items: baseline; margin: 0; padding: 14px 0 7px 28px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+/* A part's own totals, in their columns. */
+h2 .total { padding-right: 14px; text-align: right; font-size: 12px; font-weight: 500; color: rgba(var(--ink-rgb), .5); }
+h2 .total:last-child { padding-right: 28px; }
 table, tbody { display: block; }
 tr { height: 28px; align-items: stretch; line-height: 28px; }
 td { padding: 0; white-space: nowrap; }
@@ -54,11 +57,11 @@ tr.app { --red: color-mix(in srgb, var(--color-negative) 30%, transparent); back
 td.name { padding: 0 14px 0 28px; overflow: hidden; text-overflow: ellipsis; }
 /* Narrow, the numbers sit closer, so the names stay whole. */
 @media (max-width: 760px) {
-  .columns, tr { grid-template-columns: minmax(0, 1fr) 50px 50px 86px 86px 96px; }
-  .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 50px 86px 86px 96px; }
+  .columns, tr, h2 { grid-template-columns: minmax(0, 1fr) 50px 50px 86px 86px 96px; }
+  .no-gpu :is(.columns, tr, h2) { grid-template-columns: minmax(0, 1fr) 50px 86px 86px 96px; }
   td.name { padding-right: 4px; }
   .columns strong { font-size: 14px; line-height: 21px; }
-  .columns button:not(:last-child), .num:not(:last-child) { padding-right: 10px; }
+  .columns button:not(:last-child), h2 .total:not(:last-child), .num:not(:last-child) { padding-right: 10px; }
 }
 tr.temporary { cursor: pointer; }
 .end { margin-left: 12px; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 11px; color: var(--color-negative); opacity: 0; cursor: inherit; }
@@ -84,7 +87,7 @@ document.body.innerHTML = `
       <button type="button" data-sort="${key}"><strong id="${key}-big">–</strong><span>${label}</span></button>`).join('')}
     </div>
     <div class="list" id="list">${PARTS.map(([key, label]) => `
-      <section id="part-${key}" hidden><h2>${label} <span></span></h2><table><tbody></tbody></table></section>`).join('')}<div class="nothing" id="nothing" hidden></div></div>
+      <section id="part-${key}" hidden><h2><span>${label} <span class="count"></span></span>${COLUMNS.map(([name]) => `<span class="total ${name}"></span>`).join('')}</h2><table><tbody></tbody></table></section>`).join('')}<div class="nothing" id="nothing" hidden></div></div>
   </section>
   <dl class="pc" id="pc" aria-label="This PC"></dl>
 </main>`;
@@ -132,6 +135,11 @@ const put = (element, text) => { if (element.textContent !== text) element.textC
 /** A share of the processor or the card: none at all says nothing. */
 function share(cell, percent) {
   put(cell, percent < 0.5 ? '' : `${Math.round(percent)}%`);
+}
+
+/** What goes to or from the drive or the network: next to none says nothing. */
+function rate(cell, bytes) {
+  put(cell, bytes >= 1024 ? formatRate(bytes) : '');
 }
 
 function cells(tr, count) {
@@ -250,8 +258,7 @@ function renderProcesses(snapshot) {
     for (const [key] of COLUMNS) row[key].style.setProperty('--heat', Math.sqrt(proc[key] / most[key]).toFixed(2)); // its root: small ones still tell apart
     put(row.label, proc.name);
     share(row.cpu, proc.cpu); share(row.gpu, proc.gpu);
-    put(row.disk, proc.disk >= 1024 ? formatRate(proc.disk) : '');
-    put(row.net, proc.net >= 1024 ? formatRate(proc.net) : '');
+    rate(row.disk, proc.disk); rate(row.net, proc.net);
     put(row.amount, formatBytes(proc.pss));
     sayEnd(proc.id);
     put(row.count, row.why || [proc.id === TEMPORARY ? WHOSE[TEMPORARY] : '', proc.count > 1 ? `(${proc.count})` : ''].filter(Boolean).join(' '));
@@ -264,7 +271,12 @@ function renderProcesses(snapshot) {
     // Moved only where it isn't already: a row under the pointer keeps its hover and its hold.
     order.forEach((tr, index) => { if (body.children[index] !== tr) body.insertBefore(tr, body.children[index] || null); });
     section.hidden = !order.length;
-    put(section.querySelector('h2 span'), `(${mine.length})`);
+    put(section.querySelector('.count'), `(${mine.length})`);
+    const total = key => list.reduce((sum, proc) => sum + (partOf(proc.group) === part ? proc[key] : 0), 0);
+    const cell = key => section.querySelector(`.total.${key}`);
+    for (const key of ['cpu', 'gpu']) share(cell(key), total(key));
+    for (const key of ['disk', 'net']) rate(cell(key), total(key));
+    put(cell('pss'), formatBytes(total('pss')));
   }
 }
 
