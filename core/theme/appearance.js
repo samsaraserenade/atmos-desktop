@@ -438,9 +438,12 @@ export const getWindowCorners = () => appearanceState.corners ?? DEFAULT_CORNERS
 /** The one blur (px). Hyprland blurs every see-through window alike with it. */
 export const getBlur = () => appearanceState.blur ?? surfaces.blur;
 
+// White glass goes grey over a dark wallpaper where black only gets deeper, so on Light a surface is drawn three
+// tenths as see-through as its slider says (50 % as 85, 90 % as 97; boot/theme.js the same). The sliders don't move.
+const drawnOpacity = percent => (_schemeOf(_themeNow()) === 'light' ? Math.round(100 - (100 - percent) * 0.3) : percent);
 /** What `target` ('taskbar', 'menus', 'settings', 'panel:<id>') is drawn with now: { opacity (0–100), blur (px), colour (#rrggbb) }. */
 function surfaceLook(target) {
-  const opacity = surfaceOpacity(target);
+  const opacity = drawnOpacity(surfaceOpacity(target));
   return {
     opacity,
     blur: opacity < 100 ? getBlur() : 0,

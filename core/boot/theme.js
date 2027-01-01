@@ -49,7 +49,9 @@
     };
     var blur = typeof appearance.blur === 'number' ? appearance.blur : typeof surfaces.blur === 'number' ? surfaces.blur : 16;
     var look = function (target, base, opacity) {
-      var out = { opacity: percentOf('opacity', target, opacity) / 100 };
+      var percent = percentOf('opacity', target, opacity);
+      if (current.scheme === 'light') percent = Math.round(100 - (100 - percent) * 0.3); // appearance.js drawnOpacity
+      var out = { opacity: percent / 100 };
       out.blur = out.opacity < 1 ? blur : 0;
       var t = percentOf('tint', target, 0) / 100, to = rgbOf(themeHex('tint'));
       out.rgb = rgbOf(themeHex(base)).map(function (a, i) { return Math.round(a + (to[i] - a) * t); }).join(',');

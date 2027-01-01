@@ -340,7 +340,7 @@ test('glass (28 Oct): each surface its own opacity, one Blur; the windows togeth
   assert.equal(properties.get('--taskbar-blur'), '20px');
   appearance.setAppTheme('atmos-light');
   assert.equal(properties.get('--taskbar-blur'), '20px');
-  assert.equal(properties.get('--taskbar-opacity'), '0.50');
+  assert.equal(properties.get('--taskbar-opacity'), '0.85', 'Light: more solid at the same slider');
   // AMOLED is solid: the blur isn't changed there.
   appearance.setAppTheme('amoled');
   appearance.setBlur(10);
@@ -406,6 +406,8 @@ test('your colours are over the theme (25 Dec), for as long as you\'re on it; on
   assert.equal(properties.get('--color-positive'), '#22c55e', 'the theme you\'re on, chosen again: nothing lost');
   appearance.setMode('light');
   assert.deepEqual(['--ink-rgb', '--color-positive', '--accent'].map(name => properties.get(name)), ['15,15,18', '#34d399', '#f7f7f8'], 'another theme: its own');
+  assert.deepEqual(['--taskbar-opacity', '--shell-opacity', '--default-panel-opacity'].map(name => properties.get(name)), ['0.85', '0.85', '0.97'], 'Light: white glass drawn more solid');
+  assert.deepEqual([appearance.groupOpacity('bars'), appearance.windowsOpacity()], [50, 90], 'its sliders where they were');
   assert.throws(() => appearance.setThemeColour('tint', 'blue'), TypeError);
   appearance.setMode('amoled');
   appearance.setThemeColour('text', '#555555'); // yours to change until 25 Dec
