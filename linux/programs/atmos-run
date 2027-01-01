@@ -44,7 +44,7 @@ fi
 
 # Video decoded by the NVIDIA GPU (VA-API through nvidia-vaapi-driver), when
 # it's installed: Atmos Browser's videos, a video wallpaper.
-# Chromium 152 (Electron 44) has VA-API decoding on by default on Linux
+# Chromium (checked in 152 and 156, Electron 45) has VA-API decoding on by default on Linux
 # (AcceleratedVideoDecoder, AcceleratedVideoDecodeLinuxGL) but skips any
 # nvidia-drm device unless VaapiOnNvidiaGPUs is on (media_switches.cc,
 # vaapi_wrapper.cc LoadDrmFD); it takes the render node of the GPU it calls

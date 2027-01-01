@@ -51,7 +51,7 @@ const frames = require('./plugins/plugin-frames.cjs');
 const { resolveContainedPath } = require('./system/chromium/path-security.cjs');
 const { WEB_SCHEME } = require('./system/web/web-seat.cjs');
 const { sandboxState, webRefusal, communityRefusal } = require('./system/chromium/chromium-sandbox.cjs');
-const { enableBlinkFeatures, disableFeatures } = require('./system/chromium/blink-features.cjs');
+const { enableBlinkFeatures } = require('./system/chromium/blink-features.cjs');
 const { fromAtmosPage, gated } = require('./system/chromium/ipc-gate.cjs');
 const { ROLE, createWindowRoles } = require('./system/windows/window-roles.cjs');
 const { lua: hyprLua, HYPRCTL } = require('./system/windows/hypr.cjs');
@@ -97,8 +97,6 @@ const _communityRefusal = communityRefusal(_sandbox);
 // A middle click scrolls, as on Windows (blink-features.cjs: Chromium has
 // autoscroll off on Linux), in Atmos's pages and Atmos Browser's alike.
 enableBlinkFeatures(app.commandLine);
-// Fonts stay files, not copies in memory (same file; goes with Electron 45).
-disableFeatures(app.commandLine);
 
 // A detached launch can outlive the terminal that supplied stdout.
 // Do not turn a diagnostic write to that closed pipe into an app crash.
@@ -422,7 +420,7 @@ function createWindow() {
     console.error('[main] preload-error:', preloadPath, error);
   });
 
-  win.webContents.on('console-message', (_, _level, message) => {
+  win.webContents.on('console-message', ({ message }) => {
     console.log('[renderer]', message);
   });
 
