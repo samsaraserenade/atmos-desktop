@@ -116,15 +116,15 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
     // Its Snap to grid, as Settings' (23 Dec): read as the menu opens, on at 64 until you say otherwise.
     const snap = page.locator('#ctx-menu [data-context-menu-item="desktop.grid"]');
     const openMenu = async () => { await page.mouse.click(middle.x, middle.y, { button: 'right' }); await snap.waitFor({ state: 'visible', timeout: 5000 }); return /On$/.test(await snap.innerText()); };
-    const gridSaid = () => hypr.requests.filter(request => request.startsWith('/eval atmosGrid.set')).at(-1);
+    const gridSaid = () => hypr.requests.filter(request => request.startsWith('/eval if atmosGrid.set then')).at(-1);
     const onFirst = await openMenu();
     const menuRows = (await page.locator('#ctx-menu').innerText()).split('\n').filter(Boolean);
     await page.screenshot({ path: path.join(out, 'desktop-menu.png') }).catch(() => {});
     await snap.click();
-    const off = await waitFor(async () => gridSaid(), said => said === '/eval atmosGrid.set(0)', 30, 100);
+    const off = await waitFor(async () => gridSaid(), said => said?.includes('atmosGrid.set(0)'), 30, 100);
     const onNext = await openMenu();
     await snap.click();
-    const on = await waitFor(async () => gridSaid(), said => said === '/eval atmosGrid.set(64)', 30, 100);
+    const on = await waitFor(async () => gridSaid(), said => said?.includes('atmosGrid.set(64)'), 30, 100);
     check('its Snap to grid: on from the start, off, off the next time it opens, on again at 64', onFirst === true && String(off).endsWith('(0)') && onNext === false && String(on).endsWith('(64)'), { onFirst, off, onNext, on, menuRows });
 
     current = 'edge light styles';

@@ -151,10 +151,10 @@ const server = net.createServer(socket => socket.once('data', data => {
     await page.waitForFunction(() => document.querySelector('[data-window-grid="32"]').getAttribute('aria-checked') === 'true', null, { timeout: 5000 }).catch(() => {});
     await page.locator('.sm-display-window-grid').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, '5-window-grid.png') });
-    check('Snap to grid: 64 until chosen; 32 chosen: Hyprland told, saved, shown', gridBefore === '0 16 32 64* 128' && await grid() === '0 16 32* 64 128' && hypr.evals.at(-1) === 'atmosGrid.set(32)' && /window-grid 32/.test(fs.readFileSync(conf, 'utf8')), { gridBefore, now: await grid(), told: hypr.evals.at(-1) });
+    check('Snap to grid: 64 until chosen; 32 chosen: Hyprland told, saved, shown', gridBefore === '0 16 32 64* 128' && await grid() === '0 16 32* 64 128' && hypr.evals.at(-1).includes('atmosGrid.set(32)') && /window-grid 32/.test(fs.readFileSync(conf, 'utf8')), { gridBefore, now: await grid(), told: hypr.evals.at(-1) });
     await page.click('[data-window-grid="0"]');
     await sleep(300);
-    check('…and off again', await grid() === '0* 16 32 64 128' && hypr.evals.at(-1) === 'atmosGrid.set(0)' && !/window-grid \d/.test(fs.readFileSync(conf, 'utf8')));
+    check('…and off again', await grid() === '0* 16 32 64 128' && hypr.evals.at(-1).includes('atmosGrid.set(0)') && !/window-grid \d/.test(fs.readFileSync(conf, 'utf8')));
     const before = await layout();
     check('the taskbar shown, panels above it', !before.autohide && before.barTop === before.height - 54 && before.panelsBottom === before.height - 54, before);
     await page.click('.sm-display-autohide .sm-toggle');

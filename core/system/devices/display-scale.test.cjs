@@ -250,7 +250,7 @@ test('the window grid: Hyprland told first, then saved; only the sizes offered; 
   const display = createDisplayScale({ file, run: async (_file, args) => { ran.push(args); return { code: 0, stdout: answer, stderr: '' }; } });
   fs.writeFileSync(file, 'scale 1.25\n');
   assert.deepEqual(await display.setWindowGrid(16), { windowGrid: 16 });
-  assert.deepEqual(ran, [['eval', 'atmosGrid.set(16)']]);
+  assert.deepEqual(ran, [['eval', 'if atmosGrid.set then atmosGrid.set(16) else atmosGrid.size = 16 end']]);
   assert.equal(fs.readFileSync(file, 'utf8'), 'scale 1.25\nwindow-grid 16\n');
   assert.equal(readDisplayConf('window-grid 16').windowGrid, 16);
   assert.equal(readDisplayConf('window-grid 17').windowGrid, 64);
