@@ -61,6 +61,7 @@ async function launch() {
 
   await until(() => frame('sleep-boot-stays', 'boot') && frame('sleep-boot-sleeps', 'boot'));
   await until(() => frame('sleep-reader', 'boot'));
+  await until(() => frame('sleep-reader', 'boot')?.evaluate(() => !!window.__atmos).catch(() => false));
   const reader = fn => frame('sleep-reader', 'boot').evaluate(fn);
   check('one that waits to be asked isn\'t started', !frame('sleep-asked', 'boot'));
   check('…what it shares can be read all the same: nothing yet', JSON.stringify(await reader(() => window.__atmos.config.get('plugin:sleep-asked'))) === '{}');
