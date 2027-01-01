@@ -498,24 +498,8 @@ function plantHome(home) {
     if (!wasOpen) await files.keyboard.press('Alt+p');
     const looked = await waitFor(look, now => now?.cover, 60, 100);
     check('…the panel shows its cover, title, artist and album', looked?.cover === 400 && looked.title === 'The Long One' && looked.artist === 'Someone' && looked.album === 'Kid A · 2000' && looked.playing && looked.under, looked || await look());
-    // One scrubber at a time: the waveform here, the row its columns.
-    const scrubbers = () => files.evaluate(() => {
-      const row = document.querySelector('.files-item.files-playing'), canvas = document.querySelector('.files-wave canvas');
-      const seen = el => !!el && el.getClientRects().length > 0;
-      let bars = null;
-      if (canvas?.width) {
-        const at = y => { const { data } = canvas.getContext('2d').getImageData(0, y, canvas.width, 1), runs = []; let from = -1; for (let x = 0; x <= canvas.width; x++) { const on = x < canvas.width && data[x * 4 + 3] > 20; if (on && from < 0) from = x; else if (!on && from >= 0) { runs.push([from, x - from]); from = -1; } } return runs; };
-        const runs = at(Math.round(canvas.height / 2)), loud = at(Math.round(canvas.height * 0.2)), size = [...runs].sort((a, b) => a[1] - b[1])[Math.floor(runs.length / 2)]?.[1];
-        bars = { count: runs.length, size, odd: runs.filter(run => run[1] !== size).length, spare: runs.length ? Math.max(runs[0][0], canvas.width - runs.at(-1)[0] - runs.at(-1)[1]) : null, loudFrom: loud.filter(run => run[1] <= 3)[0]?.[0] / canvas.width };
-      }
-      return { row: seen(row?.querySelector('.files-song')), date: seen(row?.querySelector('.files-col-modified')), wave: seen(canvas), bars };
-    });
-    const withWave = await waitFor(scrubbers, now => now?.wave && !now.row && now.bars?.count > 20, 40, 100);
-    check('…its waveform is the scrubber, quiet then loud, side to side; the row has its date back', withWave && withWave.date && withWave.bars.loudFrom > 0.45 && withWave.bars.loudFrom < 0.55 && withWave.bars.odd <= 2 && withWave.bars.spare <= 4, withWave || await scrubbers());
-    const waveBox = await files.locator('.files-wave').boundingBox();
-    await files.mouse.click(waveBox.x + waveBox.width * 0.75, waveBox.y + waveBox.height / 2);
-    const waved = await waitFor(() => files.evaluate(() => document.querySelector('.files-song-time')?.textContent), now => /^0:4[4-7]$/.test(now || ''), 30, 100);
-    check('…pressed at three quarters, it plays from there', !!waved, waved);
+    const withPanel = await playing();
+    check('…its row still its scrubber', withPanel.row === 'long.mp3' && await files.evaluate(() => document.querySelector('.files-item.files-playing .files-song').getClientRects().length > 0), withPanel);
     await files.locator('.files-song-cover').click();
     const coverPaused = await waitFor(async () => ({ ...await playing(), look: await look() }), now => now.paused && !now.look.playing, 20, 100);
     await files.locator('.files-song-cover').click();
@@ -527,20 +511,13 @@ function plantHome(home) {
     const wide = await waitFor(look, now => now?.beside, 30, 100);
     await files.screenshot({ path: path.join(out, '10d-song-wide.png') });
     check('…wider: what it is beside its cover', !!wide, wide || await look());
-    const wideBars = await scrubbers();
-    check('…and more bars, each the same size', wideBars.bars.count > withWave?.bars.count * 1.5 && wideBars.bars.size === withWave.bars.size && wideBars.bars.odd <= 2 && wideBars.bars.spare <= 4, { withWave, wideBars });
     await dragEdge((await files.locator('.files-preview-edge').boundingBox()).x + 3, edge.x + 3);
     // Another song looked at while it plays: it plays on.
     await row('b.mp3').click();
     const another = await waitFor(look, now => now?.title === 'Everything In Its Right Place', 40, 100);
     const stillOn = await playing();
-    const rowAgain = await waitFor(scrubbers, now => now?.row && !now.date, 20, 100);
-    check('…another looked at: this one plays on, its scrubber back in its row', another?.playing === false && stillOn.row === 'long.mp3' && !stillOn.paused && !!rowAgain, { another, stillOn, rowAgain });
-    await row('long.mp3').click();
-    const waveAgain = await waitFor(scrubbers, now => now?.wave && !now.row, 40, 100);
+    check('…another looked at: this one plays on', another?.playing === false && stillOn.row === 'long.mp3' && !stillOn.paused, { another, stillOn });
     await files.keyboard.press('Alt+p');
-    const closedAgain = await waitFor(scrubbers, now => now?.row && !now.wave, 20, 100);
-    check('…the panel closed: the scrubber\'s in the row', !!waveAgain && !!closedAgain, { waveAgain, closedAgain });
     if (wasOpen) await files.keyboard.press('Alt+p');
     // Another file looked at, then a picture full screen and back: it plays on.
     await row('cover.jpg').dblclick();

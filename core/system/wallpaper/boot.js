@@ -2,7 +2,7 @@ import { registerBootHook } from 'atmos-core/boot/boot-registry.js';
 import { provideCapability } from 'atmos-core/plugins/renderer-capabilities.js';
 import { registerSurface } from 'atmos-core/desktop/surface-registry.js';
 import { registerContextMenuItem } from 'atmos-core/shared/context-menu-registry.js';
-import { wallpaperApi, initialize, mount, nextWallpaper, setState, setWallpaper, useFromMain } from './engine.js';
+import { wallpaperApi, initialize, mount, setState, setWallpaper, useFromMain } from './engine.js';
 import { wallpaperState } from './persist.js';
 import { ADJUSTMENTS } from './adjustments.js';
 import { mountWallpaperInteraction } from './interaction.js';
@@ -74,7 +74,6 @@ registerBootHook('wallpaper', {
         event.detail.now = `${adjustment.label} is now ${value}${adjustment.shown}${value === adjustment.max || value === adjustment.min ? ` (its ${value === adjustment.max ? 'most' : 'least'})` : ''}`;
         return;
       }
-      if (event.detail?.action === 'next') { event.detail.said = nextWallpaper().catch(error => error.message); return; }
       event.detail.said = pasteWallpaper();
     });
     /** The clipboard's picture as the wallpaper: null, or why not. */

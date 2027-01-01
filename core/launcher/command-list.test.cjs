@@ -216,11 +216,11 @@ test('Atmos\'s own commands without a key: the wallpaper, reloading', async () =
   assert.deepEqual(suggest('reload', { outside: true }).rows[0].enter, { run: { command: 'reload', target: null } }, 'atmos reload');
   assert.ok(!titles(suggest('reload', { restack: true, outside: false })).includes('Reload Atmos'), 'not in the launcher');
   const wallpaper = suggest('wallpaper ');
-  assert.deepEqual(titles(wallpaper), ['Choose', 'Next', 'Paste']);
+  assert.deepEqual(titles(wallpaper), ['Choose', 'Paste']);
   assert.deepEqual(wallpaper.rows[0].enter, { run: { command: 'wallpaper', target: 'choose' } }, 'on its own: the picker');
-  assert.deepEqual(titles(suggest('wallpaper n')), ['Next']);
-  assert.deepEqual(suggest('wallpaper n').rows[0].enter, { run: { command: 'wallpaper', target: 'next' } });
-  assert.deepEqual(titles(suggest('wallpaper x')), ['note: Wallpaper takes next, choose or paste, or an adjustment and a number (blur 20, brightness 80).']);
+  assert.deepEqual(titles(suggest('wallpaper p')), ['Paste']);
+  assert.deepEqual(suggest('wallpaper p').rows[0].enter, { run: { command: 'wallpaper', target: 'paste' } });
+  assert.deepEqual(titles(suggest('wallpaper x')), ['note: Wallpaper takes choose or paste, or an adjustment and a number (blur 20, brightness 80).']);
   assert.deepEqual(suggest('wall').rows[0].enter, { run: { command: 'wallpaper', target: null } }, 'Enter on the name: the picker (command-bar.js)');
 });
 

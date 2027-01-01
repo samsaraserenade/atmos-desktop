@@ -7,7 +7,6 @@
 //   - scale 150: display.conf's scale, and Hyprland told (a stand-in in
 //     this run's own runtime folder; no compositor is started);
 //   - wallpaper: the picker; the file chosen remembered (wallpaper-source.json);
-//     wallpaper next: the next image of that folder saved as the wallpaper;
 //   - Settings lists no commands (it did, on its Atmos page, until 0.25): each
 //     is in the command bar, with what it does.
 // Usage: node scripts/e2e/settings-commands.cjs [outDir]
@@ -136,11 +135,6 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     check('wallpaper: the picker; the file chosen remembered', await until(() => source() === path.join(wallpapers, 'sky 1.png')), source());
     const stored = () => page.evaluate(async () => (await (await import('atmos-core/shared/persist.js')).loadAsset('wallpaper:image'))?.size ?? null);
     check('…and sky 1 saved as the wallpaper', await until(async () => (await stored()) === FILES['sky 1.png'].length), await stored());
-    await command('wallpaper next');
-    check('wallpaper next: the next image of the folder (natural order: sky 2) remembered', await until(() => source() === path.join(wallpapers, 'sky 2.png')), source());
-    check('…and sky 2 saved as the wallpaper', await until(async () => (await stored()) === FILES['sky 2.png'].length), await stored());
-    await command('wallpaper next');
-    check('…then sky 10', await until(() => source() === path.join(wallpapers, 'sky 10.png')), source());
 
     current = 'the launcher';
     // It opens things: what a key, a menu or Settings does better is the atmos command's alone.

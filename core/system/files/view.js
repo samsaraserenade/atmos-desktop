@@ -176,7 +176,6 @@ export function createView(host, handlers) {
     element.classList.toggle('files-drop-target', index === dropTarget);
     element.setAttribute('aria-selected', String(state.selected.has(key)));
     element.classList.toggle('files-playing', song?.key === key);
-    element.classList.toggle('files-no-bar', song?.key === key && song.bar === false);
     element.classList.toggle('files-paused', song?.key === key && !song.playing);
     const thumb = thumbs.get(key) || null;
     const program = programs.get(key) || null;
@@ -453,7 +452,7 @@ export function createView(host, handlers) {
     programOf: item => programs.get(itemKey(item)) || null,
     /** The song playing, by its item's key here (or null): its row its player. */
     setSong(next) {
-      const same = song && next && song.key === next.key && song.playing === next.playing && song.bar === next.bar;
+      const same = song && next && song.key === next.key && song.playing === next.playing;
       song = next;
       drawSong();
       if (same) return; // only its time

@@ -21,27 +21,13 @@ function setup() {
   return { dir, folder, source: createWallpaperSource({ file: path.join(dir, 'user', 'wallpaper-source.json') }) };
 }
 
-test('next: the folder\'s images in natural order, wrapping round, each remembered', async () => {
-  const { folder, source } = setup();
-  assert.equal(source.remember(path.join(folder, 'a1.png')), true);
-  const seen = [];
-  for (let i = 0; i < 4; i += 1) {
-    const next = await source.next();
-    seen.push(next.name);
-    assert.equal(next.bytes.toString(), next.name, 'its own bytes');
-  }
-  assert.deepEqual(seen, ['a2.gif', 'a10.jpg', 'a1.png', 'a2.gif'], 'not a text file, a dot file, a link (to /etc/passwd) or a folder');
-  assert.equal((await source.next()).type, 'image/jpeg');
-  assert.equal(source.current(), path.join(folder, 'a10.jpg'), 'the one shown now is remembered');
-});
-
 test('only an absolute path to a regular image file is remembered; anything else, nothing', async () => {
   const { folder, source } = setup();
   for (const bad of ['a1.png', 'relative/a1.png', path.join(folder, 'notes.txt'), path.join(folder, 'a3.png'), path.join(folder, 'a4.png'),
     path.join(folder, 'missing.png'), `${folder}/a1.png\0.png`, 42, {}, ['x']]) {
     assert.equal(source.remember(bad), false, String(bad));
   }
-  assert.deepEqual(await source.next(), { error: 'Choose a wallpaper from a folder first (wallpaper choose).' });
+  assert.equal(source.current(), null);
 });
 
 test('a pasted or a plugin\'s wallpaper forgets the folder', async () => {
@@ -49,16 +35,6 @@ test('a pasted or a plugin\'s wallpaper forgets the folder', async () => {
   source.remember(path.join(folder, 'a1.png'));
   source.remember(null);
   assert.equal(source.current(), null);
-  assert.match((await source.next()).error, /Choose a wallpaper/);
-});
-
-test('a folder gone, or with no images left, says so', async () => {
-  const { folder, source } = setup();
-  source.remember(path.join(folder, 'a1.png'));
-  for (const name of ['a1.png', 'a2.gif', 'a10.jpg']) fs.rmSync(path.join(folder, name));
-  assert.match((await source.next()).error, /no images/);
-  fs.rmSync(folder, { recursive: true });
-  assert.match((await source.next()).error, /isn.t there/);
 });
 
 // Videos (MP4, WebM): remembered where they are, never read whole; served a byte range at a time.
@@ -81,17 +57,6 @@ test('a video is remembered only if it is a regular MP4 or WebM file that begins
   assert.equal(source.currentVideo().name, 'loop.webm', 'what was refused changed nothing');
   source.remember(path.join(folder, 'a1.png'));
   assert.equal(source.currentVideo(), null, 'an image now');
-});
-
-test('next goes through videos too: handed over by name, not as bytes', async () => {
-  const { folder, source } = setup();
-  fs.writeFileSync(path.join(folder, 'a5.mp4'), MP4);
-  fs.writeFileSync(path.join(folder, 'a6.mp4'), Buffer.from('not a video at all, really not'));
-  source.remember(path.join(folder, 'a2.gif'));
-  const next = await source.next();
-  assert.equal(source.current(), path.join(folder, 'a5.mp4'), 'remembered as the current one');
-  assert.deepEqual(next, { name: 'a5.mp4', type: 'video/mp4', video: true }, 'no bytes: it plays from its place');
-  assert.equal((await source.next()).name, 'a10.jpg', 'the broken one (a6.mp4) passed over');
 });
 
 test('the video served: only the one remembered, whole or a byte range; a bad range refused', () => {
@@ -197,7 +162,4 @@ test('a FIFO in a video\'s place is never waited on, and the video\'s check is k
   assert.equal(later.currentVideo(), null, 'a FIFO: not a video, at once');
   assert.equal(later.remember(clip), false);
   assert.ok(Date.now() - started < 2000, 'never blocked opening it');
-  fs.writeFileSync(path.join(folder, 'b.png'), 'b.png');
-  later.remember(path.join(folder, 'b.png'));
-  assert.ok((await later.next()).name, 'next passes the FIFO over');
 });

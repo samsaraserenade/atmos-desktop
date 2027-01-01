@@ -20,8 +20,7 @@ const { wallpaperHidden } = require('./wallpaper-visibility.cjs');
 function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files, showOpen, dialogOwner, windows, workArea, screenLocked }) {
   const { app, BrowserWindow, protocol } = electron;
 
-  // Where the user's own wallpaper came from (wallpaper-source.cjs), for
-  // wallpaper next: the file they chose, and the next image in its folder.
+  // Where the user's own wallpaper came from (wallpaper-source.cjs).
   // A video Atmos made for it (a page's animation, Atmos Browser's Set as
   // Wallpaper) is kept in wallpaper-video/, the one shown and no other.
   const _wallpaperSource = createWallpaperSource({
@@ -38,12 +37,6 @@ function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files
     const video = _wallpaperSource.currentVideo();
     return video ? { url: `atmos-wallpaper://current/${_wallpaperVideoGeneration}`, name: video.name, type: video.type } : null;
   };
-  _page.handle('wallpaper:next', [ROLE.desktop], async () => {
-    const next = await _wallpaperSource.next();
-    if (next.error) return { error: next.error };
-    if (next.video) { _wallpaperVideoGeneration += 1; return { name: next.name, type: next.type, video: _wallpaperVideoReply() }; }
-    return { name: next.name, type: next.type, bytes: next.bytes };
-  });
   // The desktop menu's Wallpaper… and the launcher's: which file, asked here, beginning where the last came from.
   _page.handle('wallpaper:choose', [ROLE.desktop], async event => {
     const current = _wallpaperSource.current();
@@ -65,8 +58,7 @@ function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files
   _page.handle('wallpaper:current-video', [ROLE.desktop], () => _wallpaperVideoReply());
   // Set as Wallpaper elsewhere in Atmos (Files', Atmos Browser's): an image
   // read here ({ name, type, bytes }) or a video remembered here ({ name, type,
-  // video }), which Atmos's page makes the wallpaper as your own, as it does
-  // wallpaper next's. Resolves null once it has, else what went wrong.
+  // video }), which Atmos's page makes the wallpaper as your own. Resolves null once it has, else what went wrong.
   const _wallpaperApplies = new Map(); // id -> settle
   let _wallpaperApplyCount = 0;
   function _applyWallpaper(reply) {
@@ -85,7 +77,7 @@ function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files
     return true;
   });
   // Set as Wallpaper: the file checked as Files reads it (files-host.cjs
-  // wallpaper), then the wallpaper, remembered for wallpaper next. A video
+  // wallpaper), then the wallpaper, and remembered. A video
   // is remembered first: it plays from its place, served from what's remembered.
   async function _wallpaperFromFile(where) {
     const chosen = await files().wallpaper(where);
@@ -125,7 +117,7 @@ function createWallpaperMain({ electron, page: _page, roles: _roles, ROLE, files
     });
   }
 
-  // Set as Wallpaper on a page's image: your own, like a pasted one (no folder for wallpaper next).
+  // Set as Wallpaper on a page's image: your own, like a pasted one (it came from no folder).
   // An animation comes as the video the web engine made of it (its web-host.cjs
   // wallpaperVideo): kept in user data, then remembered and played from
   // there as a video you chose is, at every start too. The one before it is

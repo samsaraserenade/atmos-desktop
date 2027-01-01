@@ -1,19 +1,16 @@
 'use strict';
 /**
- * Where the user's own wallpaper came from, for wallpaper next: the file
- * they last chose (Settings' Choose…, the menu's Wallpaper…, wallpaper
- * choose), and from it "the next one in the folder". Kept by the main
- * process in user data (wallpaper-source.json).
+ * Where the user's own wallpaper came from: the file they last chose
+ * (Settings' Choose…, the menu's Wallpaper…, wallpaper choose), where the
+ * next choice begins, and a video's place. Kept by the main process in user
+ * data (wallpaper-source.json).
  *
  * The page names the file (the preload reads a chosen file's path:
  * webUtils.getPathForFile), so what the main process will do with it is
  * narrow: it remembers a path only if it is an absolute path to a regular
- * image or video file, and "next" reads only regular image and video files
- * (not links, not dot files) in that one folder. Nothing is ever written
- * there.
+ * image or video file. Nothing is ever written there.
  *
- * Images are handed to the page as bytes (at most MAX_BYTES; the page keeps
- * its own copy). A video (MP4 or WebM, at most MAX_VIDEO_BYTES, its first
+ * An image is the page's to keep (at most MAX_BYTES). A video (MP4 or WebM, at most MAX_VIDEO_BYTES, its first
  * bytes what its name says) is never copied: it plays from where it is,
  * through the main process's atmos-wallpaper: scheme (`openVideo`), which
  * serves the one video remembered here and nothing else, read-only, a byte
@@ -45,7 +42,6 @@ const TYPES = Object.freeze({ ...IMAGE_TYPES, ...VIDEO_TYPES });
 const typeOf = name => TYPES[path.extname(name).toLowerCase()] || null;
 const isVideoName = name => Object.hasOwn(VIDEO_TYPES, path.extname(name).toLowerCase());
 const usable = name => !name.startsWith('.') && !!typeOf(name);
-const natural = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 /** Whether a video's first bytes are what its type says: an MP4's "ftyp" box, a WebM's EBML header. */
 function looksLike(type, head) {
@@ -143,24 +139,6 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs, now = Dat
       if (fd !== null) try { fsImpl.closeSync(fd); } catch { /* closed */ }
     }
   }
-  /** checkVideo off the main thread (fs.promises), for next's walk through a folder. */
-  async function checkVideoLater(value) {
-    if (!videoName(value)) return null;
-    let handle = null;
-    try {
-      handle = await fsImpl.promises.open(value, OPEN_CHECKED);
-      const stat = await handle.stat();
-      if (!stat.isFile()) return null;
-      const head = Buffer.alloc(16);
-      await handle.read(head, 0, 16, 0);
-      return videoOf(value, stat, head);
-    } catch {
-      return null;
-    } finally {
-      await handle?.close().catch(() => {});
-    }
-  }
-
   /** Whether a path is one of keptFolder's. */
   const isKept = value => !!keptFolder && typeof value === 'string' && path.dirname(path.normalize(value)) === path.normalize(keptFolder);
 
@@ -239,45 +217,6 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs, now = Dat
   }
 
   /**
-   * The next image or video in the folder (natural name order, wrapping
-   * round), remembered as the current one: an image as { name, type, bytes },
-   * a video as { name, type, video: true } (it plays from its place); or
-   * { error }. Read with fs.promises: a big image or a slow folder never
-   * holds the main thread.
-   */
-  async function next() {
-    const current = read();
-    if (!current) return { error: 'Choose a wallpaper from a folder first (wallpaper choose).' };
-    const folder = path.dirname(current);
-    let entries;
-    try { entries = await fsImpl.promises.readdir(folder, { withFileTypes: true }); } catch { return { error: 'The wallpaper’s folder isn’t there any more.' }; }
-    const images = entries.filter(entry => entry.isFile() && usable(entry.name)).map(entry => entry.name).sort(natural.compare);
-    if (!images.length) return { error: 'There are no images or videos in the wallpaper’s folder.' };
-    const at = images.indexOf(path.basename(current));
-    for (let step = 1; step <= images.length; step += 1) {
-      const name = images[(at + step + images.length) % images.length];
-      const full = path.join(folder, name);
-      if (images.length > 1 && full === current) continue;
-      if (isVideoName(name)) {
-        const video = await checkVideoLater(full);
-        if (!video) continue;
-        write(video.path);
-        return { name, type: video.type, video: true };
-      }
-      let bytes = null, handle = null;
-      try {
-        handle = await fsImpl.promises.open(full, OPEN_CHECKED);
-        const stat = await handle.stat();
-        if (stat.isFile() && stat.size <= MAX_BYTES) bytes = await handle.readFile();
-      } catch { /* passed over */ } finally { await handle?.close().catch(() => {}); }
-      if (!bytes || bytes.length > MAX_BYTES) continue;
-      write(full);
-      return { name, type: typeOf(name), bytes };
-    }
-    return { error: 'None of the images or videos in the wallpaper’s folder could be read.' };
-  }
-
-  /**
    * The remembered video for one request (the atmos-wallpaper: scheme): a
    * `Range` header (bytes=a-b, a-, -n) read as one range of it. Returns
    * { status: 200 | 206 | 404 | 416, headers, start, end, path } (start/end
@@ -299,7 +238,7 @@ function createWallpaperSource({ file, keptFolder = null, fsImpl = fs, now = Dat
     return { status: 200, headers: { ...headers, 'Content-Length': String(video.size) }, start, end, path: video.path };
   }
 
-  return { remember, next, current: read, currentVideo, openVideo, keepVideo, pruneKept };
+  return { remember, current: read, currentVideo, openVideo, keepVideo, pruneKept };
 }
 
 module.exports = { createWallpaperSource, imageTypeOf, wallpaperKind, keptName, MAX_BYTES };

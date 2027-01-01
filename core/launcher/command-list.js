@@ -55,7 +55,7 @@ const OUTSIDE_COMMANDS = Object.freeze([
   { name: 'theme', label: 'Theme', args: 'theme|dark|light', about: 'Switch the theme', takesArgs: true },
   { name: 'colour', label: 'Colour', args: 'positive efeff2', about: 'Positive, negative or accent, then a colour like efeff2, or reset', takesArgs: true, aliases: ['color', 'colours', 'colors'] },
   { name: 'font', label: 'Font', args: 'font', about: 'Switch the font (type part of its name)', takesArgs: true },
-  { name: 'wallpaper', label: 'Wallpaper', args: 'next|choose|paste|blur 20…', about: 'Choose a wallpaper, the next one in its folder, or paste one; or adjust it (blur, brightness…)', optionalArgs: true },
+  { name: 'wallpaper', label: 'Wallpaper', args: 'choose|paste|blur 20…', about: 'Choose a wallpaper or paste one; or adjust it (blur, brightness…)', optionalArgs: true },
 ].map(Object.freeze));
 
 /** What the bar shows with nothing typed: commands, and an app Atmos comes with by its panel; those of them that are here (power only in the Atmos session). */
@@ -95,7 +95,6 @@ const SCREENSHOT_MODES = Object.freeze([
 /** What `wallpaper <what>` does; on its own, Enter chooses (the picker). */
 const WALLPAPER_ACTIONS = Object.freeze([
   { id: 'choose', label: 'Choose', about: 'Pick an image file' },
-  { id: 'next', label: 'Next', about: 'The next image in the current wallpaper\u2019s folder' },
   { id: 'paste', label: 'Paste', about: 'Use the image you copied' },
 ].map(Object.freeze));
 
@@ -601,7 +600,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
       title: action.label, sub: action.about,
       enter: runs('wallpaper', action.id), tab: completes(`wallpaper ${action.id}`),
     }));
-    return result(found.length ? found : [{ note: 'Wallpaper takes next, choose or paste, or an adjustment and a number (blur 20, brightness 80).' }]);
+    return result(found.length ? found : [{ note: 'Wallpaper takes choose or paste, or an adjustment and a number (blur 20, brightness 80).' }]);
   }
   if (command.name === 'theme') return result(themeRows(args, themes));
   if (command.name === 'colour') return result(colourRows(args, colours));

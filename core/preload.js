@@ -69,18 +69,16 @@ contextBridge.exposeInMainWorld('atmosCore', {
     },
   },
   // The user's own wallpaper's source (wallpaper-source.cjs): the file chosen
-  // (its path, read here: the page can't), the next image or video in its
-  // folder, a video played from its place, and whether anyone can see it.
+  // (its path, read here: the page can't), a video played from its place, and whether anyone can see it.
   wallpaper: {
     remember: file => ipcRenderer.invoke('wallpaper:remember', pathOf(file)),
     choose: () => ipcRenderer.invoke('wallpaper:choose'),
-    next: () => ipcRenderer.invoke('wallpaper:next'),
     // A video chosen: played from its own place (the main process serves it); { url, name, type } or { error }.
     useVideo: file => ipcRenderer.invoke('wallpaper:video', pathOf(file)),
     // The video wallpaper remembered (as Atmos starts): { url, name, type }, or null.
     currentVideo: () => ipcRenderer.invoke('wallpaper:current-video'),
     // Set as Wallpaper from elsewhere (Files, Atmos Browser): what the main
-    // process read or remembered, to show (as wallpaper next's); and
+    // process read or remembered, to show; and
     // the answer, null once it shows, else what went wrong.
     onApply: on('wallpaper:apply'),
     applied: (id, error) => ipcRenderer.invoke('wallpaper:applied', id, error ?? null),
@@ -460,7 +458,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       folderInfo: where => call('files:folder-info', where),
       audioInfo: where => call('files:audio-info', where),
       audioCover: (where, played = false) => call('files:audio-cover', where, played),
-      audioShape: where => call('files:audio-shape', where),
       readText: where => call('files:read-text', where),
       history: where => call('files:history', where),
       historyAt: (where, id) => call('files:history-at', where, String(id)),

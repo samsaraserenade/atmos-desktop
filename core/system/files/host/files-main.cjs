@@ -208,7 +208,6 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:search-cancel', (owner, search) => _files().searchCancel(owner, String(search)));
   _filesHandle('files:audio-info', (_owner, where) => _files().audioInfo(where));
   _filesHandle('files:audio-cover', (owner, where, played) => _files().audioCover(owner, where, { played: played === true }));
-  _filesHandle('files:audio-shape', (owner, where) => _files().audioShape(owner, where));
   _filesHandle('files:viewer-first', (_owner, where) => _files().viewerFirst(where));
   _filesHandle('files:apps-for', (_owner, where) => _files().appsFor(where));
   // Files' Applications place: every installed app (the command bar's list, desktop-entries.cjs), and one started.

@@ -13,8 +13,7 @@
 //     (atmos-control screen-locked; and plays again with no "unlocked" once
 //     no locker is running), and plays again after each; the session's log
 //     says why;
-//   - wallpaper next goes on to the WebM in the same folder;
-//   - Atmos started again: the WebM plays again;
+//   - a WebM chosen after it, and Atmos started again: the WebM plays again;
 //   - an image (PNG) and a GIF chosen after it show as before, the video gone;
 //   - a file called .mp4 that isn't one is refused, and the wallpaper stays.
 // Usage: node scripts/e2e/wallpaper-video.cjs [outDir]
@@ -212,12 +211,9 @@ const waitPaused = (page, paused) => waitFor(() => drawn(page), value => value.p
         && /\[wallpaper\] can't be seen: the screen is locked/.test(logText) && /\[wallpaper\] can be seen/.test(logText),
       logText.split('\n').filter(line => line.includes('[wallpaper]')));
 
-    current = 'wallpaper next';
-    const said = await page.evaluate(async () => { const detail = { action: 'next' }; window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail })); return await detail.said; });
-    const next = await waitFor(() => drawn(page), value => value.width === 640, 80, 150);
-    check('wallpaper next goes on to the WebM in the same folder, playing', said === null && next.width === 640 && await playing(page), { said, next });
-
     current = 'Atmos started again';
+    await choose('loop.webm');
+    await waitFor(() => drawn(page), value => value.width === 640, 80, 150);
     await quit(app); app = null;
     ({ app, page } = await launch());
     const again = await waitFor(() => drawn(page), value => value.width === 640 && value.paused === false, 100, 150);
@@ -234,11 +230,11 @@ const waitPaused = (page, paused) => waitFor(() => drawn(page), value => value.p
     await choose2('a.png');
     const image = await waitFor(() => drawn(page), value => value.src === null && /url\("blob:/.test(value.image || ''), 60, 150);
     const imageStored = await page.evaluate(async () => (await (await import('atmos-core/shared/persist.js')).loadAsset('wallpaper:image'))?.type || null);
-    const gifSaid = await page.evaluate(async () => { const detail = { action: 'next' }; window.dispatchEvent(new CustomEvent('atmos:wallpaper', { detail })); return await detail.said; });
+    await choose2('b.gif');
     const gif = await waitFor(() => page.evaluate(async () => (await (await import('atmos-core/shared/persist.js')).loadAsset('wallpaper:image'))?.type || null), type => type === 'image/gif', 40, 150);
     const gifDrawn = await drawn(page);
-    check('an image (PNG) chosen after it shows as before, kept in Atmos\'s storage, the video gone; wallpaper next then shows the GIF',
-      image.src === null && imageStored === 'image/png' && gifSaid === null && gif === 'image/gif' && gifDrawn.src === null && /url\("blob:/.test(gifDrawn.image || ''), { image, imageStored, gifSaid, gif, gifDrawn });
+    check('an image (PNG) chosen after it shows as before, kept in Atmos\'s storage, the video gone; then a GIF',
+      image.src === null && imageStored === 'image/png' && gif === 'image/gif' && gifDrawn.src === null && /url\("blob:/.test(gifDrawn.image || ''), { image, imageStored, gif, gifDrawn });
 
     current = 'a fake video refused';
     const before = await drawn(page);

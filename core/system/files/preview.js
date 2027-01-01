@@ -8,8 +8,7 @@
  *   picture   the picture itself, fitted (the viewer's tokens: files-media.cjs)
  *   video     the video, with its controls (muted until you play it)
  *   song      its cover (pressed: played or paused, by its row's player,
- *             song.js), title, artist and album, and its waveform
- *             (waveform.js), its scrubber while it's shown here
+ *             song.js), title, artist and album; its scrubber is its row's
  *   folder    what's in it, as the list would have it; one pressed: the folder opened, with it chosen
  *   drive     how full it is and what could be cleared (cleanup.js)
  *   package   an Atmos package (.atmos): what it is, what it asks for, and Install (package.js)
@@ -27,7 +26,6 @@
 import { UI, kindIcon } from './icons.js';
 import * as M from './model.js';
 import { openText } from './text.js';
-import { createWaveform } from './waveform.js';
 import { createCleanup } from './cleanup.js';
 import { createConvert } from './convert.js';
 import { openPackage } from './package.js';
@@ -90,7 +88,7 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     keep = 0;
     const had = sung;
     sung = null;
-    if (had) { had.close(); song?.onShown(); }
+    had?.close();
     cleanup?.close();
     cleanup = null;
     convert = null;
@@ -206,14 +204,12 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
       }
       case 'audio': {
         const cover = api.audioCover(subject.path).catch(() => null);
-        const shape = api.audioShape(subject.path).catch(() => null);
         const tags = await api.audioInfo(subject.path).catch(() => null);
-        if (sung) await Promise.race([Promise.all([cover, shape]), new Promise(done => { setTimeout(done, 600); })]);
+        if (sung) await Promise.race([cover, new Promise(done => { setTimeout(done, 600); })]);
         if (!still()) return;
         clear();
-        sung = songLook(subject, tags, cover, shape);
+        sung = songLook(subject, tags, cover);
         body.append(sung.element, ...conversion());
-        song?.onShown();
         return;
       }
       case 'folder': {
@@ -252,14 +248,13 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     return list;
   }
 
-  /** A song: its cover (pressed: played or paused), what it is, and its waveform (pressed: played from there). */
-  function songLook(subject, tags, cover, shape) {
+  /** A song: its cover (pressed: played or paused) and what it is. */
+  function songLook(subject, tags, cover) {
     const look = document.createElement('div');
     look.className = 'files-song-look';
     look.innerHTML = `
       <button type="button" class="files-song-cover" aria-label="Play or pause"><span class="files-song-blank">${subject.icon || ''}</span><span class="files-song-press">${UI.play}${UI.pause}</span></button>
-      <div class="files-song-side"><div class="files-song-title"></div><div class="files-song-artist"></div><div class="files-song-album"></div></div>
-      <div class="files-song-seek"><div class="files-song-time"></div></div>`;
+      <div class="files-song-side"><div class="files-song-title"></div><div class="files-song-artist"></div><div class="files-song-album"></div></div>`;
     const [title, artist, album] = ['title', 'artist', 'album'].map(part => look.querySelector(`.files-song-${part}`));
     title.textContent = tags?.title || M.displayOf(subject.name).replace(/\.[^.]+$/, '');
     artist.textContent = tags?.artist || '';
@@ -275,20 +270,9 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
       image.src = url;
       look.querySelector('.files-song-blank').replaceWith(image);
     });
-    const timeEl = look.querySelector('.files-song-time');
-    const mine = () => { const now = song?.now; return now && M.samePath(now.path, subject.path) ? now : null; };
-    const lengthOf = () => mine()?.length || tags?.duration || 0;
-    const wave = createWaveform({ onSeek: share => song?.playFrom(subject, share * lengthOf()) });
-    timeEl.before(wave.element);
-    shape.then(bytes => { if (!closed) wave.setShape(bytes); });
-    const tick = () => {
-      const now = mine(), length = lengthOf();
-      look.classList.toggle('is-playing', !!now?.playing);
-      wave.setAt(now && length ? now.at / length : null);
-      timeEl.textContent = now ? M.clockOf(now.at) : '';
-    };
+    const tick = () => { const now = song?.now; look.classList.toggle('is-playing', !!now?.playing && M.samePath(now.path, subject.path)); };
     tick();
-    return { element: look, path: subject.path, tick, close() { closed = true; wave.close(); if (url) URL.revokeObjectURL(url); } };
+    return { element: look, path: subject.path, tick, close() { closed = true; if (url) URL.revokeObjectURL(url); } };
   }
 
   /** Whether what's shown may go (a text with changes asks Save / Don't save / Cancel first). */
@@ -315,8 +299,6 @@ export function createPreview({ api, host, ask, onResize = () => {}, onEscape = 
     get dirty() { return !!text?.dirty; },
     /** The song playing moved on, started or stopped (files-app.js): the one shown says so. */
     tick() { sung?.tick(); },
-    /** Whether the song at `path` is the one shown, its waveform with it. */
-    showsSong: path => !!sung && M.samePath(sung.path, path),
     /** Shown again from the disk (it changed): the same subject asked again. */
     forget() { shownKey = null; },
     /** The drive's switches again: one of them changed. */

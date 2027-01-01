@@ -393,9 +393,6 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
     song: {
       get now() { return song.now; },
       play: subject => playSong(active, subject),
-      playFrom: async (subject, seconds) => { if (song.now && M.samePath(song.now.path, subject.path)) { song.seek(seconds); if (!song.now.playing) await song.toggle(); } else await playSong(active, subject, seconds); },
-      // Its waveform came or went: the row's scrubber goes or comes back (one of them at a time).
-      onShown: () => drawSong(),
     },
     openPath: path => { if (active) go(active, { kind: 'folder', path: M.parentOf(path) }, { then: { select: M.keyOf(path.split('/').pop()) } }); },
   });
@@ -1482,14 +1479,14 @@ export function createFilesApp(host, { api, windowed = false, pick = false, titl
   const song = createSong({ api, onChange: full => { if (full) drawSong(); else tickSong(); } });
   let songKey = null; // its item's key in the tab shown, or null
   /** `item`'s song played (or paused, if it's the one playing); one Files can't play goes to its app. */
-  async function playSong(tab, item, from = 0) {
+  async function playSong(tab, item) {
     const name = M.displayOf(item.name);
-    if (!await song.open(pathOf(tab, item), name, { from })) await openWithApp(tab, item);
+    if (!await song.open(pathOf(tab, item), name)) await openWithApp(tab, item);
   }
   function tickSong() {
     const now = song.now;
     preview.tick();
-    view.setSong(now && songKey ? { key: songKey, playing: now.playing, at: now.at, length: now.length, bar: !preview.showsSong(now.path) } : null);
+    view.setSong(now && songKey ? { key: songKey, playing: now.playing, at: now.at, length: now.length } : null);
     if (now && !songKey) songTimeEl.textContent = now.length ? `${M.clockOf(now.at)} / ${M.clockOf(now.length)}` : M.clockOf(now.at);
   }
   function drawSong() {

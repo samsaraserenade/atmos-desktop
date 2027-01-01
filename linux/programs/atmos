@@ -10,7 +10,7 @@
 #          atmos files ~/Music       atmos terminal new     atmos switch sable
 #          atmos firefox             atmos settings display atmos screenshot screen
 #          atmos record              atmos lock             atmos sleep
-#          atmos wallpaper next      atmos wallpaper choose atmos reload
+#          atmos wallpaper choose    atmos reload
 #        A command that needs a choice ("atmos theme") lists what it takes.
 #        "atmos power" opens the screen that restarts, shuts down or logs out: you choose there.
 #   atmos wallpaper <image or video file>
@@ -39,7 +39,7 @@ pipe="$dir/control"
 [ -p "$pipe" ] || { echo "atmos: Atmos isn't running in this session" >&2; exit 1; }
 
 id=$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')
-if [ "$1" = wallpaper ] && [ $# -eq 2 ] && [[ $2 == */* || -e $2 ]] && [[ ! $2 =~ ^(next|choose|paste)$ ]]; then
+if [ "$1" = wallpaper ] && [ $# -eq 2 ] && [[ $2 == */* || -e $2 ]] && [[ ! $2 =~ ^(choose|paste)$ ]]; then
   file=$(realpath -e -- "$2" 2>/dev/null) || { echo "atmos: there is no such file: $2" >&2; exit 1; }
   line="wallpaper-file $id $file"
 else
