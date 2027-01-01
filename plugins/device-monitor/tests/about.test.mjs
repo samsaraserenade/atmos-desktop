@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { readCpu, readGpus, readOsName, readDrives, createAbout } = createRequire(import.meta.url)('../about.cjs');
+const { shortName, readCpu, readGpus, readOsName, readDrives, createAbout } = createRequire(import.meta.url)('../about.cjs');
 
 test('about: the CPU, the graphics by their marketing names, the system', () => {
   assert.equal(readCpu('processor\t: 0\nmodel name\t: AMD Ryzen 7 7700X 8-Core Processor\n'), 'AMD Ryzen 7 7700X 8-Core Processor');
@@ -31,5 +31,12 @@ test('storage: one row per drive, / first as System, boot and EFI and loop devic
 test('this PC, together; what can\'t be read is left out, never a failure', async () => {
   const files = { '/proc/cpuinfo': 'processor\t: 0\nmodel name\t: A Chip\nprocessor\t: 1\nmodel name\t: A Chip\n', '/proc/meminfo': 'MemTotal:  2048 kB\n', '/proc/uptime': '90.7 1.0\n', '/proc/sys/kernel/osrelease': '7.3.9-arch1-1\n' };
   const about = createAbout({ exec: async () => { throw new Error('none'); }, readFile: file => files[file] ?? null });
-  assert.deepEqual(await about(), { cpu: 'A Chip', threads: 2, gpus: [], memory: 2048 * 1024, drives: [], system: null, kernel: '7.3.9-arch1-1', uptime: 91 });
+  assert.deepEqual(await about(), { cpu: 'A Chip', gpus: [], memory: 2048 * 1024, drives: [], system: null, kernel: '7.3.9-arch1-1', uptime: 91 });
+});
+
+test('names, short enough for one line', () => {
+  const names = { 'AMD Ryzen 7 7700X 8-Core Processor': 'Ryzen 7 7700X', 'Intel(R) Core(TM) i7-8650U CPU @ 1.90GHz': 'i7-8650U', 'Intel(R) Core(TM) Ultra 7 155H': 'Ultra 7 155H', '13th Gen Intel(R) Core(TM) i5-13600K': '13th Gen Intel Core i5-13600K',
+    'NVIDIA GeForce RTX 4070 SUPER': 'RTX 4070 SUPER', 'AMD Radeon 610M': 'Radeon 610M', 'Intel Iris Xe Graphics': 'Iris Xe Graphics', 'A Chip': 'A Chip' };
+  assert.deepEqual(Object.keys(names).map(shortName), Object.values(names));
+  assert.equal(shortName(null), null);
 });

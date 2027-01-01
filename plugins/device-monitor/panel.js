@@ -12,14 +12,13 @@ document.head.append(Object.assign(document.createElement('style'), {
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; outline: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
-main { height: 100%; display: flex; font-variant-numeric: tabular-nums; }
-.processes { flex: 1; min-width: 0; padding-top: 8px; display: flex; flex-direction: column; }
-.pc { flex: none; width: 260px; margin: 0; padding: 16px 20px; overflow: auto; border-left: 1px solid rgba(var(--ink-rgb), .07); background: rgba(var(--ink-rgb), .015); user-select: text; }
-.pc div + div { margin-top: 16px; }
+main { height: 100%; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.processes { flex: 1; min-height: 0; padding-top: 8px; display: flex; flex-direction: column; }
+/* The window's floor. Where they don't all fit, the last ones wrap out of sight. */
+.pc { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 24px; height: 58px; margin: 0; padding: 0 28px; overflow: hidden; border-top: 1px solid rgba(var(--ink-rgb), .1); background: rgba(var(--ink-rgb), .03); user-select: text; }
+.pc div { height: 58px; padding-top: 11px; white-space: nowrap; }
 .pc dt { margin-bottom: 4px; font-size: 11px; color: rgba(var(--ink-rgb), .5); }
-.pc dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
-/* A narrow window: the list needs the room. */
-@media (max-width: 1040px) { .pc { display: none; } }
+.pc dd { margin: 0; }
 .columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px 104px 104px 104px; column-gap: 12px; padding: 0 28px; }
 .no-gpu :is([data-sort="gpu"], td:nth-child(3)) { display: none; }
 .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 72px 104px 104px 104px; }
@@ -36,7 +35,7 @@ main { height: 100%; display: flex; font-variant-numeric: tabular-nums; }
 .columns button:hover span, .columns [aria-pressed="true"] span { color: rgb(var(--ink-rgb)); }
 .columns [aria-pressed="true"] span::after { content: ' \\2193'; }
 .columns [aria-pressed="true"].up span::after { content: ' \\2191'; }
-.list { flex: 1; min-height: 0; overflow: auto; padding-bottom: 14px; }
+.list { flex: 1; min-height: 0; overflow: auto; }
 table, tbody { display: block; }
 tr { height: 30px; align-items: center; }
 td { padding: 0; white-space: nowrap; }
@@ -274,7 +273,7 @@ document.addEventListener('keydown', event => {
 $('list').addEventListener('pointerenter', () => { over = true; });
 $('list').addEventListener('pointerleave', () => { over = false; if (last) renderProcesses(last); });
 
-// This PC, beside the list: what's in it.
+// This PC, under the list: what's in it.
 // What's fitted, not what's left after the system's share: 30.5 GB reported is 32 GB.
 const MEMORY_SIZES = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
 const fitted = bytes => { const size = bytes / 1024 ** 3; return `${MEMORY_SIZES.find(item => item >= size * 0.97) ?? Math.round(size)} GB`; };
@@ -285,7 +284,7 @@ async function showPc() {
   try {
     const pc = await atmos.invoke(target, 'about');
     rows = [
-      ['Processor', pc.cpu && `${pc.cpu}${pc.threads ? ` · ${pc.threads} threads` : ''}`],
+      ['Processor', pc.cpu],
       ['Graphics', pc.gpus.join(', ')],
       ['Memory', pc.memory && fitted(pc.memory)],
       ...pc.drives.map(drive => [drive.target === '/' ? 'Storage' : drive.label, `${driveSize(drive.free)} free of ${driveSize(drive.size)}`]),

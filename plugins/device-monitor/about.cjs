@@ -10,6 +10,13 @@ const FINDMNT = '/usr/bin/findmnt';
 
 const plain = (value, most = 120) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, most);
 
+/** A processor's or a graphics card's name without its maker's trimmings: "AMD Ryzen 7 7700X 8-Core Processor" is a Ryzen 7 7700X. */
+function shortName(name) {
+  const short = String(name || '').replace(/\((R|TM|C)\)/gi, '').replace(/\s@.*$/, '').replace(/\b(\d+|Dual|Quad|Six|Eight)-Core\b/gi, '')
+    .replace(/\b(Processor|CPU)\b/g, '').replace(/^\s*(AMD|Intel|NVIDIA)\s+(?=\S+\s+\S)/i, '').replace(/^(GeForce|Core)\s+(?=(RTX|GTX|GT|i\d|Ultra)\b)/i, '').replace(/\s+/g, ' ').trim();
+  return short || name;
+}
+
 /** /proc/cpuinfo's first "model name", or null. */
 function readCpu(text) {
   const match = /^model name\s*:\s*(.+)$/m.exec(String(text || ''));
@@ -76,11 +83,9 @@ function createAbout({ exec, readFile }) {
       ask(FINDMNT, ['--real', '-J', '-b', '-o', 'TARGET,SOURCE,FSTYPE,SIZE,USED,AVAIL,LABEL']),
       ...['::0300', '::0302', '::0380'].map(kind => ask(LSPCI, ['-mm', '-d', kind])),
     ]);
-    const cpu = readFile('/proc/cpuinfo');
     return {
-      cpu: readCpu(cpu),
-      threads: (String(cpu || '').match(/^processor\s*:/gm) || []).length,
-      gpus: cards.flatMap(readGpus),
+      cpu: shortName(readCpu(readFile('/proc/cpuinfo'))),
+      gpus: cards.flatMap(readGpus).map(shortName),
       memory: Number(/^MemTotal:\s+(\d+)/m.exec(readFile('/proc/meminfo') || '')?.[1] || 0) * 1024,
       drives: readDrives(drives),
       system: readOsName(readFile('/etc/os-release')),
@@ -90,4 +95,4 @@ function createAbout({ exec, readFile }) {
   };
 }
 
-module.exports = { readCpu, readGpus, readOsName, readDrives, createAbout };
+module.exports = { shortName, readCpu, readGpus, readOsName, readDrives, createAbout };
