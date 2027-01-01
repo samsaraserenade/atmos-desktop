@@ -10,7 +10,8 @@
     "panel": {
       "label": "Device Monitor",
       "icon": "icon.svg",
-      "glass": true
+      "glass": true,
+      "titleBar": true
     }
   },
   "permissions": {

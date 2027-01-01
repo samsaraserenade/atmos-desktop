@@ -12,17 +12,22 @@ document.head.append(Object.assign(document.createElement('style'), {
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
-main { height: 100%; padding: 10px 0 0; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
-.pages { flex: none; display: flex; gap: 20px; padding: 6px 28px 10px; }
-.pages button { padding: 4px 0; border: 0; background: none; font: inherit; color: rgba(var(--ink-rgb), .45); cursor: pointer; }
-.pages :is(button:hover, [aria-current="page"]) { color: rgb(var(--ink-rgb)); }
-.pc { display: none; margin: 0; padding: 4px 28px 14px; overflow: auto; user-select: text; }
-.on-pc .pc { display: block; }
-.on-pc :is(.columns, .list) { display: none; }
-.pc div { display: flex; justify-content: space-between; gap: 24px; padding: 14px 0; }
-.pc div + div { border-top: 1px solid rgba(var(--ink-rgb), .06); }
-.pc dt { flex: none; }
-.pc dd { margin: 0; text-align: right; color: rgba(var(--ink-rgb), .7); }
+body { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.bar { flex: none; display: flex; align-items: center; gap: 9px; height: 36px; padding-left: 12px; border-bottom: 1px solid rgba(var(--ink-rgb), .07); color: rgba(var(--ink-rgb), .8); user-select: none; }
+.bar svg { width: 16px; height: 16px; }
+.bar button { display: grid; place-items: center; width: 30px; height: 28px; margin-left: auto; padding: 0; border: 0; border-radius: 7px; background: none; color: rgba(var(--ink-rgb), .72); }
+.bar button svg { width: 17px; height: 17px; }
+.bar button:hover { background: rgba(var(--ink-rgb), .08); color: rgb(var(--ink-rgb)); }
+.bar button[aria-pressed="true"] { background: rgba(var(--ink-rgb), .13); color: rgb(var(--ink-rgb)); }
+main { flex: 1; min-height: 0; display: flex; }
+.processes { flex: 1; min-width: 0; padding-top: 8px; display: flex; flex-direction: column; }
+.pc { flex: none; width: 260px; margin: 0; padding: 16px 20px; overflow: auto; border-left: 1px solid rgba(var(--ink-rgb), .07); background: rgba(var(--ink-rgb), .015); user-select: text; }
+.pc[hidden] { display: none; }
+.pc div + div { margin-top: 16px; }
+.pc dt { margin-bottom: 4px; font-size: 11px; color: rgba(var(--ink-rgb), .5); }
+.pc dd { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+/* A narrow window: the list needs the room. */
+@media (max-width: 900px) { .pc, .bar button { display: none; } }
 .columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px 104px 104px 104px; column-gap: 12px; padding: 0 28px; }
 .no-gpu :is([data-sort="gpu"], td:nth-child(3)) { display: none; }
 .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 72px 104px 104px 104px; }
@@ -59,14 +64,21 @@ tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 
 // Each column's total is its heading, and a click on it puts the list in its order.
 const COLUMNS = [['name', 'Name'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Disk'], ['net', 'Network'], ['pss', 'Memory']];
+const ICONS = {
+  monitor: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.5 4H18.5A2.5 2.5 0 0 1 21 6.5V14.5A2.5 2.5 0 0 1 18.5 17H5.5A2.5 2.5 0 0 1 3 14.5V6.5A2.5 2.5 0 0 1 5.5 4ZM5.60 9.55L8.02 9.55L9.71 6.84A1.05 1.05 0 0 1 11.56 6.97L13.40 11.07L14.14 10.00A1.05 1.05 0 0 1 15.00 9.55L18.40 9.55A1.05 1.05 0 0 1 18.40 11.65L15.55 11.65L14.06 13.80A1.05 1.05 0 0 1 12.24 13.63L10.45 9.63L9.49 11.16A1.05 1.05 0 0 1 8.60 11.65L5.60 11.65A1.05 1.05 0 0 1 5.60 9.55Z"/><rect x="7.3" y="18.7" width="9.4" height="2.6" rx="1.3"/></svg>',
+  // Files' own for its panel on the right.
+  beside: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14 4.5v15"/><path d="M16.5 8.5h1.5M16.5 11.5h1.5"/></svg>',
+};
 document.body.innerHTML = `
+<header class="bar" data-atmos-glass="shell">${ICONS.monitor}<span>Device Monitor</span><button type="button" id="beside" tabindex="-1" aria-label="This PC" aria-pressed="false">${ICONS.beside}</button></header>
 <main data-atmos-glass="panel">
-  <nav class="pages" id="pages"><button type="button" data-page="processes" aria-current="page">Processes</button><button type="button" data-page="pc">This PC</button></nav>
-  <div class="columns" id="columns">${COLUMNS.map(([key, label]) => `
-    <button type="button" data-sort="${key}"><span>${label}</span><strong id="${key}-big">–</strong></button>`).join('')}
-  </div>
-  <div class="list" id="list"><table><tbody id="proc-body"></tbody></table></div>
-  <dl class="pc" id="pc"></dl>
+  <section class="processes">
+    <div class="columns" id="columns">${COLUMNS.map(([key, label]) => `
+      <button type="button" data-sort="${key}"><span>${label}</span><strong id="${key}-big">–</strong></button>`).join('')}
+    </div>
+    <div class="list" id="list"><table><tbody id="proc-body"></tbody></table></div>
+  </section>
+  <dl class="pc" id="pc" aria-label="This PC" hidden></dl>
 </main>`;
 
 const $ = id => document.getElementById(id);
@@ -238,8 +250,7 @@ document.querySelectorAll('[data-sort]').forEach(header => {
 $('list').addEventListener('pointerenter', () => { over = true; });
 $('list').addEventListener('pointerleave', () => { over = false; if (last) renderProcesses(last); });
 
-// This PC: what's in it, read as the page is opened.
-const onPc = () => document.querySelector('main').classList.contains('on-pc');
+// This PC, beside the list: what's in it.
 // What's fitted, not what's left after the system's share: 30.5 GB reported is 32 GB.
 const MEMORY_SIZES = [2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
 const fitted = bytes => { const size = bytes / 1024 ** 3; return `${MEMORY_SIZES.find(item => item >= size * 0.97) ?? Math.round(size)} GB`; };
@@ -263,21 +274,35 @@ async function showPc() {
     return row;
   }));
 }
-$('pages').addEventListener('click', event => {
-  const page = event.target.closest('[data-page]');
-  if (!page) return;
-  for (const button of $('pages').children) button.toggleAttribute('aria-current', false);
-  page.setAttribute('aria-current', 'page');
-  document.querySelector('main').classList.toggle('on-pc', page.dataset.page === 'pc');
-  if (onPc()) void showPc(); else void read();
+function besides(shown) {
+  $('pc').hidden = !shown;
+  $('beside').setAttribute('aria-pressed', String(shown));
+  if (shown) void showPc();
+}
+$('beside').addEventListener('mousedown', event => event.preventDefault());
+$('beside').addEventListener('click', () => {
+  besides($('pc').hidden);
+  void atmos.state.update({ pc: !$('pc').hidden });
 });
+void atmos.state.get().catch(() => null).then(state => besides(state?.pc !== false));
+atmos.lifecycle.setInterval(() => { if (!document.hidden && !$('pc').hidden) void showPc(); }, 60000);
 
+// Its top row is its window's title bar: Atmos's buttons are over the right end, and the rest of it moves the window.
+const controls = atmos.surface.windowControls;
+if (controls) {
+  document.querySelector('.bar').style.cssText = `height: ${controls.height}px; padding-right: ${controls.width + 4}px`;
+  const drag = () => {
+    const end = $('beside').getBoundingClientRect().left || innerWidth - controls.width;
+    void atmos.surface.setDragRegions([{ x: 0, y: 0, width: Math.round(end) - 4, height: controls.height }]).catch(() => {});
+  };
+  new ResizeObserver(drag).observe(document.body);
+}
 atmos.lifecycle.onCleanup(atmos.surface.trackGlass());
 
 // Read while the window is here to show it, and never otherwise.
 let last = null, reading = false;
 async function read() {
-  if (reading || document.hidden || onPc()) return;
+  if (reading || document.hidden) return;
   reading = true;
   try {
     last = await atmos.invoke(target, 'snapshot');
