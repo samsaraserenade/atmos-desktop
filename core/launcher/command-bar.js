@@ -614,6 +614,8 @@ async function runTyped(text) {
       return { ok: true, text: detail.now ? `Wallpaper: ${detail.now}` : `Wallpaper: ${row.title}` };
     }
     if (step.run.command === 'sort') return orderWindows(step.run.target);
+    // What's chosen already ("The theme now" beside it in the launcher): nothing to do, and said so.
+    if (/^The \w+ now$/.test(row.sub || '')) return { ok: true, text: `${row.title}: already on` };
     run(step.run);
     return { ok: true, text: [row.title, row.sub].filter(Boolean).join(' · ') };
   }
