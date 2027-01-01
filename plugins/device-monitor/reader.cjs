@@ -137,12 +137,12 @@ function parseConnections(text) {
 }
 
 function parseNvidiaSmi(text) {
-  const line = String(text || '').split(/\r?\n/).map(part => part.trim()).find(Boolean);
-  if (!line) return null;
-  const parts = line.split(',').map(part => part.trim());
-  if (parts.length < 3) return null;
-  const [utilization, usedMb, totalMb] = parts.slice(0, 3).map(Number);
-  if (![utilization, usedMb, totalMb].every(Number.isFinite) || totalMb <= 0) return null;
+  // A line for each card: all of them as one.
+  const cards = String(text || '').split(/\r?\n/).map(line => line.split(',').map(part => Number(part.trim() || NaN)))
+    .filter(card => card.length >= 3 && card.slice(0, 3).every(Number.isFinite) && card[2] > 0);
+  if (!cards.length) return null;
+  const sum = at => cards.reduce((total, card) => total + card[at], 0);
+  const utilization = sum(0) / cards.length, usedMb = sum(1), totalMb = sum(2);
   const memUsed = Math.max(0, usedMb) * MIB;
   const memTotal = totalMb * MIB;
   return {
@@ -154,15 +154,16 @@ function parseNvidiaSmi(text) {
 }
 
 // `nvidia-smi pmon -c 1 -s u`: how busy each process keeps the card. Map(pid → percent); the column read by its heading,
-// as its place has moved before.
+// as its place has moved before. Of all the cards, where there's more than one.
 function parseNvidiaPmon(text) {
   const rows = String(text || '').split('\n').map(line => line.replace(/^#/, ' ').trim().split(/\s+/));
-  const [pidAt, busyAt] = ['pid', 'sm'].map(name => rows[0].indexOf(name));
+  const [pidAt, busyAt, cardAt] = ['pid', 'sm', 'gpu'].map(name => rows[0].indexOf(name));
   const busy = new Map();
   if (pidAt < 0 || busyAt < 0) return busy;
+  const cards = Math.max(1, new Set(rows.slice(1).map(row => row[cardAt]).filter(card => /^\d+$/.test(card))).size);
   for (const row of rows.slice(1)) {
     const pid = Number(row[pidAt]), percent = Number(row[busyAt]);
-    if (pid > 0 && Number.isFinite(percent)) busy.set(pid, (busy.get(pid) || 0) + percent);
+    if (pid > 0 && Number.isFinite(percent)) busy.set(pid, (busy.get(pid) || 0) + percent / cards);
   }
   return busy;
 }

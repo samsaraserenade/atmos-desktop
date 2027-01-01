@@ -74,6 +74,7 @@ test('/proc/stat: the processor\'s time, and how busy between two', () => {
 test('nvidia-smi pmon: each process by its number, whichever column says it', () => {
   assert.deepEqual([...parseNvidiaPmon('# gpu         pid   type     sm    mem    command\n# Idx           #    C/G      %      %    name\n    0       2400     G      7     58    Hyprland\n    0       2715     G      -      -    atmos\n')], [[2400, 7]]);
   assert.equal(parseNvidiaPmon('No devices were found').size, 0);
+  assert.deepEqual([...parseNvidiaPmon('# gpu pid type sm mem command\n# Idx # C/G % % name\n 0 10 G 90 1 a\n 1 10 G 70 1 a\n 1 11 G 20 1 b\n')], [[10, 80], [11, 10]], 'two cards: of both');
 });
 
 test('/proc/meminfo gives the memory in use', () => {
@@ -125,6 +126,8 @@ test('nvidia-smi csv parses the first GPU and rejects bad output', () => {
   assert.equal(gpu.memUsed, 488 * MIB);
   assert.equal(gpu.memTotal, 8188 * MIB);
   assert.equal(gpu.memPercent, 6);
+  assert.equal(parseNvidiaSmi('5, 100, 1000\n95, 300, 3000\n').utilPercent, 50, 'two cards');
+  assert.equal(parseNvidiaSmi('5, 100, 1000\n95, 300, 3000\n').memTotal, 4000 * MIB);
   assert.equal(parseNvidiaSmi(''), null);
   assert.equal(parseNvidiaSmi('[N/A], 10, 100'), null);
   assert.equal(parseNvidiaSmi('10, 20'), null);

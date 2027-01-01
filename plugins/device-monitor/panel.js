@@ -178,7 +178,7 @@ function makeRow(proc) {
     end.type = 'button';
     holdToEnd(tr, end, proc.id);
   }
-  return { tr, part: partOf(proc.group), cpu, gpu, disk, net, pss: memory, label, count, amount, end };
+  return { tr, group: proc.group, part: partOf(proc.group), cpu, gpu, disk, net, pss: memory, label, count, amount, end };
 }
 
 /** Its row held anywhere for HOLD_MS (or its button, by the keyboard), an app ends; let go before, nothing. */
@@ -242,6 +242,8 @@ function renderProcesses(snapshot) {
   if (sorts) sortedAt = Date.now();
   const most = Object.fromEntries(COLUMNS.map(([key]) => [key, Math.max(FULL[key], ...list.map(proc => proc[key]))]));
   const drawn = list.map(proc => {
+    // A plugin just opened is Atmos's until Atmos has named it: then a row of its own.
+    if (rows.has(proc.id) && rows.get(proc.id).group !== proc.group) { rows.get(proc.id).tr.remove(); rows.delete(proc.id); }
     if (!rows.has(proc.id)) rows.set(proc.id, makeRow(proc));
     const row = rows.get(proc.id);
     row.tr.classList.remove('gone');
@@ -351,7 +353,7 @@ async function read() {
     last = await atmos.invoke(target, 'snapshot');
     render(last);
   } catch (error) {
-    if (!last) $('list').textContent = error?.message || 'Nothing could be read';
+    if (!last) { $('nothing').hidden = false; put($('nothing'), error?.message || 'Nothing could be read'); }
   } finally { reading = false; }
 }
 atmos.lifecycle.setInterval(read, EVERY_MS);
