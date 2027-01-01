@@ -7,7 +7,7 @@ const {
   parseProcStat,
   percentBetween,
   parseMeminfo,
-  parseNetDev,
+  parseIo,
   parseDiskStats,
   parseSmapsRollup,
   parseNvidiaSmi,
@@ -50,13 +50,6 @@ SwapTotal:       4194300 kB
 SwapFree:        4194300 kB
 `;
 
-const NET_DEV = `Inter-|   Receive                                                |  Transmit
- face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
-    lo:  296359     443    0    0    0     0          0         0   296359     443    0    0    0     0       0          0
-  eth0:    1000      10    0    0    0     0          0         0     2000      20    0    0    0     0       0          0
- wlan0:    5000      50    0    0    0     0          0         0     7000      70    0    0    0     0       0          0
-`;
-
 const DISKSTATS = ` 259       0 nvme0n1 596629 8188 20721024 169004 266700 41284 15385425 1464469 0 247257 1652269 0 0 0 0 6813 18795
  259       1 nvme0n1p1 518 1645 6381 293 12 0 10 4 0 24 298 0 0 0 0 0 0
  252       0 zram0 75 0 2848 0 1 0 8 0 0 0 0 0 0 0 0 0 0
@@ -89,14 +82,6 @@ test('/proc/meminfo gives the memory in use', () => {
   assert.equal(memory.percent, 47.7);
 });
 
-test('/proc/net/dev totals skip loopback and report both directions', () => {
-  const net = parseNetDev(NET_DEV);
-  assert.equal(net.interfaces.length, 3);
-  assert.equal(net.rxBytes, 6000);
-  assert.equal(net.txBytes, 9000);
-  assert.deepEqual(net.interfaces.find(item => item.name === 'wlan0'), { name: 'wlan0', rxBytes: 5000, txBytes: 7000 });
-});
-
 test('/proc/diskstats sums whole physical disks only', () => {
   const disk = parseDiskStats(DISKSTATS);
   assert.equal(disk.devices.length, 3);
@@ -109,6 +94,11 @@ test('smaps_rollup returns PSS and RSS in bytes', () => {
   const parsed = parseSmapsRollup(SMAPS);
   assert.deepEqual(parsed, { pss: 353 * KB, rss: 4220 * KB, anon: 112 * KB });
   assert.equal(parseSmapsRollup('no counters here'), null);
+});
+
+test('/proc/<pid>/io: what a process has read and written, nothing for one not ours', () => {
+  assert.equal(parseIo('rchar: 9\nread_bytes: 5000\nwrite_bytes: 3000\ncancelled_write_bytes: 50\n'), 8000);
+  assert.equal(parseIo(null), 0);
 });
 
 test('nvidia-smi csv parses the first GPU and rejects bad output', () => {
@@ -127,7 +117,6 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   const files = {
     '/proc/stat': STAT_A,
     '/proc/meminfo': MEMINFO,
-    '/proc/net/dev': NET_DEV,
     '/proc/diskstats': DISKSTATS,
     '/sys/class/hwmon/hwmon1/name': 'k10temp\n',
     '/sys/class/hwmon/hwmon1/temp1_input': '43500\n',
@@ -139,6 +128,7 @@ test('collector combines parsers, rates and process PSS scans', async () => {
     '/proc/1/cmdline': '/usr/lib/atmos/atmos\0',
     '/proc/2/smaps_rollup': 'Rss: 9000 kB\nPss: 5000 kB\n',
     '/proc/2/comm': 'firefox\n',
+    '/proc/2/io': 'rchar: 9\nread_bytes: 2000\nwrite_bytes: 0\ncancelled_write_bytes: 0\n',
     '/proc/2/cmdline': '/usr/lib/firefox/firefox\0',
     '/proc/10/smaps_rollup': 'Rss: 4000 kB\nPss: 2000 kB\n',
     '/proc/10/comm': 'electron\n',
@@ -166,10 +156,8 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   assert.equal(calls[0][1], '--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu');
 
   files['/proc/stat'] = STAT_B;
+  files['/proc/2/io'] = 'rchar: 9\nread_bytes: 5000\nwrite_bytes: 3000\ncancelled_write_bytes: 50\n';
   files['/proc/2/stat'] = stat(2, 1, 2, 51, 25);
-  files['/proc/net/dev'] = NET_DEV
-    .replace('eth0:    1000', 'eth0:    3000')
-    .replace('wlan0:    5000', 'wlan0:    6000');
   files['/proc/diskstats'] = DISKSTATS
     .replace('20721024', '20722024')
     .replace('15385425', '15387425')
@@ -178,15 +166,13 @@ test('collector combines parsers, rates and process PSS scans', async () => {
 
   const second = await collector.snapshot();
   assert.equal(second.cpu.percent, 40);
-  assert.equal(second.net.rxRate, 3000);
-  assert.equal(second.net.txRate, 0);
   assert.equal(second.disk.readRate, 1000 * 512);
   assert.equal(second.disk.writeRate, 2000 * 512);
   assert.equal(second.disk.utilPercent, 50);
   assert.deepEqual(second.processes, [
-    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', count: 1, pss: 1000 * KB, cpu: 0, gpu: 0 },
-    { id: '2:51', pid: 2, name: 'firefox', group: 'app', count: 1, pss: 5000 * KB, cpu: 25, gpu: 7 },
-    { id: '10:52', pid: 10, name: 'electron', group: 'app', count: 1, pss: 2000 * KB, cpu: 0, gpu: 0 },
+    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', count: 1, pss: 1000 * KB, cpu: 0, gpu: 0, disk: 0 },
+    { id: '2:51', pid: 2, name: 'firefox', group: 'app', count: 1, pss: 5000 * KB, cpu: 25, gpu: 7, disk: 6000 },
+    { id: '10:52', pid: 10, name: 'electron', group: 'app', count: 1, pss: 2000 * KB, cpu: 0, gpu: 0, disk: 0 },
   ]);
 });
 

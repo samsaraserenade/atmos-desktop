@@ -1,6 +1,6 @@
 # Device Monitor
 
-How busy your PC is, and what's using it: the processor, memory, graphics card (NVIDIA's), network and disk, and every
+How busy your PC is, and what's using it: the processor, memory, graphics card (NVIDIA's) and disk, and every
 app, which you can end. It comes with Atmos.
 
 It started as [Sifr-Dev's Device Monitor](https://github.com/Sifr-Dev/atmos-device-monitor), and its history is here with it.

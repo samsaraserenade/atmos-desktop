@@ -13,22 +13,22 @@ document.head.append(Object.assign(document.createElement('style'), {
 html, body { height: 100%; }
 body { margin: 0; background: transparent; color: rgb(var(--ink-rgb)); font-family: var(--app-font-family); font-size: 12px; }
 main { height: 100%; padding: 10px 0 0; display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
-.metrics { flex: none; display: flex; gap: 16px; padding: 8px 28px 6px; }
-.metric { flex: 1 1 0; min-width: 90px; white-space: nowrap; }
-.no-gpu :is(#sec-gpu, [data-sort="gpu"], td:nth-child(3)) { display: none; }
-.metric h2 { margin: 0 0 5px; font-size: 11px; font-weight: 400; color: rgba(var(--ink-rgb), .5); }
-.metric strong { display: block; font-size: 18px; font-weight: 650; line-height: 1.2; }
-.metric strong.hot { color: var(--color-negative); }
-.metric p { margin: 5px 0 0; font-size: 11px; color: rgba(var(--ink-rgb), .5); overflow: hidden; text-overflow: ellipsis; }
-.columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 64px 64px 108px; padding: 0 28px; align-items: center; }
-.no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 64px 108px; }
-.columns { flex: none; margin-top: 16px; height: 26px; border-bottom: 1px solid rgba(var(--ink-rgb), .1); }
-.columns button { padding: 0; border: 0; background: none; font: inherit; font-size: 11px; color: rgba(var(--ink-rgb), .45); text-align: right; cursor: pointer; }
-.columns button:first-child { text-align: left; }
-.columns button:hover, .columns button[aria-pressed="true"] { color: rgba(var(--ink-rgb), .85); }
+.columns, tr { display: grid; grid-template-columns: minmax(0, 1fr) 72px 72px 104px 104px; column-gap: 12px; padding: 0 28px; }
+.no-gpu :is([data-sort="gpu"], td:nth-child(3)) { display: none; }
+.no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 72px 104px 104px; }
+.columns { flex: none; border-bottom: 1px solid rgba(var(--ink-rgb), .1); }
+.columns button { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 8px 0 12px; border: 0; background: none; font: inherit; color: inherit; white-space: nowrap; cursor: pointer; }
+.columns button:first-child { align-items: flex-start; }
+.columns :is(span, small) { font-size: 11px; color: rgba(var(--ink-rgb), .5); }
+.columns small { min-height: 1.3em; }
+.columns strong { font-size: 16px; font-weight: 650; }
+.columns strong.hot { color: var(--color-negative); }
+.columns button:hover span, .columns [aria-pressed="true"] span { color: rgb(var(--ink-rgb)); }
+.columns [aria-pressed="true"] span::after { content: ' \\2193'; }
+.columns [aria-pressed="true"].up span::after { content: ' \\2191'; }
 .list { flex: 1; min-height: 0; overflow: auto; padding-bottom: 14px; }
 table, tbody { display: block; }
-tr { height: 30px; }
+tr { height: 30px; align-items: center; }
 td { padding: 0; white-space: nowrap; }
 .num { text-align: right; }
 tr.gone { opacity: .35; }
@@ -44,25 +44,15 @@ tr.app:not(.gone):is(:hover, .asked, :has(.end:focus-visible)) td:last-child spa
 tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 @property --held { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 .name small { margin-left: 8px; font-size: 11px; color: rgba(var(--ink-rgb), .45); }
-@media (max-width: 600px) { .metrics { flex-wrap: wrap; gap: 14px 24px; } }
 `,
 }));
 
-const METRICS = [['cpu', 'CPU'], ['gpu', 'GPU'], ['mem', 'Memory'], ['net', 'Network'], ['disk', 'Disk']];
+// Each column's total is its heading, and a click on it puts the list in its order.
+const COLUMNS = [['name', 'Process'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Disk'], ['pss', 'Memory']];
 document.body.innerHTML = `
 <main data-atmos-glass="panel">
-  <section class="metrics">${METRICS.map(([id, label]) => `
-    <article class="metric" id="sec-${id}">
-      <h2>${label}</h2>
-      <strong id="${id}-big">–</strong>
-      <p id="${id}-sub"></p>
-    </article>`).join('')}
-  </section>
-  <div class="columns" id="columns">
-    <button type="button" data-sort="name">Process</button>
-    <button type="button" data-sort="cpu">CPU</button>
-    <button type="button" data-sort="gpu">GPU</button>
-    <button type="button" data-sort="pss">Memory</button>
+  <div class="columns" id="columns">${COLUMNS.map(([key, label]) => `
+    <button type="button" data-sort="${key}"><span>${label}</span><strong id="${key}-big">–</strong><small id="${key}-sub"></small></button>`).join('')}
   </div>
   <div class="list" id="list"><table><tbody id="proc-body"></tbody></table></div>
 </main>`;
@@ -101,9 +91,11 @@ const put = (element, text) => { if (element.textContent !== text) element.textC
 
 /** A share of the processor or the card: none at all is faint. */
 function share(cell, percent) {
-  const none = percent < 0.5;
-  put(cell, none ? '–' : `${Math.round(percent)}%`);
-  cell.classList.toggle('none', none);
+  amount(cell, percent < 0.5 ? '' : `${Math.round(percent)}%`);
+}
+function amount(cell, text) {
+  put(cell, text || '–');
+  cell.classList.toggle('none', !text);
 }
 
 function cells(tr, count) {
@@ -113,8 +105,8 @@ function cells(tr, count) {
 /** One row's elements; an app's with its End. */
 function makeRow(proc) {
   const tr = document.createElement('tr');
-  const [name, cpu, gpu, memory] = cells(tr, 4);
-  name.className = 'name'; cpu.className = gpu.className = memory.className = 'num';
+  const [name, cpu, gpu, disk, memory] = cells(tr, 5);
+  name.className = 'name'; cpu.className = gpu.className = disk.className = memory.className = 'num';
   const label = name.appendChild(document.createElement('span'));
   const count = name.appendChild(document.createElement('small'));
   const amount = memory.appendChild(document.createElement('span'));
@@ -130,7 +122,7 @@ function makeRow(proc) {
     end.type = 'button';
     holdToEnd(end, proc.id);
   }
-  return { tr, cpu, gpu, label, count, amount, end };
+  return { tr, cpu, gpu, disk, label, count, amount, end };
 }
 
 /** Held for HOLD_MS, it ends its app; let go before, nothing. */
@@ -170,9 +162,12 @@ function sayEnd(id) {
 
 function renderProcesses({ processes, temporary }) {
   const body = $('proc-body');
-  for (const button of $('columns').children) button.setAttribute('aria-pressed', String(button.dataset.sort === procSort.key));
+  for (const button of $('columns').children) {
+    button.setAttribute('aria-pressed', String(button.dataset.sort === procSort.key));
+    button.classList.toggle('up', procSort.dir === 'asc');
+  }
   // Files kept in memory until you restart: no app has them, so they're a row of their own. A click opens the folder.
-  const list = temporary ? [...processes, { id: TEMPORARY, name: 'Temporary files', group: TEMPORARY, count: 1, cpu: 0, gpu: 0, pss: temporary }] : [...processes];
+  const list = temporary ? [...processes, { id: TEMPORARY, name: 'Temporary files', group: TEMPORARY, count: 1, cpu: 0, gpu: 0, disk: 0, pss: temporary }] : [...processes];
   const dir = procSort.dir === 'asc' ? 1 : -1;
   list.sort((a, b) => (procSort.key === 'name' ? a.name.localeCompare(b.name) : a[procSort.key] - b[procSort.key]) * dir || b.pss - a.pss);
   // The pointer on the list: no row moves, or you'd end the one that slid under it. What's gone keeps its place, faint,
@@ -191,6 +186,7 @@ function renderProcesses({ processes, temporary }) {
     row.tr.classList.remove('gone');
     put(row.label, proc.name);
     share(row.cpu, proc.cpu); share(row.gpu, proc.gpu);
+    amount(row.disk, proc.disk >= 1024 ? formatRate(proc.disk) : '');
     put(row.amount, formatBytes(proc.pss));
     sayEnd(proc.id);
     put(row.count, row.why || [proc.name === WHOSE[proc.group] ? '' : WHOSE[proc.group], proc.count > 1 ? `\u00d7${proc.count}` : ''].filter(Boolean).join(' '));
@@ -204,17 +200,15 @@ function renderProcesses({ processes, temporary }) {
 
 function render(snapshot) {
   if (!snapshot) return;
-  const { cpu, memory, gpu, net, disk } = snapshot;
-
+  const { cpu, memory, gpu, disk, processes } = snapshot;
   const degrees = value => (value ? `${Math.round(value)}°C` : '');
+  say('name', String(processes.reduce((sum, proc) => sum + proc.count, 0)), '');
   say('cpu', `${Math.round(cpu.percent)}%`, degrees(cpu.tempC), cpu.percent >= HOT);
   // Only NVIDIA's says (nvidia-smi).
   document.querySelector('main').classList.toggle('no-gpu', !gpu);
   if (gpu) say('gpu', `${Math.round(gpu.utilPercent)}%`, degrees(gpu.tempC));
-  say('mem', `${Math.round(memory.percent)}%`, formatBytes(memory.used), memory.percent >= HOT);
-  say('net', formatRate(net.rxRate), `${formatRate(net.txRate)} up`);
-  say('disk', formatRate(disk.readRate), `${formatRate(disk.writeRate)} written`);
-
+  say('disk', formatRate(disk.readRate + disk.writeRate), '');
+  say('pss', formatBytes(memory.used), `of ${formatBytes(memory.total)}`, memory.percent >= HOT);
   renderProcesses(snapshot);
   const list = $('list');
   $('columns').style.paddingRight = `${28 + list.offsetWidth - list.clientWidth}px`; // in line with the list's, whose scrollbar takes some room

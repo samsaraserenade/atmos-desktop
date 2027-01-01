@@ -62,26 +62,6 @@ function parseMeminfo(text) {
   };
 }
 
-function parseNetDev(text) {
-  const interfaces = [];
-  let rxBytes = 0;
-  let txBytes = 0;
-  for (const line of String(text || '').split('\n')) {
-    const match = line.match(/^\s*([^:]+):\s*(.+)$/);
-    if (!match) continue;
-    const name = match[1].trim();
-    const columns = match[2].trim().split(/\s+/).slice(0, 16).map(Number);
-    if (columns.length < 16 || columns.some(value => !Number.isFinite(value))) continue;
-    const entry = { name, rxBytes: columns[0], txBytes: columns[8] };
-    interfaces.push(entry);
-    if (name !== 'lo') {
-      rxBytes += entry.rxBytes;
-      txBytes += entry.txBytes;
-    }
-  }
-  return { interfaces, rxBytes, txBytes };
-}
-
 const PHYSICAL_DISK = /^(?:sd[a-z]+|hd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme\d+n\d+|mmcblk\d+|mtdblock\d+)$/;
 
 function parseDiskStats(text) {
@@ -120,6 +100,11 @@ function parseSmapsRollup(text) {
     rss: rows.Rss ?? rows.Pss ?? 0,
     anon: rows.Pss_Anon ?? 0,
   };
+}
+
+/** What a process has read from and written to disks so far, in bytes (/proc/<pid>/io); 0 for one that isn't ours to ask. */
+function parseIo(text) {
+  return [...String(text || '').matchAll(/^(?:read|write)_bytes: (\d+)$/gm)].reduce((sum, [, bytes]) => sum + Number(bytes), 0);
 }
 
 function parseNvidiaSmi(text) {
@@ -287,7 +272,7 @@ function createCollector({
 } = {}) {
   let previous = null;
   let gpuCache = { value: null, until: 0 };
-  let ticksBefore = null;    // { total, of: Map(`${pid}:${started}` -> ticks) }, as the last reading had them
+  let before = null;         // { at, total, of: Map(`${pid}:${started}` -> { ticks, io }) }, as the last reading had them
   let sensor = null;         // the processor's own temperature's file, '' with none
   let atmosNames = { value: new Map(), until: 0 };
   // Adding up a process's memory is by far the dearest thing here (the kernel walks all of it): every MEMORY_MS for each, a new one at once.
@@ -342,7 +327,6 @@ function createCollector({
     return {
       at: now(),
       stat: parseProcStat(readFile(`${proc}/stat`) || ''),
-      net: parseNetDev(readFile(`${proc}/net/dev`) || ''),
       disk: parseDiskStats(readFile(`${proc}/diskstats`) || ''),
     };
   }
@@ -410,7 +394,7 @@ function createCollector({
       const own = new Set(items.map(item => item.pid));
       const tops = items.filter(item => !own.has(item.parent)).sort((a, b) => a.started - b.started || a.pid - b.pid);
       const top = tops[0] || items[0];
-      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
+      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu', 'disk'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
     });
   }
 
@@ -437,22 +421,24 @@ function createCollector({
       await delay(120);
     }
     const current = sample();
-    const before = previous || first;
+    const earlier = previous || first;
     previous = current;
-    const dt = Math.max(0.001, (current.at - before.at) / 1000);
+    const dt = Math.max(0.001, (current.at - earlier.at) / 1000);
     const memory = parseMeminfo(readFile(`${proc}/meminfo`) || '');
     let gpu = await readGpu();
     const [names, gpuUse] = await Promise.all([readAtmosNames(), gpu ? readGpuUse() : new Map()]);
     const seen = scan(names);
     // Each one's share of the whole processor since the last reading, so they add up to the number at the top.
-    const ticks = { total: current.stat?.total ?? 0, of: new Map() };
+    const then = before, total = current.stat?.total ?? 0;
+    before = { at: current.at, total, of: new Map() };
     for (const item of seen.all.values()) {
-      const known = `${item.pid}:${item.started}`, had = ticksBefore?.of.get(known);
-      ticks.of.set(known, item.ticks);
-      item.cpu = had !== undefined && ticks.total > ticksBefore.total ? clampPercent((item.ticks - had) / (ticks.total - ticksBefore.total) * 100) : 0;
+      const known = `${item.pid}:${item.started}`, had = then?.of.get(known);
+      const io = parseIo(readFile(`${proc}/${item.pid}/io`));
+      before.of.set(known, { ticks: item.ticks, io });
+      item.cpu = had && total > then.total ? clampPercent((item.ticks - had.ticks) / (total - then.total) * 100) : 0;
+      item.disk = had && current.at > then.at ? Math.max(0, io - had.io) / ((current.at - then.at) / 1000) : 0;
       item.gpu = gpuUse.get(item.pid) || 0;
     }
-    ticksBefore = ticks;
     // The card's own number is of another moment: what its processes add up to, where they say.
     const used = [...gpuUse.values()].reduce((sum, percent) => sum + percent, 0);
     if (gpu && gpuUse.size) gpu = { ...gpu, utilPercent: clampPercent(used) };
@@ -460,23 +446,17 @@ function createCollector({
 
     return {
       timestamp: current.at,
-      cpu: { percent: percentBetween(before.stat, current.stat), tempC: readTemperature() },
+      cpu: { percent: percentBetween(earlier.stat, current.stat), tempC: readTemperature() },
       memory: {
         total: memory.total,
         used: memory.used,
         available: memory.available,
         percent: memory.percent,
       },
-      net: {
-        rxRate: Math.max(0, (current.net.rxBytes - before.net.rxBytes) / dt),
-        txRate: Math.max(0, (current.net.txBytes - before.net.txBytes) / dt),
-        rxTotal: current.net.rxBytes,
-        txTotal: current.net.txBytes,
-      },
       disk: {
-        readRate: Math.max(0, (current.disk.total.readBytes - before.disk.total.readBytes) / dt),
-        writeRate: Math.max(0, (current.disk.total.writeBytes - before.disk.total.writeBytes) / dt),
-        utilPercent: clampPercent(round1(((current.disk.total.ioMs - before.disk.total.ioMs) / (dt * 1000)) * 100)),
+        readRate: Math.max(0, (current.disk.total.readBytes - earlier.disk.total.readBytes) / dt),
+        writeRate: Math.max(0, (current.disk.total.writeBytes - earlier.disk.total.writeBytes) / dt),
+        utilPercent: clampPercent(round1(((current.disk.total.ioMs - earlier.disk.total.ioMs) / (dt * 1000)) * 100)),
         readTotal: current.disk.total.readBytes,
         writeTotal: current.disk.total.writeBytes,
       },
@@ -500,4 +480,4 @@ if (parentPort) {
   });
 }
 
-module.exports = { createCollector, parseProcStat, percentBetween, parseMeminfo, parseNetDev, parseDiskStats, parseSmapsRollup, parseNvidiaSmi, parseNvidiaPmon, parseStat, parseAtmosProcesses, isAtmos, belongsTo, nameOf, programOf, groupOf };
+module.exports = { createCollector, parseProcStat, percentBetween, parseMeminfo, parseDiskStats, parseSmapsRollup, parseNvidiaSmi, parseNvidiaPmon, parseIo, parseStat, parseAtmosProcesses, isAtmos, belongsTo, nameOf, programOf, groupOf };
