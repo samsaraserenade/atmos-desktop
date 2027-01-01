@@ -40,7 +40,7 @@ import {
 } from './command-list.js';
 import { registerCoreStateNamespace, scheduleSave } from '../shared/persist.js';
 import { activatePanelPlugin, getActivePanelPluginId, isWindowedPanel, listPanelPlugins } from '../desktop/panel-registry.js';
-import { getAppFont, getAppTheme, listAppFonts, listAppThemes, setAppFont, setAppTheme } from '../theme/appearance.js';
+import { getAppFont, getAppTheme, getThemeColours, listAppFonts, listAppThemes, setAppFont, setAppTheme, setThemeColour } from '../theme/appearance.js';
 import { onShortcut } from '../keys/shortcuts.js';
 import { showTerminal, terminalAvailable, TERMINAL_PANEL_ID } from '../system/terminal/terminal-panel.js';
 import { showFiles, filesAvailable, FILES_PANEL_ID } from '../system/files/files-panel.js';
@@ -299,7 +299,7 @@ function paint() {
     panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources, fetched, prefer: preferred,
     power: true, terminal: terminalAvailable(), files: filesAvailable(), screenshot: screenshotAvailable(),
     restack: inShell,
-    themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
+    themes: { list: listAppThemes(), current: getAppTheme() }, colours: getThemeColours(), fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
     apps: appList ? { list: appList } : null,
     found, audio,
   });
@@ -570,10 +570,16 @@ function run({ command, target }, go = false) {
     return;
   }
   // Never without a choice (an Enter on the name lists them: takesArgs).
-  if (['theme', 'font', 'scale', 'output', 'volume'].includes(command) && !target) return;
+  if (['theme', 'colour', 'font', 'scale', 'output', 'volume'].includes(command) && !target) return;
   if (command === 'theme') {
     closeBar();
     setAppTheme(String(target));
+    return;
+  }
+  if (command === 'colour') {
+    closeBar();
+    const [id, hex] = String(target).split(':');
+    setThemeColour(id, hex === 'reset' ? null : hex);
     return;
   }
   if (command === 'font') {
@@ -912,7 +918,7 @@ async function runTyped(text) {
     panels: panels(), activePanel: getActivePanelPluginId(), pages: SETTINGS_PAGES, sources: [], fetched: null, prefer: null,
     power: true, terminal: terminalAvailable(), files: filesAvailable(), screenshot: screenshotAvailable(),
     restack: inShell,
-    themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
+    themes: { list: listAppThemes(), current: getAppTheme() }, colours: getThemeColours(), fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices,
     apps: appList ? { list: appList } : null,
     found: null, audio,
   });
@@ -940,7 +946,7 @@ async function runTyped(text) {
   if (step.run?.source) return { ok: false, text: `${row.title} is a plugin’s command: run it from the launcher` };
   // It wants a choice: what it offers, so the next try can name one.
   const offers = result.rows.filter(item => item !== row && item.enter?.run).map(item => item.title).slice(0, 20);
-  const choices = offers.length ? offers : suggest(`${String(text).trim()} `, { themes: { list: listAppThemes(), current: getAppTheme() }, fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices, audio, power: true, apps: null, panels: panels() })
+  const choices = offers.length ? offers : suggest(`${String(text).trim()} `, { themes: { list: listAppThemes(), current: getAppTheme() }, colours: getThemeColours(), fonts: { list: fontList, current: getAppFont() }, scale: scaleChoices, audio, power: true, apps: null, panels: panels() })
     .rows.filter(item => item.enter?.run).map(item => item.title).slice(0, 20);
   return { ok: false, text: choices.length ? `${row.title} needs a choice: ${choices.join(', ')}` : `${row.title} needs more: ${row.sub || 'say what'}` };
 }

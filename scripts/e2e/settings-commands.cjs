@@ -107,6 +107,13 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
     await command('theme amo');
     check('rev/theme amo: AMOLED Black', await until(() => saved().theme === 'amoled'), saved());
 
+    current = 'rev/colour';
+    await command('colour positive efeff2');
+    check('rev/colour positive efeff2: saved, and what every app reads', await until(() => saved().colours?.positive === '#efeff2')
+      && await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-positive').trim()) === '#efeff2', saved());
+    await command('colour positive reset');
+    check('…and reset: the theme\'s own', await until(() => !saved().colours?.positive), saved());
+
     current = 'rev/font';
     const family = execFileSync('fc-list', [':', 'family'], { encoding: 'utf8' }).split('\n').map(line => line.split(',')[0].trim())
       .filter(name => /^[A-Za-z][A-Za-z ]{3,30}$/.test(name)).sort()[0];

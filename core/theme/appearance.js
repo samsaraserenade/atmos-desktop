@@ -619,10 +619,10 @@ export function getThemeColours() {
 // The semantic colours are the theme's (semantic-colors.js asks here).
 provideSemanticColors(() => { const { positive, negative, neutral } = _themeNow(); return { positive, negative, neutral }; });
 
-/** One of the theme's colours (COLOURS) yours, '#rrggbb'; the theme's own again: none of yours. */
+/** One of the theme's colours (COLOURS) yours, '#rrggbb'; the theme's own again, or null: none of yours. */
 export function setThemeColour(id, hex) {
   if (!Object.hasOwn(COLOURS, id)) return;
-  if (typeof hex !== 'string' || !HEX_COLOUR.test(hex)) throw new TypeError('appearance: a colour is #rrggbb');
+  if (hex !== null && (typeof hex !== 'string' || !HEX_COLOUR.test(hex))) throw new TypeError('appearance: a colour is #rrggbb');
   const colours = _ownColours({ ...appearanceState.colours, [id]: hex }, _baseTheme());
   if (JSON.stringify(colours) !== JSON.stringify(appearanceState.colours)) _change({ colours });
 }

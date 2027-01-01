@@ -10,7 +10,7 @@ const PANELS = [
   { id: 'audio-player', label: 'Music' }, { id: 'matrix-chat', label: 'Chat' },
 ];
 const titles = result => result.rows.map(row => row.title ?? `note: ${row.note}`);
-const ATMOS = ['Settings', 'Plugins', 'Switch to a panel', 'Theme', 'Font', 'Wallpaper', 'Reload Atmos'];
+const ATMOS = ['Settings', 'Plugins', 'Switch to a panel', 'Theme', 'Colour', 'Font', 'Wallpaper', 'Reload Atmos'];
 
 test('the prefix is optional, and "/" after a name is a space', async () => {
   const { parseCommand } = await load();
@@ -241,7 +241,7 @@ const SOURCES = [AWAY, AUDIO, MATRIX];
 test('every command is listed, by what\'s showing: the panel\'s, widgets\', Atmos\'s own, then the rest, each under a heading', async () => {
   const { suggest, commandList } = await load();
   assert.deepEqual(commandList(SOURCES).map(command => `${command.name}:${command.rank}`),
-    ['go:0', 'leave:0', 'mute:0', 'play:2', 'settings:3', 'plugins:3', 'switch:3', 'theme:3', 'font:3', 'wallpaper:3', 'reload:3', 'roll:4']);
+    ['go:0', 'leave:0', 'mute:0', 'play:2', 'settings:3', 'plugins:3', 'switch:3', 'theme:3', 'colour:3', 'font:3', 'wallpaper:3', 'reload:3', 'roll:4']);
   const all = suggest('', { sources: SOURCES });
   assert.deepEqual(all.rows.map(row => row.heading ?? row.title), [
     'Matrix Chat', 'Open one of your rooms or chats', 'Leave this room', 'Mute this room', 'Audio Player', 'Play or pause',
@@ -505,6 +505,19 @@ test('rev/theme: lists the themes; a name, or its start, switches', async () => 
   assert.deepEqual(suggest('rev/theme dark', { themes: { ...THEMES, current: 'atmos-light' } }).rows[0].enter, { run: { command: 'theme', target: 'atmos-dark' } });
   assert.deepEqual(suggest('rev/theme dark', { themes: { ...THEMES, current: 'amoled' } }).rows[0].enter, { run: { command: 'theme', target: 'atmos-dark' } }, 'dark is Dark, on AMOLED too');
   assert.deepEqual(titles(suggest('rev/theme sepia', { themes: THEMES })), ['note: There\'s no theme called “sepia”.']);
+});
+
+test('rev/colour: one of the theme\'s colours, then a colour with or without its #, or reset', async () => {
+  const { suggest } = await load();
+  const colours = { positive: '#34d399', negative: '#f87171', tint: '#ffffff' };
+  const of = text => suggest(text, { colours });
+  assert.deepEqual(titles(of('rev/colour ')), ['Positive', 'Negative', 'Accent']);
+  assert.equal(of('rev/colour ').rows[0].sub, '#34d399', 'as it is now');
+  for (const typed of ['colour positive efeff2', 'color positive #EFEFF2', 'colours pos efeff2']) assert.deepEqual(of(typed).rows[0].enter, { run: { command: 'colour', target: 'positive:#efeff2' } }, typed);
+  assert.deepEqual(of('colour accent fff').rows[0].enter, { run: { command: 'colour', target: 'tint:#ffffff' } });
+  assert.deepEqual(of('colour negative reset').rows[0].enter, { run: { command: 'colour', target: 'negative:reset' } });
+  for (const typed of ['colour negative efeff', 'colour negative red', 'colour negative efeff2 more', 'colour sepia']) assert.ok(of(typed).rows[0].note, typed);
+  assert.ok(of('colour positive efeff2').rows[0].settings, 'never chosen from a plugin\'s text');
 });
 
 test('one letter: the apps whose name starts so, those last opened first, before Atmos\'s settings (25 Dec: t is Terminal, not Theme)', async () => {

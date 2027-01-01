@@ -31,6 +31,7 @@ export const CORE_COMMANDS = Object.freeze([
   // or in a bar a plugin opened (choosableForUser).
   // Enter on a name lists its choices (takesArgs): nothing changes without one.
   { name: 'theme', label: 'Theme', glyph: 'theme', args: 'theme|dark|light', about: 'Switch the theme', takesArgs: true, settings: true },
+  { name: 'colour', label: 'Colour', glyph: 'theme', args: 'positive efeff2', about: 'Positive, negative or accent, then a colour like efeff2, or reset', takesArgs: true, settings: true, aliases: ['color', 'colours', 'colors'] },
   { name: 'font', label: 'Font', glyph: 'font', args: 'font', about: 'Switch the font (type part of its name)', takesArgs: true, settings: true },
   { name: 'wallpaper', label: 'Wallpaper', glyph: 'image', args: 'next|choose|paste|blur 20…', about: 'Choose a wallpaper, the next one in its folder, or paste one; or adjust it (blur, brightness…)', optionalArgs: true, settings: true },
   { name: 'reload', label: 'Reload Atmos', glyph: 'reload', about: 'Reload Atmos' },
@@ -162,7 +163,7 @@ function appRow(app) {
  * a plugin put there is in the bar; `opener`: { plugin } when a
  * plugin opened it. Never then: another plugin's row while a command
  * name it typed is in the bar; a destructive row; and a row that changes a
- * setting (rev/theme, rev/font, rev/scale, rev/wallpaper, rev/output, rev/volume), so a plugin
+ * setting (rev/theme, rev/colour, rev/font, rev/scale, rev/wallpaper, rev/output, rev/volume), so a plugin
  * can't line one up for your next Enter; nor a row found only by its words
  * ("next" in what Wallpaper says it does): that's no command it named.
  */
@@ -472,6 +473,25 @@ function themeRows(args, themes) {
   return rows.length ? rows : [{ note: `There's no theme called “${args}”.` }];
 }
 
+/** The theme's colours you can set, by their name in Settings → Appearance. */
+const COLOUR_NAMES = Object.freeze([{ id: 'positive', label: 'Positive' }, { id: 'negative', label: 'Negative' }, { id: 'tint', label: 'Accent' }]);
+
+/**
+ * rev/colour: one of those, then a colour ("efeff2", "#efeff2", "fff") or "reset" for the theme's own. In a shell a # starts
+ * a comment, so it's never needed. `colours`: { positive, negative, tint } as they are now, '#rrggbb'.
+ */
+function colourRows(args, colours) {
+  const [word = '', value = '', ...more] = lower(args).split(/\s+/).filter(Boolean);
+  const named = COLOUR_NAMES.filter(item => lower(item.label).startsWith(word));
+  if (!named.length) return [{ note: `There’s no colour called “${word}”: positive, negative or accent.` }];
+  if (!value) return named.map(item => ({ title: item.label, sub: colours?.[item.id] || '', glyph: 'theme', action: 'Set', enter: completes(`colour ${lower(item.label)} `), tab: completes(`colour ${lower(item.label)} `), settings: true }));
+  const { id, label } = named[0], row = (title, target) => [{ title, sub: `${colours?.[id] || ''} now`.trim(), glyph: 'theme', action: 'Set', enter: runs('colour', `${id}:${target}`), settings: true }];
+  if (value === 'reset' && !more.length) return row(`${label}: the theme’s own`, 'reset');
+  const hex = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/.exec(value)?.[1];
+  if (!hex || more.length) return [{ note: `${label} takes six letters and numbers, like efeff2, or reset.` }];
+  return row(`${label}: #${hex.length === 3 ? [...hex].map(x => x + x).join('') : hex}`, `#${hex.length === 3 ? [...hex].map(x => x + x).join('') : hex}`);
+}
+
 /**
  * rev/font: the fonts whose name has what's typed in it (those starting so
  * first), at most FONT_ROWS. `fonts`: { list: [{ id, label }] or null while
@@ -543,7 +563,7 @@ function volumeRows(args, audio) {
   return [{ note: 'Volume takes a level from 0 to 100, or mute.' }];
 }
 
-export function suggest(text, { panels = [], activePanel = null, pages = SETTINGS_PAGES, sources = [], fetched = null, prefer = null, power = false, terminal = false, files = false, screenshot = false, restack = false, themes = null, fonts = null, scale = null, apps = null, found = null, audio = null } = {}) {
+export function suggest(text, { panels = [], activePanel = null, pages = SETTINGS_PAGES, sources = [], fetched = null, prefer = null, power = false, terminal = false, files = false, screenshot = false, restack = false, themes = null, colours = null, fonts = null, scale = null, apps = null, found = null, audio = null } = {}) {
   const commands = commandList(sources, { power, terminal, files, screenshot, scale: !!scale, restack, audio: !!audio });
   const parsed = parseCommand(text, preferring(commands, prefer));
   const result = rows => ({ parsed, rows, ask: null, options: [] });
@@ -739,6 +759,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
     return result(found.length ? found : [{ note: 'Wallpaper takes next, choose or paste, or an adjustment and a number (blur 20, brightness 80).' }]);
   }
   if (command.name === 'theme') return result(themeRows(args, themes));
+  if (command.name === 'colour') return result(colourRows(args, colours));
   if (command.name === 'font') return result(fontRows(args, fonts));
   if (command.name === 'scale') return result(scaleRows(args, scale));
   if (command.name === 'output') return result(outputRows(args, audio));

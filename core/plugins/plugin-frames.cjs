@@ -268,7 +268,7 @@ function describeContributions(entry, files) {
 // Every name and alias of command-list.js's own commands, whether they're
 // listed on this computer or not (command-list.test.cjs checks they agree).
 const CORE_COMMAND_NAMES = Object.freeze([
-  'settings', 'plugins', 'extensions', 'switch', 'theme', 'font', 'wallpaper', 'reload',
+  'settings', 'plugins', 'extensions', 'switch', 'theme', 'colour', 'color', 'colours', 'colors', 'font', 'wallpaper', 'reload',
   'output', 'audio', 'sound', 'volume', 'scale', 'terminal', 'files', 'find', 'locate',
   'screenshot', 'snip', 'record', 'recording', 'video', 'sort', 'order', 'restack', 'reset-windows', 'intro',
   'power', 'lock', 'sleep', 'suspend', 'logout', 'log-out', 'reboot', 'restart', 'shutdown', 'poweroff', 'power-off',

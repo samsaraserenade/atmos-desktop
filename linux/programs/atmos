@@ -5,6 +5,7 @@
 #        run as if typed into the launcher (Super) and Entered: the best match
 #        runs, and what ran (or why nothing did) is printed. For example:
 #          atmos theme dark          atmos volume 40        atmos volume mute
+#          atmos colour positive efeff2
 #          atmos font inter          atmos scale 125        atmos output headphones
 #          atmos files ~/Music       atmos terminal new     atmos switch finance
 #          atmos firefox             atmos settings display atmos screenshot screen
