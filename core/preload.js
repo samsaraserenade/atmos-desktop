@@ -14,6 +14,16 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 // (possibly large) blob crosses only once.
 let _bootShellState = null;
 
+/**
+ * A channel the main process sends on, as something a page can follow: called with a function, which hears each
+ * message, and gives back how to stop. `map` is what of the message it's told (all of it, without one).
+ */
+const on = (channel, map = (...args) => args) => callback => {
+  const listener = (_event, ...args) => callback(...map(...args));
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+};
+
 /** A button's place in its window as plain numbers ({ x, y, width, height }), or null. */
 const plainRect = box => (box && typeof box === 'object'
   ? { x: Number(box.x), y: Number(box.y), width: Number(box.width), height: Number(box.height) }
@@ -76,19 +86,11 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // Set as Wallpaper from elsewhere (Files, Atmos Browser): what the main
     // process read or remembered, to show (as rev/wallpaper next's); and
     // the answer, null once it shows, else what went wrong.
-    onApply: callback => {
-      const listener = (_event, id, reply) => callback(id, reply);
-      ipcRenderer.on('wallpaper:apply', listener);
-      return () => ipcRenderer.removeListener('wallpaper:apply', listener);
-    },
+    onApply: on('wallpaper:apply'),
     applied: (id, error) => ipcRenderer.invoke('wallpaper:applied', id, error ?? null),
     // Whether anyone can see the wallpaper ({ visible, why }); and each change (a video waits while nobody can).
     visibility: () => ipcRenderer.invoke('wallpaper:visibility'),
-    onVisibility: callback => {
-      const listener = (_event, value) => callback(value);
-      ipcRenderer.on('wallpaper:visibility', listener);
-      return () => ipcRenderer.removeListener('wallpaper:visibility', listener);
-    },
+    onVisibility: on('wallpaper:visibility'),
   },
   // The installed apps (desktop-entries.cjs), Linux only: the command bar lists and starts them.
   apps: {
@@ -100,11 +102,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // and this window's replies to requests for what it holds.
   frameRelay: {
     request: (kind, caller, target, payload = null) => ipcRenderer.invoke('frames:relay', { kind: String(kind), caller: String(caller), target: String(target), payload }),
-    onRequest: callback => {
-      const listener = (_event, message) => callback(message);
-      ipcRenderer.on('frames:relay', listener);
-      return () => ipcRenderer.removeListener('frames:relay', listener);
-    },
+    onRequest: on('frames:relay'),
     reply: (id, ok, value = null) => ipcRenderer.send('frames:relay-reply', ok
       ? { id: Number(id), ok: true, result: value }
       : { id: Number(id), ok: false, error: String(value ?? 'failed').slice(0, 300) }),
@@ -112,11 +110,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     elsewhere: () => ipcRenderer.invoke('frames:elsewhere'),
     // Telling the other windows (a hub's value, a plugin's state or event); and hearing it.
     push: (topic, payload = null) => ipcRenderer.send('frames:push', { topic: String(topic), payload }),
-    onPush: callback => {
-      const listener = (_event, message) => callback(message?.topic, message?.payload);
-      ipcRenderer.on('frames:push', listener);
-      return () => ipcRenderer.removeListener('frames:push', listener);
-    },
+    onPush: on('frames:push', message => [message?.topic, message?.payload]),
   },
   // One of Atmos's own keys pressed in a panel's or the shell's window: the desktop window acts on it (window-keys.js).
   atmosShortcut: (id, code = null) => ipcRenderer.send('shell:shortcut', String(id), code === null ? null : String(code)),
@@ -135,45 +129,25 @@ contextBridge.exposeInMainWorld('atmosCore', {
     // Its maximise button's snap layouts: the pointer resting on it (the button's place in the window), or gone (null).
     snapLayouts: (kind, button) => ipcRenderer.invoke('surface-window:snap-layouts', String(kind), plainRect(button)),
     // One of them maximised or snapped (Settings'): its corners square, or round again; `maximised`: filling the work area.
-    onSquare: callback => {
-      const listener = (_event, kind, square, maximised) => callback(String(kind), square === true, maximised === true);
-      ipcRenderer.on('surface-window:square', listener);
-      return () => ipcRenderer.removeListener('surface-window:square', listener);
-    },
+    onSquare: on('surface-window:square', (kind, square, maximised) => [String(kind), square === true, maximised === true]),
   },
   // Panels as windows of their own: the desktop opens them; a panel's window has its title bar.
   panelWindow: {
     list: () => ipcRenderer.invoke('panel-window:list'),
     // The list again, as a sandboxed plugin starts or stops while Atmos runs: [panel id].
-    onChanged: callback => {
-      const listener = (_event, ids) => callback(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []);
-      ipcRenderer.on('panel-window:changed', listener);
-      return () => ipcRenderer.removeListener('panel-window:changed', listener);
-    },
+    onChanged: on('panel-window:changed', ids => [Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []]),
     open: (id, options = {}) => ipcRenderer.invoke('panel-window:open', String(id), { newTab: options?.newTab === true, path: typeof options?.path === 'string' ? options.path : null }),
     info: () => ipcRenderer.invoke('panel-window:info'),
     control: action => ipcRenderer.invoke('panel-window:control', String(action)),
     // Its maximise button's snap layouts: the pointer resting on it (the button's place in the window), or gone (null).
     snapLayouts: button => ipcRenderer.invoke('panel-window:snap-layouts', plainRect(button)),
     // Maximised or snapped (or fullscreen): its corners square, as Hyprland's (true), or round again (false); `maximised`: filling the work area.
-    onSquare: callback => {
-      const listener = (_event, square, maximised) => callback(square === true, maximised === true);
-      ipcRenderer.on('panel-window:square', listener);
-      return () => ipcRenderer.removeListener('panel-window:square', listener);
-    },
+    onSquare: on('panel-window:square', (square, maximised) => [square === true, maximised === true]),
     // Its mode: 'window' or 'fullscreen' (its title bar hidden).
-    onChrome: callback => {
-      const listener = (_event, chrome) => callback(chrome?.mode === 'fullscreen' ? 'fullscreen' : 'window');
-      ipcRenderer.on('panel-window:chrome', listener);
-      return () => ipcRenderer.removeListener('panel-window:chrome', listener);
-    },
+    onChrome: on('panel-window:chrome', chrome => [chrome?.mode === 'fullscreen' ? 'fullscreen' : 'window']),
     // Minimised (true), or back.
     onAway: callback => { ipcRenderer.on('panel-window:away', (_event, away) => callback(away === true)); },
-    onNewTab: callback => {
-      const listener = () => callback();
-      ipcRenderer.on('panel-window:new-tab', listener);
-      return () => ipcRenderer.removeListener('panel-window:new-tab', listener);
-    },
+    onNewTab: on('panel-window:new-tab', () => []),
   },
   // A plugin's settings, from its card: 'window' (a window for them alone), or 'here' (Settings shows them).
   openPluginSettings: (kind, id) => ipcRenderer.invoke('extensions:open-settings', kind === 'service' ? 'service' : 'plugin', String(id)),
@@ -194,18 +168,10 @@ contextBridge.exposeInMainWorld('atmosCore', {
   },
   // The snipping tool's overlay (pages/snip.js): the frozen frame to draw, then "drawn", then the choice (or none).
   snipOverlay: {
-    onFrame: callback => {
-      const listener = (_event, payload) => callback(payload);
-      ipcRenderer.on('snip:frame', listener);
-      return () => ipcRenderer.removeListener('snip:frame', listener);
-    },
+    onFrame: on('snip:frame'),
     ready: () => ipcRenderer.invoke('snip:ready'),
     // Between snips, the picture just taken (pages/shot.js), or null: away. What its page says of it: 'card' (drawn, its size), 'view' or 'gone'.
-    onShot: callback => {
-      const listener = (_event, shot) => callback(shot);
-      ipcRenderer.on('snip:shot', listener);
-      return () => ipcRenderer.removeListener('snip:shot', listener);
-    },
+    onShot: on('snip:shot'),
     shot: (id, what, width, height) => ipcRenderer.invoke('snip:shot', Number(id), String(what), Number(width) || 0, Number(height) || 0),
     image: id => ipcRenderer.invoke('snip:image', Number(id)),
     drawn: token => ipcRenderer.invoke('snip:drawn', Number(token)),
@@ -236,11 +202,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // atmos.nowPlaying (now-playing.cjs), for a plugin with "nowPlaying": the main process checks it.
   nowPlaying: {
     ask: (kind, id, op, player, value) => ipcRenderer.invoke('extensions:now-playing', String(kind), String(id), String(op), player == null ? null : String(player), value == null ? null : Number(value)),
-    onChange: callback => {
-      const listener = (_event, players) => callback(players);
-      ipcRenderer.on('now-playing', listener);
-      return () => ipcRenderer.removeListener('now-playing', listener);
-    },
+    onChange: on('now-playing'),
   },
   // Text a plugin copies just after you ran one of its commands (plugin-bridge.js commandCopyAllowed).
   commandCopy: text => ipcRenderer.invoke('clipboard:command-copy', String(text)),
@@ -286,11 +248,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
   // what each may tell the other, passed on by the main process.
   shellLink: {
     send: (topic, payload = null) => ipcRenderer.send('shell:send', String(topic), payload),
-    onMessage: callback => {
-      const listener = (_event, topic, payload) => callback(topic, payload);
-      ipcRenderer.on('shell:message', listener);
-      return () => ipcRenderer.removeListener('shell:message', listener);
-    },
+    onMessage: on('shell:message'),
     // A shell window as it starts: what the desktop last said.
     state: () => ipcRenderer.invoke('shell:state'),
   },
@@ -463,26 +421,14 @@ contextBridge.exposeInMainWorld('atmosCore', {
     toggle: ()     => ipcRenderer.invoke('recording:toggle'),
     // { recording, started (ms), bytes }: now, and as it changes (every 2 s while one runs).
     state:  ()     => ipcRenderer.invoke('recording:state'),
-    onChange: callback => {
-      const listener = (_event, state) => callback(state);
-      ipcRenderer.on('recording:changed', listener);
-      return () => ipcRenderer.removeListener('recording:changed', listener);
-    },
+    onChange: on('recording:changed'),
   },
   // The snipping tool (snip.cjs), in the Atmos session on Linux: rev/screenshot, and what was taken.
   snip: {
     run:     mode     => ipcRenderer.invoke('snip:run', String(mode || 'region')),
     image:   id       => ipcRenderer.invoke('snip:image', Number(id)),
-    onDone:  callback => {
-      const listener = (_event, shot) => callback(shot);
-      ipcRenderer.on('snip:done', listener);
-      return () => ipcRenderer.removeListener('snip:done', listener);
-    },
-    onError: callback => {
-      const listener = (_event, message) => callback(String(message));
-      ipcRenderer.on('snip:error', listener);
-      return () => ipcRenderer.removeListener('snip:error', listener);
-    },
+    onDone: on('snip:done'),
+    onError: on('snip:error', message => [String(message)]),
   },
   // Atmos Files (core/system/files; its file service: files-host.cjs), on Linux
   // only; the main process answers only Files' own window. Each call
@@ -493,11 +439,6 @@ contextBridge.exposeInMainWorld('atmosCore', {
       if (reply?.ok) return reply.value;
       throw Object.assign(new Error(String(reply?.code || 'EFAIL')), { code: String(reply?.code || 'EFAIL') });
     });
-    const on = (channel, map) => callback => {
-      const listener = (_event, ...args) => callback(...map(...args));
-      ipcRenderer.on(channel, listener);
-      return () => ipcRenderer.removeListener(channel, listener);
-    };
     return {
       places: () => call('files:places'),
       // A removable drive ejected (unmounted and powered off) by its mount point; the places changed (a drive came or went).
@@ -644,31 +585,15 @@ contextBridge.exposeInMainWorld('atmosCore', {
     paste:  ()                  => ipcRenderer.invoke('terminal:paste'),
     locate: (id, printed)       => ipcRenderer.invoke('terminal:locate', Number(id), Array.isArray(printed) ? printed.map(String) : []),
     show:   where               => ipcRenderer.send('terminal:show', String(where)),
-    onData: callback => {
-      const listener = (_event, id, data) => callback(id, data);
-      ipcRenderer.on('terminal:data', listener);
-      return () => ipcRenderer.removeListener('terminal:data', listener);
-    },
+    onData: on('terminal:data'),
     onNewTab: callback => { ipcRenderer.on('terminal:new-tab', () => callback()); },
-    onExit: callback => {
-      const listener = (_event, id, code) => callback(id, code);
-      ipcRenderer.on('terminal:exit', listener);
-      return () => ipcRenderer.removeListener('terminal:exit', listener);
-    },
+    onExit: on('terminal:exit'),
   },
   // A line from the `atmos` command (linux/programs/atmos): run as the command bar runs what's typed, then answered.
-  onCli: callback => {
-    const listener = (_event, id, text) => callback(String(id), String(text));
-    ipcRenderer.on('atmos:cli', listener);
-    return () => ipcRenderer.removeListener('atmos:cli', listener);
-  },
+  onCli: on('atmos:cli', (id, text) => [String(id), String(text)]),
   cliReply: (id, ok, text) => ipcRenderer.invoke('cli:reply', String(id), ok === true, String(text ?? '')),
   // Super tapped alone, in the Atmos session on Linux (session-control.cjs): the command bar.
-  onLauncher: callback => {
-    const listener = () => callback();
-    ipcRenderer.on('atmos:launcher', listener);
-    return () => ipcRenderer.removeListener('atmos:launcher', listener);
-  },
+  onLauncher: on('atmos:launcher', () => []),
   setColorScheme:      (scheme, workspace) => ipcRenderer.send('appearance:color-scheme', scheme === 'light' ? 'light' : 'dark', String(workspace ?? '')),
   // The lock screen's look (system/lock/lock-look.js): { ink, surface, workspace, tint, negative, font,
   // corners, still? (a JPEG's bytes, or null) }; true once kept.
@@ -703,33 +628,13 @@ contextBridge.exposeInMainWorld('atmosCore', {
   extensionFetch: (caller, requestId, request) => ipcRenderer.invoke('extensions:fetch', String(caller), String(requestId), request),
   abortPluginFetch: (caller, requestId) => ipcRenderer.send('extensions:fetch-abort', String(caller), String(requestId)),
   // A developer folder changed (--dev-plugin): { kind, id, restart, plugin }.
-  onDeveloperChange: callback => {
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on('extensions:developer-changed', listener);
-    return () => ipcRenderer.removeListener('extensions:developer-changed', listener);
-  },
+  onDeveloperChange: on('extensions:developer-changed'),
   // Sandboxed plugins approved while Atmos runs, loading now: [description].
-  onPluginsLoaded: callback => {
-    const listener = (_event, list) => callback(list);
-    ipcRenderer.on('extensions:loaded', listener);
-    return () => ipcRenderer.removeListener('extensions:loaded', listener);
-  },
+  onPluginsLoaded: on('extensions:loaded'),
   // Sandboxed plugins whose approval was just removed, stopping now: ["kind:id"].
-  onPluginsStopped: callback => {
-    const listener = (_event, refs, info) => callback(refs, { reason: ['removed', 'forgot'].includes(info?.reason) ? info.reason : 'approval' });
-    ipcRenderer.on('extensions:stopped', listener);
-    return () => ipcRenderer.removeListener('extensions:stopped', listener);
-  },
-  onPluginNotificationClick: callback => {
-    const listener = (_event, kind, id, tag) => callback(kind, id, tag);
-    ipcRenderer.on('extensions:notification-click', listener);
-    return () => ipcRenderer.removeListener('extensions:notification-click', listener);
-  },
-  onPluginNotificationFocusPanel: callback => {
-    const listener = (_event, kind, id) => callback(kind, id);
-    ipcRenderer.on('extensions:notification-focus-panel', listener);
-    return () => ipcRenderer.removeListener('extensions:notification-focus-panel', listener);
-  },
+  onPluginsStopped: on('extensions:stopped', (refs, info) => [refs, { reason: ['removed', 'forgot'].includes(info?.reason) ? info.reason : 'approval' }]),
+  onPluginNotificationClick: on('extensions:notification-click'),
+  onPluginNotificationFocusPanel: on('extensions:notification-focus-panel'),
   // Web pages: the engine a plugin brings (web-seat.cjs), its side in
   // this page and its side in the main process. Pages are addressed by their contents' id.
   web: {
@@ -747,11 +652,7 @@ contextBridge.exposeInMainWorld('atmosCore', {
     adblockUpdate:     ()                  => ipcRenderer.invoke('web:adblock-update'),
     listenForLinks:    ref                 => ipcRenderer.invoke('web:link-listener', ref),
     openExternal:      url                 => ipcRenderer.invoke('web:open-external', url),
-    onEvent: callback => {
-      const listener = (_event, id, type, payload) => callback(id, type, payload);
-      ipcRenderer.on('web:event', listener);
-      return () => ipcRenderer.removeListener('web:event', listener);
-    },
+    onEvent: on('web:event'),
   },
   // Each plugin's atmos.state, one file each (plugin-state.cjs).
   extensionState: {
@@ -782,30 +683,16 @@ contextBridge.exposeInMainWorld('atmosCore', {
     upgradeDownloaded: ()                  => ipcRenderer.invoke('extensions:upgrade-is-downloaded'),
     updateAtmos: ()                        => ipcRenderer.invoke('extensions:update-atmos'),
     // Atmos asks for Settings → Plugins (a reminder about an update was clicked).
-    onShowManager: callback => {
-      const listener = () => callback();
-      ipcRenderer.on('extensions:show-manager', listener);
-      return () => ipcRenderer.removeListener('extensions:show-manager', listener);
-    },
-    onUpgradeDownloaded: callback => {
-      const listener = (_event, payload) => callback(payload);
-      ipcRenderer.on('extensions:upgrade-downloaded', listener);
-      return () => ipcRenderer.removeListener('extensions:upgrade-downloaded', listener);
-    },
-    onChange: callback => {
-      const listener = (_event, payload) => callback(payload);
-      ipcRenderer.on('extensions:manager-changed', listener);
-      return () => ipcRenderer.removeListener('extensions:manager-changed', listener);
-    },
+    onShowManager: on('extensions:show-manager', () => []),
+    onUpgradeDownloaded: on('extensions:upgrade-downloaded'),
+    onChange: on('extensions:manager-changed'),
   },
 });
 
 contextBridge.exposeInMainWorld('atmos', {
   extensionOn: (kind, id, name, callback) => {
     const channel = `atmos-extension:${kind}:${id}:${name}`;
-    const listener = (_event, ...args) => callback(...args);
-    ipcRenderer.on(channel, listener);
-    return () => ipcRenderer.removeListener(channel, listener);
+    return on(channel)(callback);
   },
 });
 
