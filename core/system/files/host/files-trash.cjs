@@ -36,7 +36,7 @@
  */
 const fs = require('./disk-fs.cjs');
 const path = require('path');
-const { fsPath, fromBuffer, isInside, identity, renameNoReplace } = require('./files-paths.cjs');
+const { fsPath, fromBuffer, isInside, identity, renameNoReplace, isName } = require('./files-paths.cjs');
 
 const posix = path.posix;
 const MAX_TRIES = 1000;      // "name.2" … before giving up
@@ -351,7 +351,7 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
      * Atmos Files (asked for, 10 October 2026), and its directorysizes line.
      */
     async restore(dir, name, original, { expectId = null } = {}) {
-      if (!name || name.includes('/') || name === '.' || name === '..') throw fail('EINVAL', 'Not in the Trash');
+      if (!isName(name)) throw fail('EINVAL', 'Not in the Trash');
       const from = posix.join(dir, 'files', name);
       const stat = await fsp.lstat(fsPath(from));
       if (expectId && identity(stat) !== expectId) throw fail('ECHANGED', 'It’s no longer the same in the Trash');
@@ -380,7 +380,7 @@ function createTrash({ fsp, uid, dataHome, mountOf, now = () => new Date() }) {
      * `tidy` false: many are going, and the caller calls tidySizes once after.
      */
     async erase(dir, name, { expectId = null, tidy = true } = {}) {
-      if (!name || name.includes('/') || name === '.' || name === '..') throw fail('EINVAL', 'Not in the Trash');
+      if (!isName(name)) throw fail('EINVAL', 'Not in the Trash');
       const filesDir = posix.join(dir, 'files');
       const from = posix.join(filesDir, name);
       if (posix.dirname(from) !== filesDir) throw fail('EINVAL', 'Not in the Trash');

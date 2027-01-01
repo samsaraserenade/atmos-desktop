@@ -62,7 +62,7 @@ const { createWatch } = require('./files-watch.cjs');
 const { createOpener } = require('./files-open.cjs');
 const { createAppImages } = require('./files-appimages.cjs');
 const { gateFs } = require('./files-gate.cjs');
-const { createMediaTokens, serveMedia, sniff, sniffAudio, SNIFF_BYTES } = require('./files-media.cjs');
+const { createMediaTokens, serveMedia, sniff, sniffAudio, headOf } = require('./files-media.cjs');
 const { createSandbox, TOOL_LIMITS } = require('./files-sandbox.cjs');
 const TOOLS = require('./files-tools.cjs');
 const { numbered } = require('./files-transfer.cjs');
@@ -301,6 +301,9 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     try { await fsp.access(P.fsPath(real), fs.constants.W_OK); return true; } catch { return false; }
   }
 
+  /** What the window named, to read: resolved and checked against the places as they are now. */
+  const readable = async value => { await current(); return P.resolveRead(fsp, live, value); };
+
   // The entry the window named, to change: resolved and checked, with the Trash's own folders refused.
   async function changeable(value) {
     const found = await P.resolveChange(fsp, live, value);
@@ -435,9 +438,8 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       handle = await fsp.open(where, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > MAX_PICTURE_BYTES) return null;
-      const head = Buffer.alloc(SNIFF_BYTES);
-      const { bytesRead } = await handle.read(head, 0, SNIFF_BYTES, 0);
-      const type = sniff(head.subarray(0, bytesRead))?.type;
+      const head = await headOf(handle);
+      const type = sniff(head)?.type;
       if (!PICTURES.includes(type)) return null;
       const bytes = Buffer.alloc(stat.size);
       const read = await handle.read(bytes, 0, stat.size, 0);
@@ -484,8 +486,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * target's kind beside), not followed out of the folder.
      */
     async list(value, onChunk, { signal } = {}) {
-      await current();
-      const { path: asked, real } = await P.resolveRead(fsp, live, value);
+      const { path: asked, real } = await readable(value);
       const dir = await fsp.opendir(P.fsPath(real), { encoding: 'buffer', bufferSize: 256 });
       let count = 0, truncated = false;
       let names = [];
@@ -517,8 +518,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
 
     /** The folder at `value` as plain text, for a program to start in. Throws ENOTDIR, or EINVAL for a name that isn't text. */
     async folderAt(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       if (!(await fsp.stat(P.fsPath(real))).isDirectory()) throw fail('ENOTDIR', 'Not a folder');
       const text = P.textOf(real);
       if (text === null) throw fail('EINVAL', 'Not a folder a program can be given');
@@ -533,8 +533,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * whether you've said yes to it before (runAppImage).
      */
     async open(value) {
-      await current();
-      const { path: asked, real } = await P.resolveRead(fsp, live, value);
+      const { path: asked, real } = await readable(value);
       const stat = await fsp.stat(P.fsPath(real));
       if (stat.isDirectory()) return { folder: P.toIpc(asked) };
       if (!opener) throw fail('ENOSYS', 'Opening files isn\u2019t available');
@@ -545,8 +544,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     },
     /** Where a file is on the disk, as Node takes it (links followed), for a part of Atmos that reads it itself. */
     async fileAt(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       if (!(await fsp.stat(P.fsPath(real))).isFile()) throw fail('EINVAL', 'Not a file');
       return Buffer.from(real, 'latin1').toString('utf8');
     },
@@ -562,9 +560,8 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * isn't a file), ETOOBIG past TEXT.MAX_BYTES.
      */
     async readText(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
-      const handle = await fsp.open(P.fsPath(real), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      const { real } = await readable(value);
+      const handle = await P.openToRead(fsp, real);
       let stat, buffer;
       try {
         stat = await handle.stat();
@@ -631,8 +628,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * strings) from the index; answered as [{ name (IPC form), total }].
      */
     async folderTotals(value, ask) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       const list = await ask(real);
       return (Array.isArray(list) ? list : []).slice(0, 100000)
         .filter(item => typeof item?.name === 'string' && item.name && !item.name.includes('/') && item.name !== '.' && item.name !== '..' && Number.isFinite(item.total) && item.total >= 0)
@@ -646,16 +642,14 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * window falls back to Open).
      */
     async media(owner, value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       // Its first bytes say what it is (its name and gio's type don't: gio goes by a sure-looking name).
-      const handle = await fsp.open(P.fsPath(real), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      const handle = await P.openToRead(fsp, real);
       let found = null;
       try {
         if (!(await handle.stat()).isFile()) throw fail('ENOTMEDIA', 'Not a file');
-        const head = Buffer.alloc(SNIFF_BYTES);
-        const { bytesRead } = await handle.read(head, 0, SNIFF_BYTES, 0);
-        found = sniff(head.subarray(0, bytesRead)) || sniffAudio(head.subarray(0, bytesRead));
+        const head = await headOf(handle);
+        found = sniff(head) || sniffAudio(head);
       } finally {
         await handle.close().catch(() => {});
       }
@@ -672,18 +666,16 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * (it plays from its place): { path, name, type, video: true }.
      */
     async wallpaper(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       const text = P.textOf(real);
       if (text === null) throw fail('ENOUTF8', 'Not a UTF-8 path');
       const name = posix.basename(text);
-      const handle = await fsp.open(P.fsPath(real), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      const handle = await P.openToRead(fsp, real);
       try {
         const stat = await handle.stat();
         if (!stat.isFile()) throw fail('ENOTWALLPAPER', 'Not a file');
-        const head = Buffer.alloc(SNIFF_BYTES);
-        const { bytesRead } = await handle.read(head, 0, SNIFF_BYTES, 0);
-        const found = wallpaperKind(name, head.subarray(0, bytesRead));
+        const head = await headOf(handle);
+        const found = wallpaperKind(name, head);
         if (!found) throw fail('ENOTWALLPAPER', 'Not an image or a video the wallpaper takes');
         if (found.kind === 'video') return { path: text, name, type: found.type, video: true };
         if (stat.size > MAX_WALLPAPER_BYTES) throw fail('EFBIG', 'Too large for the wallpaper');
@@ -699,7 +691,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     /** The atmos-files:// protocol's answer for a request (files-media.cjs serveMedia). */
     serve(request) {
       return serveMedia(request, { media, thumb: thumbTokens }, async real => {
-        const handle = await fsp.open(P.fsPath(real), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+        const handle = await P.openToRead(fsp, real);
         try {
           const stat = await handle.stat();
           if (!stat.isFile()) throw fail('ENOTMEDIA', 'Not a file');
@@ -746,13 +738,12 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       for (const { name } of found) {
         const where = posix.join(dir, name);
         let handle;
-        try { handle = await fsp.open(P.fsPath(where), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK); } catch { continue; }
+        try { handle = await P.openToRead(fsp, where); } catch { continue; }
         try {
           const stat = await handle.stat();
           if (!stat.isFile() || !stat.size || stat.size > MAX_COVER_BYTES) continue;
-          const head = Buffer.alloc(SNIFF_BYTES);
-          const { bytesRead } = await handle.read(head, 0, SNIFF_BYTES, 0);
-          const kind = sniff(head.subarray(0, bytesRead));
+          const head = await headOf(handle);
+          const kind = sniff(head);
           if (!kind || !COVER_TYPES.has(kind.type)) continue;
           return { path: P.textOf(where), dev: stat.dev, ino: stat.ino, type: kind.type };
         } catch {
@@ -821,7 +812,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
           waiter.paths.add(real);
         } else {
           name = P.bytesFromIpc(value);
-          if (!name || name.includes('/') || name === '.' || name === '..') continue;
+          if (!P.isName(name)) continue;
           real = posix.join(dir, name);
         }
         let stat;
@@ -850,8 +841,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * without following a link, for at most FOLDER_MS (`capped`: not all of it was counted).
      */
     async folderInfo(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       const started = Date.now();
       const out = { items: 0, files: 0, folders: 0, bytes: 0, capped: false };
       const stack = [real];
@@ -882,8 +872,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
      * cleaned there): { title, artist, album, duration } or nulls.
      */
     async audioInfo(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       const checked = await T.inputCheck(fsp, real, { audio: true });
       try {
         const result = await contained.run(checked.handle.fd, T.tagsCommand(checked.demuxer), { timeoutMs: 10000, maxOutput: 64 * 1024 });
@@ -896,8 +885,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
 
     /** A song's cover as a PNG's bytes: the picture in it, else its folder's (cover.jpg and the like); null without one. */
     async audioCover(owner, value, { played = false } = {}) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       return songRead(played ? 'played' : 'cover', owner, async signal => {
         const pictureOf = async (file, audio) => {
           const checked = await T.inputCheck(fsp, file, { audio }).catch(() => null);
@@ -918,8 +906,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
 
     /** A song's shape, for its waveform: SHAPE_SLICES bytes (files-thumbs.cjs shapeReader), or null if it couldn't be read. */
     async audioShape(owner, value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       return songRead('shape', owner, async signal => {
         const checked = await T.inputCheck(fsp, real, { audio: true });
         try {
@@ -944,7 +931,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       const { real } = await P.resolveRead(fsp, live, dirValue);
       return Promise.all(names.map(async value => {
         const name = P.bytesFromIpc(value);
-        if (!name || name.includes('/') || name === '.' || name === '..') return null;
+        if (!P.isName(name)) return null;
         return entryOf(real, name).catch(() => null);
       }));
     },
@@ -1051,7 +1038,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         try {
           const dir = P.bytesFromIpc(item?.trash);
           const name = P.bytesFromIpc(item?.name);
-          if (!dir || !name || name.includes('/') || name === '.' || name === '..') throw fail('EINVAL', 'Not in the Trash');
+          if (!dir || !P.isName(name)) throw fail('EINVAL', 'Not in the Trash');
           const found = listed.get(`${dir}\0${name}`);
           const from = known.find(({ dir: trashDir }) => trashDir === dir);
           if (!found || !from) throw fail('ENOENT', 'Not in the Trash');
@@ -1091,7 +1078,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         try {
           const dir = P.bytesFromIpc(item?.trash);
           const name = P.bytesFromIpc(item?.name);
-          if (!dir || !name || name.includes('/') || name === '.' || name === '..') throw fail('EINVAL', 'Not in the Trash');
+          if (!dir || !P.isName(name)) throw fail('EINVAL', 'Not in the Trash');
           const found = listed.get(`${dir}\0${name}`);
           if (!found || !known.some(({ dir: trashDir }) => trashDir === dir)) throw fail('ENOENT', 'Not in the Trash');
           const expectId = typeof item.id === 'string' ? item.id : null;
@@ -1242,8 +1229,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
     searchesRunning: () => searches.running(),
     /** The drive (device number) a folder Files reads is on. */
     async deviceOf(value) {
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       return (await fsp.stat(P.fsPath(real))).dev;
     },
     /** Runs a plan; the undo entry recorded; resolves the results per item. */
@@ -1340,7 +1326,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
         const name = posix.basename(real);
         if (!TOOLS.archiveEnd(name)) throw fail('ENOTSUP', 'Not an archive');
         const dir = await P.resolveInto(fsp, live, P.toIpc(posix.dirname(real)));
-        const handle = await fsp.open(P.fsPath(real), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+        const handle = await P.openToRead(fsp, real);
         let folder = null;
         try {
           if (!(await handle.stat()).isFile()) throw fail('ENOTFILE', 'Not a file');
@@ -1445,8 +1431,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
       const key = `${owner.key}\0${tab}`;
       const turn = ++watchTurn;
       watchAsks.set(key, turn);
-      await current();
-      const { real } = await P.resolveRead(fsp, live, value);
+      const { real } = await readable(value);
       if (watchAsks.get(key) !== turn) return;
       let mine = watches.get(owner.key);
       if (!mine) watches.set(owner.key, mine = new Map());
@@ -1463,8 +1448,7 @@ function createFilesHost({ fs, spawn, execFile = null, removableMounts = () => n
 
     /** Bookmarks, in GTK's file (written whole, atomically). */
     async bookmark(value, label = '') {
-      await current();
-      const { path: where } = await P.resolveRead(fsp, live, value);
+      const { path: where } = await readable(value);
       await changeBookmarks(text => places.addBookmark(text, where, label));
     },
     async unbookmark(value) {

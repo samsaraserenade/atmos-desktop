@@ -14,9 +14,8 @@
  * that was checked, no network, nothing else of the system but /usr), as thumbnails do; the picture goes from the
  * reader straight into ffmpeg there and comes out a PNG. Names and versions are untrusted text: cleaned and cut short.
  */
-const { constants: FS } = require('fs');
 const posix = require('path').posix;
-const { fsPath } = require('./files-paths.cjs');
+const { openToRead } = require('./files-paths.cjs');
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const HEAD = 64;
@@ -40,7 +39,7 @@ function appImageOffset(head) {
  */
 async function programCheck(fsp, real) {
   let handle;
-  try { handle = await fsp.open(fsPath(real), FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK); } catch (error) {
+  try { handle = await openToRead(fsp, real); } catch (error) {
     throw error.code === 'ELOOP' ? fail('ENOTFILE', 'A link') : error;
   }
   try {

@@ -29,8 +29,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const zlib = require('zlib');
-const { constants: FS } = require('fs');
-const { fsPath, fromBuffer } = require('./files-paths.cjs');
+const { fsPath, fromBuffer, openToRead } = require('./files-paths.cjs');
 const { uriOf } = require('./files-places.cjs');
 const { sniff, sniffAudio } = require('./files-media.cjs');
 const programs = require('./files-programs.cjs');
@@ -162,7 +161,7 @@ const DEMUXERS = Object.freeze({
 async function inputCheck(fsp, real, { audio = false } = {}) {
   let handle;
   try {
-    handle = await fsp.open(fsPath(real), FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK);
+    handle = await openToRead(fsp, real);
   } catch (error) {
     throw error.code === 'ELOOP' ? fail('ENOTFILE', 'A link') : error;
   }
@@ -348,7 +347,7 @@ function createThumbCache({ fsp, cacheHome, now = Date.now }) {
   // A cache file's bytes: a regular file, not a link, at most MAX_THUMB_BYTES; else null.
   async function readSmall(file) {
     let handle;
-    try { handle = await fsp.open(fsPath(file), FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK); } catch { return null; }
+    try { handle = await openToRead(fsp, file); } catch { return null; }
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > MAX_THUMB_BYTES) return null;
@@ -363,7 +362,7 @@ function createThumbCache({ fsp, cacheHome, now = Date.now }) {
    */
   async function oursByHead(file) {
     let handle;
-    try { handle = await fsp.open(fsPath(file), FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK); } catch { return false; }
+    try { handle = await openToRead(fsp, file); } catch { return false; }
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > MAX_OLD_BYTES) return false;

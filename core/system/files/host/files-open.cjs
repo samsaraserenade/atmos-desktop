@@ -288,21 +288,23 @@ function createOpener({ execFile, spawn, env, entryFor = () => null, execFor = n
       }
       if (runsIt(found.default ?? found.registered[0])) return { ok: false, type, why: 'program' };
     }
-    return new Promise(resolve => {
-      let child;
-      try {
-        // Detached: the app is the session's, not Atmos's (it stays open if Atmos restarts).
-        child = spawn(systemBin('gio'), ['open', '--', uriOf(real)], { env, detached: true, stdio: 'ignore' });
-      } catch {
-        resolve({ ok: false, type, code: 'ESPAWN' });
-        return;
-      }
-      const timer = setTimeout(() => { child.unref(); resolve({ ok: true, type }); }, timeoutMs);
-      child.once('error', () => { clearTimeout(timer); resolve({ ok: false, type, code: 'ESPAWN' }); });
-      // gio open hands the file to the app and ends: an error status is "no app for this type".
-      child.once('exit', status => { clearTimeout(timer); resolve(status === 0 ? { ok: true, type } : { ok: false, type, code: 'ENOAPP' }); });
-    });
+    return startGio(['open', '--', uriOf(real)], type);
   }
+
+  /** gio, which hands the file to the app and ends: an error status is "no app for this type". */
+  const startGio = (args, type) => new Promise(resolve => {
+    let child;
+    try {
+      // Detached: the app is the session's, not Atmos's (it stays open if Atmos restarts).
+      child = spawn(systemBin('gio'), args, { env, detached: true, stdio: 'ignore' });
+    } catch {
+      resolve({ ok: false, type, code: 'ESPAWN' });
+      return;
+    }
+    const timer = setTimeout(() => { child.unref(); resolve({ ok: true, type }); }, timeoutMs);
+    child.once('error', () => { clearTimeout(timer); resolve({ ok: false, type, code: 'ESPAWN' }); });
+    child.once('exit', status => { clearTimeout(timer); resolve(status === 0 ? { ok: true, type } : { ok: false, type, code: 'ENOAPP' }); });
+  });
 
   const mimeApps = type => new Promise(resolve => {
     execFile(systemBin('gio'), ['mime', '--', type], { env: parseEnv, timeout: timeoutMs, maxBuffer: 64 * 1024 }, (error, stdout) => resolve(error ? { default: null, registered: [] } : parseGioMime(stdout)));
@@ -336,18 +338,7 @@ function createOpener({ execFile, spawn, env, entryFor = () => null, execFor = n
     const entry = typeof id === 'string' && found.registered.includes(id) ? entryFor(id) : null;
     if (!entry) return { ok: false, type, code: 'ENOAPP' };
     if (runsIt(id)) return { ok: false, type, why: 'program' };
-    return new Promise(resolve => {
-      let child;
-      try {
-        child = spawn(systemBin('gio'), ['launch', entry.file, uriOf(real)], { env, detached: true, stdio: 'ignore' });
-      } catch {
-        resolve({ ok: false, type, code: 'ESPAWN' });
-        return;
-      }
-      const timer = setTimeout(() => { child.unref(); resolve({ ok: true, type }); }, timeoutMs);
-      child.once('error', () => { clearTimeout(timer); resolve({ ok: false, type, code: 'ESPAWN' }); });
-      child.once('exit', status => { clearTimeout(timer); resolve(status === 0 ? { ok: true, type } : { ok: false, type, code: 'ENOAPP' }); });
-    });
+    return startGio(['launch', entry.file, uriOf(real)], type);
   }
 
   return { typeOf, open, appsFor, openWith, viewerFirst };

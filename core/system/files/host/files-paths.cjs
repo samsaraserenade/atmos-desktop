@@ -24,6 +24,7 @@
  * resolved) is checked, then the entry is lstat'ed, never followed, so a
  * symlink is renamed or trashed as a link and never its target.
  */
+const { constants: FS } = require('fs');
 const path = require('path');
 
 const MAX_PATH = 4096; // bytes (PATH_MAX)
@@ -233,7 +234,13 @@ async function renameNoReplace(fsp, from, to, { folder = false } = {}) {
   await fsp.rename(fsPath(from), fsPath(to));
 }
 
-module.exports = {
+/** Whether `name` (bytes) is one entry's name, not a path or a way out of the folder. */
+const isName = name => !!name && !name.includes('/') && name !== '.' && name !== '..';
+
+/** The file at the real path `real` opened to read: never through a link put there since, never waiting on a pipe. */
+const openToRead = (fsp, real) => fsp.open(fsPath(real), FS.O_RDONLY | FS.O_NOFOLLOW | FS.O_NONBLOCK);
+
+module.exports = { isName, openToRead,
   MAX_PATH, MAX_NAME, HIDDEN_ROOTS,
   fsPath, fromBuffer, textOf, toIpc, bytesFromIpc, pathFromIpc, newName,
   isInside, createPolicy, defaultRoots, realOf, resolveRead, resolveInto, resolveChange, identity, renameNoReplace,

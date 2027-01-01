@@ -209,4 +209,11 @@ async function serveMedia(request, routes, open) {
   return { status: range ? 206 : 200, headers, stream: file.stream(start, end) };
 }
 
-module.exports = { IDLE_MS, MAX_PER_OWNER, SNIFF_BYTES, sniff, sniffAudio, viewKind, parseRange, createMediaTokens, serveMedia };
+/** An open file's first bytes, enough to say what it is. */
+async function headOf(handle) {
+  const head = Buffer.alloc(SNIFF_BYTES);
+  const { bytesRead } = await handle.read(head, 0, SNIFF_BYTES, 0);
+  return head.subarray(0, bytesRead);
+}
+
+module.exports = { IDLE_MS, MAX_PER_OWNER, SNIFF_BYTES, headOf, sniff, sniffAudio, viewKind, parseRange, createMediaTokens, serveMedia };

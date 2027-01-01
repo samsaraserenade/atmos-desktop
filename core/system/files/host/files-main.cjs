@@ -34,6 +34,9 @@ const { CLEAN_PACKAGES } = require('./files-clean.cjs');
 const { openTerminal } = require('./files-terminal.cjs');
 const { pathOfUri } = require('./files-places.cjs');
 
+/** What a window asked isn't something Files does. */
+const bad = () => Object.assign(new Error('bad'), { code: 'EINVAL' });
+
 function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, panelWindows, appCatalog, launchApp, setWallpaper, runInTerminal, terminalIn = () => false, packages = null, controlPath }) {
   const { app, BrowserWindow, clipboard, ClipboardItem, nativeImage, protocol, shell, utilityProcess, webContents } = electron;
   let _filesHost = null;
@@ -82,7 +85,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
       _filesHost?.closeOwner(owner);
       for (const [key, controller] of _filesListings) if (key.startsWith(`${owner.key}:`)) { controller.abort(); _filesListings.delete(key); }
     };
-    contents.once('destroyed', () => { end(); _filesOwners.delete(owner.key); });
+    contents.once('destroyed', () => { end(); _filesOwners.delete(owner.key); _searchQueues.delete(owner.key); });
     contents.on('did-start-navigation', details => { if (details.isMainFrame && !details.isSameDocument) end(); });
     return owner;
   }
@@ -124,23 +127,23 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   atQuit(app, () => _removableMade?.stop()); // findmnt ends with Atmos
   _filesHandle('files:eject', async (_owner, where) => {
     const asked = typeof where === 'string' ? where : null;
-    if (!asked || !asked.startsWith('/') || asked.length > 4096) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+    if (!asked || !asked.startsWith('/') || asked.length > 4096) throw bad();
     return _removable().eject(asked);
   });
   _filesHandle('files:unmount', async (_owner, where) => {
     const asked = typeof where === 'string' ? where : null;
-    if (!asked || !asked.startsWith('/') || asked.length > 4096) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+    if (!asked || !asked.startsWith('/') || asked.length > 4096) throw bad();
     return _removable().unmount(asked);
   });
   // A drive the sidebar offers (not mounted) mounted through udisks, as you, by its device (only one lsblk lists
   // and offers() offers now): { path } its mount point.
   _filesHandle('files:mount', async (_owner, device) => {
     const asked = typeof device === 'string' && /^\/dev\/[a-z0-9]{1,32}$/.test(device) ? device : null;
-    if (!asked) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+    if (!asked) throw bad();
     return _removable().mount(asked);
   });
   _filesHandle('files:list', async (owner, request, where) => {
-    if (!_filesRequest(request)) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+    if (!_filesRequest(request)) throw bad();
     const key = `${owner.key}:${request}`;
     const controller = new AbortController();
     _filesListings.set(key, controller);
@@ -189,7 +192,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   // Thumbnails for what a tab shows (made in the sandbox: files-sandbox.cjs), said as each is done; let go as the tab leaves.
   _filesHandle('files:thumbs', (owner, tab, where, names) => {
     const id = _filesTab(tab);
-    if (!id) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+    if (!id) throw bad();
     return _files().thumbs(owner, id, where, names, (name, url, program) => owner.send('files:thumb', id, where, name, url, program));
   });
   _filesHandle('files:thumbs-release', (owner, tab) => { const id = _filesTab(tab); if (id) _files().releaseThumbs(owner, id); return true; });
@@ -198,7 +201,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   // Search by name under a folder (files-search.cjs): its results said in batches, then its end; cancelled by the window, a new search in the tab, or the window going.
   _filesHandle('files:search-start', (owner, tab, ask) => {
     const id = _filesTab(tab);
-    if (!id) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+    if (!id) throw bad();
     return _files().searchStart(owner, id, ask,
       (search, items, progress) => owner.send('files:search-batch', id, search, items, progress),
       (search, summary) => owner.send('files:search-done', id, search, summary));
@@ -244,7 +247,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:clean-look', (_owner, where) => _files().cleanLook(where, real => (_filesPrefs().get().index.on ? _indexAsk('folder-totals', { path: real }) : [])));
   _filesHandle('files:clean', async (owner, where, id) => {
     if (id !== 'packages') return _files().clean(where, id);
-    if (where !== '/' || !panelWindows()) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+    if (where !== '/' || !panelWindows()) throw bad();
     if (!runInTerminal(`sudo ${CLEAN_PACKAGES}`)) throw Object.assign(new Error('no Terminal'), { code: 'EFAIL' });
     return { terminal: true };
   });
@@ -317,7 +320,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   _filesHandle('files:undo', owner => _files().undo(owner));
   _filesHandle('files:watch', (owner, tab, where) => {
     const id = _filesTab(tab);
-    if (!id) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+    if (!id) throw bad();
     return _files().watch(owner, id, where, change => owner.send('files:changed', id, change)).then(() => true);
   });
   _filesHandle('files:unwatch', (owner, tab) => { const id = _filesTab(tab); if (id) _files().unwatch(owner, id); return true; });
@@ -328,7 +331,7 @@ function createFilesMain({ electron, page: _page, roles: _roles, ROLE, appEnv, p
   // The window's own choices (hidden files, sort, a folder's view); never the index's switch (files:set-index).
   _filesHandle('files:set-prefs', (_owner, change) => _filesPrefs().set({ hidden: change?.hidden, sort: change?.sort, last: change?.last, places: change?.places, preview: change?.preview, list: change?.list }));
   _filesHandle('files:copy-text', (_owner, text) => {
-    if (typeof text !== 'string' || text.length > 1024 * 1024) throw Object.assign(new Error('bad'), { code: 'EINVAL' });
+    if (typeof text !== 'string' || text.length > 1024 * 1024) throw bad();
     clipboard.writeText(text);
     return true;
   });
