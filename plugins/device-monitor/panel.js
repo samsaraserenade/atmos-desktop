@@ -52,9 +52,18 @@ tr.app { --red: color-mix(in srgb, var(--color-negative) 30%, transparent); back
 .icon { display: inline-block; width: 16px; height: 16px; margin-right: 10px; vertical-align: -3.5px; background: center / contain no-repeat; }
 .icon.mono { background: rgba(var(--ink-rgb), .75); mask: center / contain no-repeat; }
 td.name { padding: 0 14px 0 28px; overflow: hidden; text-overflow: ellipsis; }
+/* Narrow, the numbers sit closer, so the names stay whole. */
+@media (max-width: 760px) {
+  .columns, tr { grid-template-columns: minmax(0, 1fr) 50px 50px 86px 86px 96px; }
+  .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 50px 86px 86px 96px; }
+  td.name { padding-right: 4px; }
+  .columns strong { font-size: 14px; line-height: 21px; }
+  .columns button:not(:last-child), .num:not(:last-child) { padding-right: 10px; }
+}
 tr.temporary { cursor: pointer; }
 .end { margin-left: 12px; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 11px; color: var(--color-negative); opacity: 0; cursor: inherit; }
 tr.app:hover .end, .end:focus-visible, tr.asked .end { opacity: 1; }
+tr.app:not(:hover, :focus-within, .asked) .end { width: 0; margin: 0; overflow: hidden; } /* out of sight, it takes no room from the name */
 tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 @property --held { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 @property --heat { syntax: '<number>'; inherits: false; initial-value: 0; }
