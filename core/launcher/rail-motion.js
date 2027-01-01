@@ -25,6 +25,8 @@ export function springEasing(damping = 0.65, samples = 40) {
 }
 
 const SPRING = springEasing(0.62);
+const OVER = 0.084; // how far past its place SPRING goes, of the way it came
+const SETTLE = springEasing(0.98); // as quick, and never past it
 const RISE = springEasing(0.74);
 // Opening: nearly all the way in the first third (some 80 ms), then settling, a few points over at most.
 const OPEN = springEasing(0.82);
@@ -37,6 +39,12 @@ const REVEAL = [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' 
 
 const center = element => { const box = element.getBoundingClientRect(); return box.top + box.height / 2; };
 const keyOf = item => item.querySelector('.command-bar-item-title')?.textContent ?? '';
+
+/**
+ * The chosen row's band, `way` px from its place with `room` px of rail beyond it: a spring, unless that would take it
+ * out of the rail (31 Dec: from the last icon round to the first it went 20 px over the top, and back). Pure.
+ */
+export const bandEasing = (way, room) => (Math.abs(way) * OVER > Math.max(0, room) + 0.5 ? SETTLE : SPRING);
 
 /** The rail in `list`, inside `root`; `field`, what's typed in. */
 export function railMotion({ root, list }) {
@@ -84,6 +92,10 @@ export function railMotion({ root, list }) {
     const active = list.querySelector('.command-bar-item.active');
     const activeAt = active ? center(active) : 0;
     const centers = items.map(center);
+    // The band's whole way, and the rail beyond where it stops, on the side it's going to.
+    const way = active && from.active !== null ? from.active - activeAt : 0;
+    const bounds = list.getBoundingClientRect(), half = active ? active.getBoundingClientRect().height / 2 : 0;
+    const easing = bandEasing(way, way > 0 ? activeAt - half - bounds.top : bounds.bottom - activeAt - half);
     let activeMoved = 0;
     for (const [index, item] of items.entries()) {
       const key = keyOf(item);
@@ -91,8 +103,8 @@ export function railMotion({ root, list }) {
       if (!was) { item.animate(POP, { duration: 260, easing: SPRING }); continue; }
       kept.add(key);
       const moved = was.center - centers[index];
-      if (item.classList.contains('active')) activeMoved = moved;
-      if (Math.abs(moved) > 0.5) item.animate({ transform: [`translateY(${moved}px)`, 'none'] }, { duration: 320, easing: SPRING });
+      if (item === active) activeMoved = moved;
+      if (Math.abs(moved) > 0.5) item.animate({ transform: [`translateY(${moved}px)`, 'none'] }, { duration: 320, easing: item === active ? easing : SPRING });
     }
     for (const [key, row] of from.rows) if (!kept.has(key)) leave(row);
     if (Math.abs(from.height - height) > 0.5) list.animate({ height: [`${from.height}px`, `${height}px`] }, { duration: 320, easing: RISE });
@@ -103,7 +115,7 @@ export function railMotion({ root, list }) {
     const glide = from.active - activeAt - activeMoved;
     if (Math.abs(glide) <= 0.5) return;
     // In step with its row's own move (the same time, the same spring), or the band would wander as the two cancel out.
-    const timing = { duration: activeMoved ? 320 : 240, easing: SPRING };
+    const timing = { duration: activeMoved ? 320 : 240, easing };
     const move = { transform: [`translateY(${glide}px)`, 'none'] };
     active.animate(move, { ...timing, pseudoElement: '::before' });
     name.animate(move, timing);

@@ -24,3 +24,17 @@ test('a spring as a CSS easing: from 0 to exactly 1, overshooting by its damping
   assert.ok(peak(0.62) < 1.12 && peak(0.74) < 1.05, 'a settle, not a bounce');
   assert.ok(stops(springEasing(0.74, 10)).length === 11);
 });
+
+test('the chosen row\'s band springs between icons, and never leaves the rail', async () => {
+  const { springEasing, bandEasing } = await load();
+  const over = easing => Math.max(...stops(easing)) - 1;
+  const ROW = 67;
+  assert.equal(bandEasing(ROW, 3 * ROW), springEasing(0.62), 'to the next one: a spring');
+  // Every move in a rail of five, both ways: what it goes over by fits in the rail beyond.
+  for (let from = 0; from < 5; from++) for (let to = 0; to < 5; to++) {
+    if (from === to) continue;
+    const room = (to < from ? to : 4 - to) * ROW;
+    const easing = bandEasing((from - to) * ROW, room);
+    assert.ok(over(easing) * Math.abs(from - to) * ROW <= room + 0.5, `${from} to ${to}`);
+  }
+});
