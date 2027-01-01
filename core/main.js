@@ -646,8 +646,13 @@ function _readShellMode() {
 let _sessionRestart = false;
 // This Atmos as it was when it started: a newer one installed in its place
 // since makes a reload start it (_reloadAtmos). From source, a reload is a reload.
-// (ATMOS_APP_FILE: atmos-run's, where a build of yours is put: linux/dev-deploy.sh.)
-const _installed = () => (app.isPackaged ? stampFile(process.env.ATMOS_APP_FILE || __filename) : null);
+// (ATMOS_APP_FILE: atmos-run's, where a build of yours is put: linux/dev-deploy.sh. Then either may be the newer one:
+// that build, there or not as this one started, and the installed Atmos.)
+const _installed = () => {
+  if (!app.isPackaged) return null;
+  const own = process.env.ATMOS_APP_FILE;
+  return own ? { ino: [own, '/usr/lib/atmos/app/atmos'].map(file => JSON.stringify(stampFile(file))).join() } : stampFile(__filename);
+};
 const _startedFrom = _installed();
 
 /**
