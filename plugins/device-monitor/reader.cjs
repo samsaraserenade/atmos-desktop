@@ -200,14 +200,15 @@ function parseStat(text) {
 // Which of Atmos's processes one belongs to: itself, or what started it; null for none. A helper is in Atmos's session, and
 // started by it (a terminal's shell has a session of its own; an app opened from the launcher is in Atmos's, but the compositor
 // lets go of it, so nothing of Atmos's is above it). One left running after what started it ended is known by the systemd scope
-// Atmos has to itself, which the compositor and what it opens aren't in.
+// Atmos has to itself, which the compositor and what it opens aren't in; that of an Atmos since reloaded, by its name.
+const ATMOS_SCOPE = /\/app-atmos-\d+\.scope\s*$/;
 function belongsTo(pid, all, parents, atmosSessions, atmosScopes = new Set()) {
   let left = null;
   for (let at = pid, hops = 0; hops < 64; at = parents.get(at), hops++) {
     const item = all.get(at);
     if (item?.atmos) return item;
     if (!item || !atmosSessions.has(item.session)) return left;
-    left = atmosScopes.has(item.cgroup) ? item : null;
+    left = atmosScopes.has(item.cgroup) || ATMOS_SCOPE.test(item.cgroup) ? item : null;
   }
   return null;
 }

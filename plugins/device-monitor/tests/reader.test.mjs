@@ -307,10 +307,11 @@ test('a helper left running after what started it ended is Atmos\'s, by the scop
   const list = scope => [
     [5, 1, 900, 'Hyprland', 100, '/usr/lib/atmos/compositor/bin/Hyprland', undefined, session], [10, 5, 900, 'atmos', 90, '/usr/lib/atmos/app/atmos', undefined, scope],
     [11, 10, 900, 'atmos', 80, '/usr/lib/atmos/app/atmos', undefined, session], [12, 1, 900, 'left-behind', 70, undefined, undefined, scope],
+    [15, 1, 900, 'left-by-the-last', 65, undefined, undefined, 'app.slice/app-atmos-9.scope'], // Atmos reloaded since
     [13, 1, 900, 'opened', 60, undefined, undefined, session], [14, 10, 14, 'shell', 50, undefined, undefined, scope],
   ];
   const rows = async scope => (await world(list(scope), { say }).rows()).map(([name, group, count]) => `${name} ${group} ${count}`).sort();
-  assert.deepEqual(await rows(own), ['Atmos atmos 1', 'Graphics atmos 1', 'Hyprland atmos 1', 'left-behind atmos 1', 'opened app 1', 'shell app 1']);
+  assert.deepEqual(await rows(own), ['Atmos atmos 1', 'Graphics atmos 1', 'Hyprland atmos 1', 'left-behind atmos 1', 'left-by-the-last atmos 1', 'opened app 1', 'shell app 1']);
   assert.ok((await rows(session)).includes('opened app 1'), 'no scope of its own: an app opened is still an app');
 });
 
