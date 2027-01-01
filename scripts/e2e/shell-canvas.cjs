@@ -125,7 +125,7 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
     const onNext = await openMenu();
     await snap.click();
     const on = await waitFor(async () => gridSaid(), said => said?.includes('atmosGrid.set(64)'), 30, 100);
-    check('its Snap to grid: on from the start, off, off the next time it opens, on again at 64', onFirst === true && String(off).endsWith('(0)') && onNext === false && String(on).endsWith('(64)'), { onFirst, off, onNext, on, menuRows });
+    check('its Snap to grid: on from the start, off, off the next time it opens, on again at 64', onFirst === true && String(off).includes('set(0)') && onNext === false && String(on).includes('set(64)'), { onFirst, off, onNext, on, menuRows });
 
     current = 'edge light styles';
     // Edge light's styles (Settings → Appearance → Windows → Edge light; edge-light-presets.cjs): offered, one chosen, saved.
