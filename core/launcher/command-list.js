@@ -4,9 +4,9 @@
  * be tested on its own.
  *
  * In Atmos's own bar everything typed is a command, so the prefix is
- * optional ("switch finance"); a message bar that also takes commands
- * (Matrix Chat's) needs it to tell the two apart ("rev/switch finance").
- * After a command's name, "/" and a space are the same: rev/switch/finance.
+ * optional ("theme light"); a message bar that also takes commands
+ * (Matrix Chat's) needs it to tell the two apart ("rev/theme light").
+ * After a command's name, "/" and a space are the same: rev/theme/light.
  *
  * Commands are Atmos's own (CORE_COMMANDS) and those plugins declare in
  * "contributes.commands" (SDK 1.3), all listed, by what's showing: the
@@ -27,7 +27,6 @@ export const PLACEHOLDER = 'Search apps and commands';
 export const CORE_COMMANDS = Object.freeze([
   { name: 'settings', label: 'Settings', glyph: 'settings', args: 'page', about: 'Open Settings, or one of its pages', optionalArgs: true },
   { name: 'plugins', label: 'Plugins', glyph: 'plugins', about: 'Install, update and remove plugins', aliases: ['extensions'] },
-  { name: 'switch', label: 'Switch to a panel', glyph: 'window', args: 'panel', about: 'Show another panel', takesArgs: true },
   // These change a setting (Settings' own setters, saved as Settings saves
   // them): `settings` rows are never chosen for you from a plugin's text
   // or in a bar a plugin opened (choosableForUser).
@@ -53,6 +52,9 @@ export const POWER_COMMANDS = Object.freeze([
 
 /** `atmos reload`, the same way: for working on Atmos (Ctrl+R on the desktop does it too). In the launcher it was one slip from Restart. */
 const RELOAD_COMMAND = Object.freeze({ name: 'reload', label: 'Reload Atmos', about: 'Reload Atmos' });
+
+/** `atmos switch sable`, the same way. In the launcher an app's name alone does it. */
+const SWITCH_COMMAND = Object.freeze({ name: 'switch', label: 'Switch to an app', args: 'app', about: 'Show another app', takesArgs: true });
 
 /** What the bar shows with nothing typed: commands, and an app Atmos comes with by its panel; those of them that are here (power only in the Atmos session). */
 const AT_REST = Object.freeze(['terminal', 'files', 'device-monitor', 'settings', 'power']);
@@ -211,8 +213,8 @@ export function isCommand(text) {
 }
 
 /**
- * Split "rev/switch/finance" (or "switch finance", or "/switch finance")
- * into { name: 'switch', args: 'finance', typingName, command }.
+ * Split "rev/theme/light" (or "theme light", or "/theme light")
+ * into { name: 'theme', args: 'light', typingName, command }.
  * typingName is true until something follows the name, while the list of
  * commands is still being narrowed.
  */
@@ -292,7 +294,7 @@ function targetMatches(query, targets) {
  * `rank`. `sources` is what plugin-frame-host.js extensionCommandSources()
  * gives: [{ plugin, label, rank, commands }]; `power`, `terminal` and
  * `screenshot`, whether Power, rev/terminal and rev/screenshot are listed;
- * `outside`, for the `atmos` command: lock, sleep and reload too.
+ * `outside`, for the `atmos` command: lock, sleep, switch and reload too.
  */
 export function commandList(sources = [], { power = false, terminal = false, files = false, screenshot = false, scale = false, restack = false, audio = false, outside = false } = {}) {
   const of = source => (source.commands || []).map(command => ({ ...command, source: source.extension, sourceLabel: source.label, rank: source.rank }));
@@ -300,7 +302,7 @@ export function commandList(sources = [], { power = false, terminal = false, fil
   const sorted = [...sources].sort((a, b) => a.rank - b.rank || String(a.label).localeCompare(String(b.label)));
   return [
     ...sorted.filter(source => source.rank < CORE_RANK).flatMap(of),
-    ...[...CORE_COMMANDS, ...(outside ? [RELOAD_COMMAND] : []), ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(power && outside ? POWER_COMMANDS : []), ...(restack ? [ORDER_COMMAND, ...(power ? [POWER_COMMAND] : []), RESTACK_COMMAND, INTRO_COMMAND] : [])].map(command => ({ ...command, source: null, sourceLabel: null, rank: CORE_RANK })),
+    ...[...CORE_COMMANDS, ...(outside ? [SWITCH_COMMAND, RELOAD_COMMAND] : []), ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(power && outside ? POWER_COMMANDS : []), ...(restack ? [ORDER_COMMAND, ...(power ? [POWER_COMMAND] : []), RESTACK_COMMAND, INTRO_COMMAND] : [])].map(command => ({ ...command, source: null, sourceLabel: null, rank: CORE_RANK })),
     ...sorted.filter(source => source.rank > CORE_RANK).flatMap(of),
   ];
 }
@@ -372,7 +374,7 @@ function panelRow(panel, activePanel) {
     ...(panel.icon ? { mark: panel.icon } : { glyph: 'window' }),
     action: 'Open',
     enter: runs('switch', panel.id),
-    tab: completes(`switch ${panel.label || panel.id}`),
+    tab: completes(panel.label || panel.id),
   };
 }
 
@@ -560,7 +562,7 @@ function volumeRows(args, audio) {
  *   prefer        { name, source }: which command the text means when two
  *                 plugins declare its name (the row that completed it)
  *   power         whether Power is listed (the Atmos session on Linux)
- *   outside       from the `atmos` command: lock, sleep and reload too
+ *   outside       from the `atmos` command: lock, sleep, switch and reload too
  *   terminal      whether rev/terminal is listed (Linux)
  *   files         whether rev/files is listed (Linux, Atmos Files switched on)
  *   screenshot    whether rev/screenshot is listed (the Atmos session on Linux)
@@ -610,7 +612,7 @@ export function suggest(text, { panels = [], activePanel = null, pages = SETTING
         }).filter(Boolean);
         if (first.length) return railed(first);
       }
-      return result(grouped(commands.filter(item => item.source || !(panels.length && item.name === 'switch') && !panels.some(panel => panel.label === item.label))));
+      return result(grouped(commands.filter(item => item.source || !panels.some(panel => panel.label === item.label))));
     }
     // A name: Atmos's command of that name; a panel whose name starts so
     // (finance); Atmos's other commands that start so; a page of Settings that

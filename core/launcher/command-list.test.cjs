@@ -10,30 +10,30 @@ const PANELS = [
   { id: 'audio-player', label: 'Music' }, { id: 'matrix-chat', label: 'Chat' },
 ];
 const titles = result => result.rows.map(row => row.title ?? `note: ${row.note}`);
-const ATMOS = ['Settings', 'Plugins', 'Switch to a panel', 'Theme', 'Colour', 'Font', 'Wallpaper'];
+const ATMOS = ['Settings', 'Plugins', 'Theme', 'Colour', 'Font', 'Wallpaper'];
 
 test('the prefix is optional, and "/" after a name is a space', async () => {
   const { parseCommand } = await load();
-  for (const text of ['rev/switch finance', 'switch finance', 'rev/switch/finance', 'REV/Switch/finance', '  /switch   finance ', 'rev/switch//finance']) {
+  for (const text of ['rev/theme light', 'theme light', 'rev/theme/light', 'REV/Theme/light', '  /theme   light ', 'rev/theme//light']) {
     const parsed = parseCommand(text);
-    assert.equal(parsed.name, 'switch', text);
-    assert.equal(parsed.args, 'finance', text);
+    assert.equal(parsed.name, 'theme', text);
+    assert.equal(parsed.args, 'light', text);
     assert.equal(parsed.typingName, false, text);
-    assert.equal(parsed.command?.name, 'switch', text);
+    assert.equal(parsed.command?.name, 'theme', text);
   }
   assert.deepEqual({ ...parseCommand('rev/sw'), command: null }, { name: 'sw', args: '', typingName: true, command: null });
-  assert.equal(parseCommand('rev/switch').typingName, true, 'still typing the name');
-  assert.equal(parseCommand('rev/switch/').typingName, false);
-  assert.equal(parseCommand('rev/switch ').typingName, false);
+  assert.equal(parseCommand('rev/theme').typingName, true, 'still typing the name');
+  assert.equal(parseCommand('rev/theme/').typingName, false);
+  assert.equal(parseCommand('rev/theme ').typingName, false);
   assert.equal(parseCommand('').name, '');
   assert.equal(parseCommand('rev/nothing here').command, null);
 });
 
 test('isCommand: only text starting with rev/ (a message bar\'s commands)', async () => {
   const { isCommand } = await load();
-  assert.equal(isCommand('rev/switch'), true);
+  assert.equal(isCommand('rev/theme'), true);
   assert.equal(isCommand('  REV/x'), true);
-  assert.equal(isCommand('switch finance'), false);
+  assert.equal(isCommand('theme light'), false);
   assert.equal(isCommand('hey rev/'), false);
   assert.equal(isCommand(null), false);
 });
@@ -86,15 +86,15 @@ test('the apps by use: the last opened first, the rest by name, whatever\'s save
 test('"rev/" or "/" alone lists Atmos\'s commands in order, with no rev/ anywhere', async () => {
   const { suggest } = await load();
   for (const text of ['rev/', '/']) {
-    assert.deepEqual(suggest(text, { panels: PANELS }).rows.map(row => row.heading ?? row.title), ATMOS.filter(title => title !== 'Switch to a panel'), text);
+    assert.deepEqual(suggest(text, { panels: PANELS }).rows.map(row => row.heading ?? row.title), ATMOS, text);
   }
   const rows = suggest('rev/', { panels: PANELS }).rows;
   // Enter runs a command that needs nothing more; one that needs a panel gets a space.
   assert.deepEqual(rows.find(row => row.title === 'Plugins').enter, { run: { command: 'plugins', target: null } });
   assert.deepEqual(rows.find(row => row.title === 'Settings').enter, { run: { command: 'settings', target: null } });
   assert.deepEqual(rows.find(row => row.title === 'Settings').tab, { complete: 'settings ' });
-  assert.equal(rows.some(row => row.title === 'Switch to a panel'), false, 'it\'s what the apps are');
-  assert.deepEqual(suggest('switch', { panels: PANELS }).rows[0].enter, { complete: 'switch ' }, 'still there, typed');
+  assert.ok(!titles(suggest('switch', { panels: PANELS })).some(title => /switch/i.test(title)), 'an app\'s name does it');
+  assert.deepEqual(suggest('switch', { panels: PANELS, outside: true }).rows[0].enter, { complete: 'switch ' }, 'atmos switch');
   assert.ok(rows.filter(row => row.title).every(row => row.sub === undefined || row.sub === ''), 'one line each');
   assert.doesNotMatch(JSON.stringify(rows), /rev\//, 'nothing shown or completed says rev/');
 });
@@ -120,7 +120,7 @@ test('words find a command: its label, what it says it does, and what it\'s also
     assert.deepEqual(suggest(text).rows[0].enter, plugins, text);
   }
   assert.deepEqual(titles(suggest('install plugins')), ['Plugins']);
-  assert.deepEqual(titles(suggest('switch font')), ['Font'], 'no panel by that name: what it says it does');
+  assert.deepEqual(titles(suggest('switch the font')), ['Font'], 'no panel by that name: what it says it does');
   assert.deepEqual(titles(suggest('nope nope')), []);
   assert.deepEqual(titles(suggest('browser panel', { panels: PANELS })), [], 'every word has to match');
   assert.deepEqual(titles(suggest('settings keyboard'))[0], 'Settings → Keyboard & Mouse', 'a page, as before');
@@ -158,31 +158,31 @@ test('a panel named after a command can\'t take Enter from it', async () => {
 
 test('typing narrows the commands; a panel or a page of Settings by name is offered too', async () => {
   const { suggest } = await load();
-  assert.deepEqual(titles(suggest('rev/s', { panels: PANELS })), ['Settings', 'Switch to a panel'], 'one letter: commands only');
+  assert.deepEqual(titles(suggest('rev/s', { panels: PANELS })), ['Settings'], 'one letter: commands only');
   assert.deepEqual(titles(suggest('rev/ins', { panels: PANELS })), ['Plugins'], 'by what it says it does');
   assert.deepEqual(titles(suggest('rev/des', { panels: PANELS })), ['Settings → Desktop'], 'the sidebar on Settings → Desktop since 28 Oct');
   const finance = suggest('rev/fin', { panels: PANELS, activePanel: 'browser' });
   assert.deepEqual(titles(finance), ['Finance']);
   assert.deepEqual(finance.rows[0].enter, { run: { command: 'switch', target: 'portfolio-tracker' } });
-  assert.deepEqual(finance.rows[0].tab, { complete: 'switch Finance' });
+  assert.deepEqual(finance.rows[0].tab, { complete: 'Finance' });
   assert.deepEqual(titles(suggest('music', { panels: PANELS })), ['Music'], 'without the prefix');
   assert.deepEqual(titles(suggest('appear', { panels: PANELS })), ['Settings → Appearance']);
   assert.deepEqual(suggest('appear').rows[0].enter, { run: { command: 'settings', target: 'appearance' } });
   assert.deepEqual(titles(suggest('rev/zz', { panels: PANELS })), []);
 });
 
-test('rev/switch lists the panels, those starting with the text first; the one showing says so', async () => {
+test('atmos switch lists the panels, those starting with the text first; the one showing says so', async () => {
   const { suggest } = await load();
-  assert.deepEqual(titles(suggest('rev/switch ', { panels: PANELS })), ['Browser', 'Finance', 'Music', 'Chat']);
-  assert.deepEqual(titles(suggest('rev/switch/m', { panels: PANELS })), ['Music', 'Chat'], 'Music starts with m; so does matrix-chat, Chat\'s id');
-  assert.deepEqual(titles(suggest('rev/switch/chat', { panels: PANELS })), ['Chat']);
-  assert.deepEqual(titles(suggest('rev/switch/player', { panels: PANELS })), ['Music'], 'a word of the id (audio-player)');
-  assert.deepEqual(titles(suggest('rev/switch/usi', { panels: PANELS })), ['note: No panel is called “usi”.'], 'not the middle of a word');
-  assert.deepEqual(titles(suggest('rev/switch tracker', { panels: PANELS })), ['Finance'], 'by id too');
-  const rows = suggest('rev/switch ', { panels: PANELS, activePanel: 'audio-player' }).rows;
+  assert.deepEqual(titles(suggest('rev/switch ', { panels: PANELS, outside: true })), ['Browser', 'Finance', 'Music', 'Chat']);
+  assert.deepEqual(titles(suggest('rev/switch/m', { panels: PANELS, outside: true })), ['Music', 'Chat'], 'Music starts with m; so does matrix-chat, Chat\'s id');
+  assert.deepEqual(titles(suggest('rev/switch/chat', { panels: PANELS, outside: true })), ['Chat']);
+  assert.deepEqual(titles(suggest('rev/switch/player', { panels: PANELS, outside: true })), ['Music'], 'a word of the id (audio-player)');
+  assert.deepEqual(titles(suggest('rev/switch/usi', { panels: PANELS, outside: true })), ['note: No panel is called “usi”.'], 'not the middle of a word');
+  assert.deepEqual(titles(suggest('rev/switch tracker', { panels: PANELS, outside: true })), ['Finance'], 'by id too');
+  const rows = suggest('rev/switch ', { panels: PANELS, outside: true, activePanel: 'audio-player' }).rows;
   assert.equal(rows.find(row => row.title === 'Music').sub, 'Showing now');
   assert.equal(rows.find(row => row.title === 'Chat').sub, '');
-  assert.deepEqual(titles(suggest('rev/switch nope', { panels: PANELS })), ['note: No panel is called “nope”.']);
+  assert.deepEqual(titles(suggest('rev/switch nope', { panels: PANELS, outside: true })), ['note: No panel is called “nope”.']);
 });
 
 test('rev/settings opens Settings, or a page of it', async () => {
@@ -222,7 +222,7 @@ test('a command that takes nothing more runs whatever follows; an unknown one sa
 test('what\'s typed is never markup: rows carry it as text for the bar to escape', async () => {
   const { suggest } = await load();
   assert.deepEqual(suggest('rev/<img').rows, []);
-  assert.equal(suggest('rev/switch <img src=x>', { panels: PANELS }).rows[0].note, 'No panel is called “<img src=x>”.');
+  assert.equal(suggest('rev/switch <img src=x>', { panels: PANELS, outside: true }).rows[0].note, 'No panel is called “<img src=x>”.');
 });
 
 // ── Plugins' commands (SDK 1.3) ──────────────────────────────────────────
@@ -241,7 +241,7 @@ const SOURCES = [AWAY, AUDIO, MATRIX];
 test('every command is listed, by what\'s showing: the panel\'s, widgets\', Atmos\'s own, then the rest, each under a heading', async () => {
   const { suggest, commandList } = await load();
   assert.deepEqual(commandList(SOURCES).map(command => `${command.name}:${command.rank}`),
-    ['go:0', 'leave:0', 'mute:0', 'play:2', 'settings:3', 'plugins:3', 'switch:3', 'theme:3', 'colour:3', 'font:3', 'wallpaper:3', 'roll:4']);
+    ['go:0', 'leave:0', 'mute:0', 'play:2', 'settings:3', 'plugins:3', 'theme:3', 'colour:3', 'font:3', 'wallpaper:3', 'roll:4']);
   const all = suggest('', { sources: SOURCES });
   assert.deepEqual(all.rows.map(row => row.heading ?? row.title), [
     'Matrix Chat', 'Open one of your rooms or chats', 'Leave this room', 'Mute this room', 'Audio Player', 'Play or pause',
@@ -353,7 +353,7 @@ test('what a plugin puts in the bar is one line of a command; it never chooses a
   assert.equal(fromAnotherPlugin(leave, 'plugin:matrix-chat'), false, 'its own');
   const answered = suggest('rev/leave ', { sources: SOURCES, fetched: { source: 'plugin:matrix-chat', name: 'leave', args: '', rows: [{ title: 'Leave General', value: '!g', danger: true }], options: [] } });
   assert.equal(fromAnotherPlugin(answered.rows[0], 'plugin:dice'), true);
-  assert.equal(fromAnotherPlugin(suggest('rev/switch', { sources: SOURCES }).rows[0], 'plugin:dice'), false, 'Atmos\'s own: going somewhere');
+  assert.equal(fromAnotherPlugin(suggest('rev/theme', { sources: SOURCES }).rows[0], 'plugin:dice'), false, 'Atmos\'s own: going somewhere');
   assert.deepEqual(ownCommand('roll', 'plugin:dice', SOURCES), { name: 'roll', source: 'plugin:dice' });
   assert.equal(ownCommand('go', 'plugin:dice', SOURCES), null);
 });
@@ -619,7 +619,7 @@ test('a row that changes a setting is never chosen for you from a plugin\'s text
     assert.equal(choosableForUser(row, { typedBy: { extension: 'plugin:dice', text: 'rev/theme light' } }), false, `${row.title}: text from a plugin`);
     assert.equal(choosableForUser(row, { opener: { extension: 'plugin:dice' } }), false, `${row.title}: a bar a plugin opened`);
   }
-  assert.equal(choosableForUser(suggest('rev/switch').rows[0], { opener: { extension: 'plugin:dice' } }), true, 'other rows of Atmos\'s as before');
+  assert.equal(choosableForUser(suggest('rev/plugins').rows[0], { opener: { extension: 'plugin:dice' } }), true, 'other rows of Atmos\'s as before');
 });
 
 test('keys typed in a plugin\'s field before the bar had the keyboard go back in the order they were typed', async () => {
