@@ -3,7 +3,7 @@
  * What crosses between Atmos's page windows for plugin frames, in the
  * Atmos session with the shell's windows:
  * the desktop window, with the panels, and the hidden background window,
- * with the boot frames and the hubs. A frame's request for something
+ * with the boot frames (the hubs are the desktop window's). A frame's request for something
  * another window holds (a service it calls, a hub) goes through the main
  * process as { kind, caller, target, payload }:
  *
@@ -20,7 +20,7 @@
  *   - an unanswered request fails after a while, and one whose window has
  *     gone fails at once.
  *
- * 4c moves the boot frames of some plugins to the background window
+ * Atmos moves the boot frames of some plugins to the background window
  * (plugins/background-main.cjs _bootFrameHome): their service calls, commands and keys go there;
  * every plugin's state stays in the desktop window (its one working
  * copy), and the background window's frames read and write it through here.

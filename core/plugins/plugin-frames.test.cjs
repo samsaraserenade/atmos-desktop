@@ -119,16 +119,6 @@ test('V40: a label has nothing in it that can\'t be seen, but what a name in any
   assert.equal(frames.withoutInvisibles('a\u{E0041}b'), 'ab');
 });
 
-test('settings show on the Appearance page, every plugin\'s (Atmos Browser\'s are on its new tab since 1.4.0)', () => {
-  const files = ['settings.js'];
-  const category = (access, permissions) => frames.describeContributions(entry(access, { manifest: { permissions } }), files)
-    .find(c => c.surface === 'settings').category;
-  assert.equal(category('full', {}), 'Appearance');
-  assert.equal(category('full', { web: true }), 'Appearance', 'an older Atmos Browser\'s settings: on Appearance, not lost');
-  assert.equal(category('sandboxed', { web: true }), 'Appearance');
-  assert.equal(category('sandboxed', {}), 'Appearance');
-});
-
 test('which frames may be put to sleep: a boot frame only when it says so, a panel but not an app\'s', () => {
   const files = ['panel.js', 'boot.js', 'settings.js'];
   const sleeps = boot => Object.fromEntries(frames.describeContributions(entry('full', { manifest: { contributes: { panel: true, settings: true, boot } } }), files).map(item => [item.surface, item.sleeps]));

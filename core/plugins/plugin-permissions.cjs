@@ -304,7 +304,7 @@ function exportDetails(exportsBlock) {
   for (const kind of EXPORT_KINDS) {
     const block = exportsBlock[kind];
     if (block === undefined) continue;
-    if (!block || typeof block !== 'object' || Array.isArray(block)) throw new TypeError(`exports.${kind} must be an object of name: "official" | "all"`);
+    if (!block || typeof block !== 'object' || Array.isArray(block)) throw new TypeError(`exports.${kind} must be an object of name: "full" | "all"`);
     for (const [name, value] of Object.entries(block)) {
       if (!EXPORT_NAME.test(name)) throw new TypeError(`exports.${kind} has an invalid name "${name}"`);
       out[kind][name] = exportEntry(kind, name, value);
@@ -383,6 +383,11 @@ function levelAllows(level, access) {
   return false;
 }
 
+/** Whether a reach list (from reachOf) includes `name`. */
+function reaches(list, name) {
+  return Array.isArray(list) && (list.includes('*') || list.includes(name));
+}
+
 /**
  * What `caller` ({ kind, id, access, invokes }) may use of `target`
  * ({ kind, id, exports }): { ipc, events, methods, config }, each a list
@@ -390,11 +395,6 @@ function levelAllows(level, access) {
  * to a caller with full access). Its own extension: `null` (everything). Not
  * declared in "invokes": nothing.
  */
-
-/** Whether a reach list (from reachOf) includes `name`. */
-function reaches(list, name) {
-  return Array.isArray(list) && (list.includes('*') || list.includes(name));
-}
 function reachOf(caller, target) {
   if (caller.kind === target.kind && caller.id === target.id) return null;
   const empty = Object.fromEntries(EXPORT_KINDS.map(kind => [kind, []]));

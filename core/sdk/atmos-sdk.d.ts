@@ -6,8 +6,8 @@
  * `atmos-sdk` at this file (a new plugin's jsconfig.json already does).
  *
  * Stability: everything here is stable in SDK 1.x unless marked
- * `@experimental` (may change in a minor version) or `@firstParty` (official
- * plugins only: Atmos refuses it to sandboxed ones).
+ * `@experimental` (may change in a minor version) or `@firstParty` (plugins
+ * with full access only: Atmos refuses it to sandboxed ones).
  *
  * MIT licence, like the SDK itself.
  */
@@ -69,7 +69,7 @@ export interface Surface {
   readonly presentation: 'full' | 'tile' | 'window' | null;
   /** The panel declared "glass": true. */
   readonly glass: boolean;
-  /** Whether Atmos's window header lies over the top of a full panel or a top tile (the space to leave there); false in the Atmos session on Linux, which has none. */
+  /** Always false: Atmos's window header is gone. Kept for older plugins. */
   readonly titlebar: boolean;
   /** Panels with "glass": true: where Atmos draws the frosted glass under the frame, in frame pixels. [] clears it. */
   setGlass(regions: GlassRegion[]): Promise<void>;
@@ -198,7 +198,7 @@ export declare const contextMenu: ContextMenuApi;
  * The clipboard, only just after you used this frame (1.11): within 5 s of a
  * click or key in it (the frame writes it itself, as Chromium allows the
  * frame with the keyboard), or of a choice in its own Atmos menu
- * (contextMenu.open, setMenu: Atmos writes it). Otherwise, and always from a
+ * (contextMenu.open: Atmos writes it). Otherwise, and always from a
  * background frame, it rejects with a NotAllowedError and nothing is written.
  */
 export interface ClipboardApi {
@@ -307,10 +307,9 @@ export interface LocationApi {
   allowDetect(): Promise<boolean>;
 }
 /**
- * The user's location as set in Atmos (Settings → Appearance → Location),
+ * The user's location as set in the Location plugin,
  * read-only. Needs "invokes": ["service:location"], and the Location
- * service (official, Atmos 0.21): declare it as a dependency so it comes
- * with your plugin.
+ * plugin: declare it as an optional dependency.
  */
 export declare const location: LocationApi;
 
@@ -348,7 +347,7 @@ export interface LifecycleApi {
   setTimeout(fn: (...args: any[]) => void, delay?: number, ...args: any[]): ReturnType<typeof setTimeout>;
   setInterval(fn: (...args: any[]) => void, delay?: number, ...args: any[]): ReturnType<typeof setInterval>;
 }
-/** The frame's lifetime: Atmos removes a frame when its panel is switched away, its widget hidden, its layout changed. */
+/** The frame's lifetime: Atmos removes a frame when its panel is switched away, its layout changed. */
 export declare const lifecycle: LifecycleApi;
 
 /** SDK 1.3: what a command is given when it's run or asked what to list. */
@@ -412,7 +411,7 @@ export interface CommandsApi {
     run: (input: CommandInput) => CommandResult | void | Promise<CommandResult | void>,
     options?: { suggest?: (input: CommandInput) => CommandRow[] | { rows: CommandRow[]; options?: CommandOption[] } | Promise<CommandRow[] | { rows: CommandRow[]; options?: CommandOption[] }> },
   ): () => void;
-  /** Panels: the bar at the bottom of the panel, which the launcher opens over (ui.css .atmos-bar). One per frame: another replaces it. Returns stop(). */
+  /** Does nothing since the launcher has a place of its own; kept for older plugins. Returns stop(). */
   bar(element: Element): () => void;
   /**
    * A text field of yours that also takes commands (a message bar): rev/ typed
@@ -801,15 +800,12 @@ export interface Atmos {
   /** SDK 1.9 (save: 1.10) */
   readonly files: FilesApi;
   readonly folders: FoldersApi;
-  /** SDK 1.22 */
   /** SDK 1.27 */
   readonly nowPlaying: NowPlayingApi;
   /** SDK 1.10 */
   readonly midi: MidiApi;
-  /** SDK 1.13 */
   /** @experimental */
   readonly notifications: NotificationsApi;
-  /** @firstParty */
   /** @firstParty */
   readonly legacy: LegacyApi;
   /** @firstParty */

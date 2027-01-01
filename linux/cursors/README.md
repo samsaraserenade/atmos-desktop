@@ -1,7 +1,7 @@
 # BreezeX-Dark, Atmos's cursor
 
-The package installs it to `/usr/share/icons/BreezeX-Dark`, and `hyprland.lua` uses it when Settings → Appearance →
-Cursor has saved none ("default" there is XCursor's own). Chosen 2 Dec 2026 as the default.
+The package installs it to `/usr/share/icons/BreezeX-Dark`, and `hyprland.lua` uses it when Settings →
+Keyboard & mouse has saved none ("default" there is XCursor's own). Chosen 2 Dec 2026 as the default.
 
 - From: [BreezeX_Cursor](https://github.com/ful1e5/BreezeX_Cursor) by Abdulkaiz Khatri (ful1e5), release v2.0.1,
   its `BreezeX-Dark.tar.xz` as published (sha256

@@ -211,7 +211,7 @@ test('clipboard: refused unless just after a choice in this frame\'s own menu, i
   assert.equal(clipboardRefusal({ surface: panel, name: 'Weather', menuChosenAt: null, userActive: true, now: 1000 }), notNow, 'no menu chosen');
   assert.equal(clipboardRefusal({ surface: panel, name: 'Weather', menuChosenAt: 2000, userActive: true, now: 1000 }), notNow, 'the clock went back');
   assert.equal(clipboardRefusal({ surface: { type: 'boot' }, name: 'Weather', menuChosenAt: 1000, userActive: true, now: 1000 }),
-    'a background frame can’t write the clipboard: copy from a panel, widget or settings page');
+    'a background frame can’t write the clipboard: copy from a panel or settings page');
 
   let now = 100_000;
   t.mock.method(Date, 'now', () => now);
@@ -256,7 +256,7 @@ test('clipboard: refused unless just after a choice in this frame\'s own menu, i
   // Never from a background frame (it opens no menus).
   const boot = harness(createPluginBridge, { extension: community, surface: { type: 'boot' }, deps });
   const fromBoot = (await boot.request('clipboard.write', { text: 'boot' })).error;
-  assert.deepEqual([fromBoot.name, fromBoot.message], ['NotAllowedError', 'a background frame can’t write the clipboard: copy from a panel, widget or settings page']);
+  assert.deepEqual([fromBoot.name, fromBoot.message], ['NotAllowedError', 'a background frame can’t write the clipboard: copy from a panel or settings page']);
   assert.equal(written.length, 3);
 
   // A plugin with no display name is named by its id.
@@ -606,7 +606,7 @@ test('links.open: http(s) and mailto only, handed to Core (which decides whether
 // Atmos's save dialog opens only just after a click or key in the asking
 // frame (main.js checks it, in that frame's own window). Nobody clicks in a
 // background frame: it never opens one, here or in the fake Atmos.
-test('files.save: a panel, widget or settings page asks Core; a background frame never does', async t => {
+test('files.save: a panel or settings page asks Core; a background frame never does', async t => {
   const { createPluginBridge } = await loadBridge(t);
   const asked = [];
   const saveFile = async options => { asked.push(options); return { token: 'a'.repeat(32), name: 'Song.wav' }; };
@@ -620,7 +620,7 @@ test('files.save: a panel, widget or settings page asks Core; a background frame
   for (const access of ['sandboxed', 'full']) {
     const boot = harness(createPluginBridge, { extension: { access }, surface: { type: 'boot' }, deps: { saveFile } });
     const refused = await boot.request('files.save', { name: 'Song', type: 'audio/wav' });
-    assert.deepEqual([refused.error.name, refused.error.message], ['NotAllowedError', 'a background frame can’t open a save dialog: save from a panel, widget or settings page'], access);
+    assert.deepEqual([refused.error.name, refused.error.message], ['NotAllowedError', 'a background frame can’t open a save dialog: save from a panel or settings page'], access);
   }
   assert.equal(asked.length, 2, 'never asked Core');
 

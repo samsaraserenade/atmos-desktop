@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Deleting what a removed plugin kept in its origin (main.js
+ * Deleting what a removed plugin kept in its origin (plugin-data.cjs
  * _clearRemovedStorage). Chromium keys a frame's storage by the page it's in
  * as well as its own origin, so it's deleted from a frame in that origin, in
  * a hidden page of Atmos's own origin: only frames inside an atmos-app page

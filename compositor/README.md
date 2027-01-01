@@ -34,7 +34,7 @@ compositor/build.sh                   # → compositor/build/prefix/{bin,lib,sha
 The programs find their libraries next to them (RPATH `$ORIGIN/../lib`), never the system's hypr* packages,
 which stay installed for hyprlock, hyprpicker and the portal. Installed, the prefix is
 `/usr/lib/atmos/compositor`; `linux/programs/atmos-session` runs it (the "Atmos" session).
-The window bars' unit tests (the look, app icons, window art: no compositor needed) are in `atmos-tests/`:
+The window bars' unit tests (the look, app icons, which mode a screen gets: no compositor needed) are in `atmos-tests/`:
 `make -C compositor/atmos-tests test`.
 
 ## Upstream
@@ -51,7 +51,7 @@ driver changes.
   `src/render/types.hpp`).
 
 - **Atmos's window bars are built in** (`src/atmos/`, the atmos-bars plugin until 17 Nov
-  2026): title bars, their glass, the edge light, the desktop canvas and its zoom, window art, the capture fix.
+  2026): title bars, their glass, the edge light, the desktop canvas and its zoom, the capture fix.
   Their state is made in `CCompositor`'s constructor (`AtmosBars::init`), before the config is first read (also for
   `--verify-config`), with the `atmos_bars:no_bar` window-rule effect; they take to the windows at the end of
   `CCompositor::initManagers` (`AtmosBars::start`: listeners, timers, decorations) and let go in

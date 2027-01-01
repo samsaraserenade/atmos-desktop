@@ -651,7 +651,7 @@ export const contextMenu = Object.freeze({
  * The clipboard, only just after you used this frame (1.11). Right after a
  * click or a key in it, the frame writes it itself: Chromium lets only the
  * frame with the keyboard do that, within 5 s of a click or key of its own.
- * An action chosen from this frame's Atmos menu (contextMenu.open, setMenu)
+ * An action chosen from this frame's Atmos menu (contextMenu.open)
  * runs while the Atmos page has the keyboard, so Atmos writes it then, just
  * after the choice. Anything else (a timer, a background frame, a click in
  * another frame) is refused with a NotAllowedError, and nothing is written.
@@ -741,8 +741,8 @@ export function call(target, method, ...args) {
 }
 
 /**
- * From boot.js: offer methods to call(). The plugin's own panel and
- * widgets can always call them ('plugin:<own id>'); other plugins need
+ * From boot.js: offer methods to call(). The plugin's own panel can
+ * always call them ('plugin:<own id>'); other plugins need
  * the target in "permissions.invokes", and the method in "exports.methods".
  * A method declared with `function` reads who calls as `this.caller`
  * ('plugin:<id>', as Atmos checked it).
@@ -864,7 +864,7 @@ export { configApi as config };
 
 // ── atmos.location ───────────────────────────────────────────────────────────
 /**
- * The user's location as set in Atmos (Settings → Appearance → Location),
+ * The user's location as set in the Location plugin,
  * read-only. Needs "invokes": ["service:location"].
  *   get()          { lat, lon, label, mode } or null when none is set
  *   onChange(fn)   the same (or null) whenever the user changes it
@@ -888,7 +888,7 @@ export { locationApi as location };
 
 // ── atmos.lifecycle ──────────────────────────────────────────────────────────
 // A frame lives exactly as long as its surface: Core removes it when the
-// panel is switched away, the widget hidden, the layout changed. Anything it
+// panel is switched away, the layout changed. Anything it
 // hands to something that outlives it (a listener on another frame's
 // object, a timer in a shared worker, an open request) is cleaned up here.
 const lifecycleController = new AbortController();
@@ -960,7 +960,7 @@ export const lifecycle = Object.freeze({
  *     { "name": "go", "args": "room or person", "about": "Open a room", "takesArgs": true, "suggests": true }
  *   ] }
  *
- * The bar lists the commands of what's showing (your panel, your widgets)
+ * The bar lists the commands of what's showing (your panel)
  * first, and the rest as they're typed. What's typed after a command's name
  * goes to your plugin only.
  *
@@ -981,10 +981,8 @@ export const lifecycle = Object.freeze({
  *       Returns a function that stops handling it. Handle each command in the
  *       frame that can do it: a boot frame's handlers work while nothing of
  *       yours is showing.
- *   bar(element)   panels: the bar at the bottom of your panel (54 px high:
- *       ui.css's .atmos-bar). The command bar opens over it (Atmos keeps it
- *       measured); panels without one get a bar of Atmos's own. One per
- *       frame: another replaces it. Returns stop().
+ *   bar(element)   does nothing since the command bar has a place of its
+ *       own; kept for older plugins. Returns stop().
  *   field(input, { options })   a text field of yours that also takes
  *       commands (a message bar): rev/ typed into it opens the command bar
  *       with what's typed, keys typed before the bar has the keyboard follow
@@ -1135,8 +1133,8 @@ export { commandsApi as commands };
 
 /**
  * System notifications (the Notification API doesn't work in frames).
- * Needs "notifications" in "permissions.browser". Experimental: shown as a
- * toast in the Atmos window.
+ * Needs "notifications" in "permissions.browser". Experimental: shown on
+ * the taskbar.
  *   show({ title, body?, tag?, silent? })  resolves true once shown, false
  *                                          where the system has none
  *   onClick(({ tag }) => ...)              the user clicked one of this
@@ -1183,7 +1181,7 @@ export const legacy = Object.freeze({
 
 /**
  * Full access plugins only: the `window` of this plugin's own boot
- * frame, so a panel or widget can use live objects the boot frame holds
+ * frame, so a panel can use live objects the boot frame holds
  * (a network client, say) instead of copying them through call(). An
  * plugin's frames share one origin, so this is a same-origin window in
  * the same process. Anything read from it belongs to that realm, where

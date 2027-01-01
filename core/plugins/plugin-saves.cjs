@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Files plugins save (atmos.files.save, SDK 1.10), once you've chosen
- * where in Atmos's save dialog (main.js extensions:save-file): each is a
+ * where in Atmos's save dialog (plugin-asks.cjs extensions:save-file): each is a
  * token for the plugin that asked, to write once, within TARGET_MS (a
  * song renders after its file is chosen).
  *

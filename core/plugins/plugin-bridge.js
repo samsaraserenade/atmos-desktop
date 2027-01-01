@@ -169,7 +169,7 @@ export const SERVICE_CALL_MS = 120_000;
  * Electron 44). Never for a background frame, which nobody clicks in.
  */
 export function clipboardRefusal({ surface, name, menuChosenAt = null, userActive = false, now = Date.now() }) {
-  if (surface?.type === 'boot') return 'a background frame can’t write the clipboard: copy from a panel, widget or settings page';
+  if (surface?.type === 'boot') return 'a background frame can’t write the clipboard: copy from a panel or settings page';
   const chosenJustNow = Number.isFinite(menuChosenAt) && now - menuChosenAt >= 0 && now - menuChosenAt < MENU_COPY_MS;
   return userActive === true && chosenJustNow ? null : `the clipboard is written only after you click or type in ${name}`;
 }
@@ -284,7 +284,7 @@ export function createPluginBridge({ extension, surface, post, deps }) {
   };
   // What another plugin shares with this one (its "exports", filtered
   // by this plugin's access in the main process): { ipc, events, methods,
-  // resources }. Everything of its own is open to it.
+  // config }. Everything of its own is open to it.
   const reach = extension.frame?.reach || {};
   // ["*"]: everything (an official target that doesn't list its exports yet).
   const shares = (target, kind, name) => {
@@ -618,7 +618,7 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     // its bytes, once. The frame never learns the path. Never from a
     // background frame, which nobody clicks in (it would take a permission).
     'files.save': async options => {
-      if (surface.type === 'boot') throw new BridgeError('a background frame can’t open a save dialog: save from a panel, widget or settings page', 'NotAllowedError');
+      if (surface.type === 'boot') throw new BridgeError('a background frame can’t open a save dialog: save from a panel or settings page', 'NotAllowedError');
       const { name, type } = options == null ? {} : plainObject(options, 'files.save options');
       if (name != null && (typeof name !== 'string' || name.length > 255)) throw new BridgeError('files.save({ name }): name must be text', 'TypeError');
       if (type != null && (typeof type !== 'string' || type.length > 100)) throw new BridgeError('files.save({ type }): type must be a MIME type', 'TypeError');
@@ -647,7 +647,7 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     // dialog, right after a click or key in this frame, like a save; its
     // bytes come back, the frame never learns where it was. Any plugin.
     'files.open': async options => {
-      if (surface.type === 'boot') throw new BridgeError('only a panel, widget or settings page can open a file dialog', 'NotAllowedError');
+      if (surface.type === 'boot') throw new BridgeError('only a panel or settings page can open a file dialog', 'NotAllowedError');
       const { types } = options == null ? {} : plainObject(options, 'files.open options');
       const kinds = types == null ? [] : Array.isArray(types) ? types : null;
       if (!kinds || kinds.length > 20 || !kinds.every(type => typeof type === 'string' && /^[a-z]+\/[a-z0-9.+*-]+$/i.test(type))) throw new BridgeError('files.open({ types }): MIME types like "image/png" or "image/*"', 'TypeError');
@@ -657,7 +657,7 @@ export function createPluginBridge({ extension, surface, post, deps }) {
     },
 
     'folders.pick': async () => {
-      if (surface.type === 'boot') throw new BridgeError('only a panel, widget or settings page can ask for a folder', 'NotAllowedError');
+      if (surface.type === 'boot') throw new BridgeError('only a panel or settings page can ask for a folder', 'NotAllowedError');
       return answered(await requireFolders().pick()) ?? null;
     },
     'folders.list': async () => answered(await requireFolders().call('list')),
@@ -931,8 +931,8 @@ export function createPluginBridge({ extension, surface, post, deps }) {
 
   async function receive(message) {
     if (disposed || !message || typeof message !== 'object') return;
-    if (message.commandReply !== undefined || message.openReply !== undefined) {
-      const replyTo = message.commandReply ?? message.openReply;
+    if (message.commandReply !== undefined) {
+      const replyTo = message.commandReply;
       const pending = commandRequests.get(replyTo);
       commandRequests.delete(replyTo);
       if (!pending) return;

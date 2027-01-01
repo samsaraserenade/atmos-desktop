@@ -245,11 +245,6 @@ function describeContributions(entry, files) {
       keys: surface === 'boot' && entry.access !== 'sandboxed' && Array.isArray(def?.keys)
         ? def.keys.filter(code => typeof code === 'string' && /^[A-Za-z0-9]{1,20}$/.test(code)).slice(0, 8)
         : [],
-      // Where Settings shows a settings contribution: the Appearance page,
-      // every plugin's. (Settings → Browser, for Atmos Browser's, went
-      // when its settings moved to its new tab, Atmos Browser 1.4.0; an
-      // older copy's show on Appearance.)
-      category: surface !== 'settings' ? '' : 'Appearance',
     });
   };
   for (const surface of SURFACES) {
@@ -355,7 +350,7 @@ function describeSlot(entry, files) {
   };
 }
 
-/** Whether a slot is all it is (a clock): sandboxed, with no panel, widget or command. Its switch in Settings is then its place on the taskbar. */
+/** Whether a slot is all it is (a clock): sandboxed, with no panel or command. Its switch in Settings is then its place on the taskbar. */
 function isSlotOnly(entry, files) {
   return entry.kind === 'plugin' && entry.access === 'sandboxed' && !!describeSlot(entry, files) && !describeCommands(entry).length
     && describeContributions(entry, files).every(item => item.surface === 'boot' || item.surface === 'settings');

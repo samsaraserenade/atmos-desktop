@@ -37,7 +37,7 @@ function crc32(buffer) {
 }
 
 // A part Windows would read as something else: a reserved device name (with
-// any plugin), or one ending in a dot or space (Windows drops them, so
+// any extension), or one ending in a dot or space (Windows drops them, so
 // "a.js." would be written as "a.js", beside or over a hashed file).
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i;
 // A file called after what every JavaScript object has: a list of files

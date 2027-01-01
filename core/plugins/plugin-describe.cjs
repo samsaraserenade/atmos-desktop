@@ -300,7 +300,6 @@ function createPluginDescribe({
           return { ref: dep.ref, name: label(dep.ref), range: dep.range, optional: dep.optional, system };
         }),
       dependencyProblems: _activationFailures.has(refOf(entry)) ? [_activationFailures.get(refOf(entry))] : state?.problems || [],
-      activationFailed: _activationFailures.has(refOf(entry)),
       optionalMissing: (state?.optionalMissing || []).map(label),
       usedBy: (_dependents().get(refOf(entry)) || []).map(item => ({ ref: item.ref, name: label(item.ref), optional: item.optional })),
       removable: (entry.standIn?.base || entry).source === 'installed' || (entry.standIn?.base || entry).source === 'previous',

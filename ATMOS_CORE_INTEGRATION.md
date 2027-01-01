@@ -173,7 +173,7 @@ What's inside the frame is yours. Give your app its own look.
 Links open in the user's browser. Open them from a click: from a timer or in
 the background, Atmos asks the user first.
 
-Atmos keeps two keys for itself everywhere: Alt+` and Alt+\. Your code
+Atmos keeps one key for itself everywhere: Alt+\. Your code
 sees every other key first, and shortcuts you don't handle
 (`preventDefault()`) go on to Atmos.
 
@@ -529,7 +529,6 @@ opens and closes.
 | `atmos.call('plugin:x', 'method', ...args)` | Calls one |
 | `atmos.invoke('plugin:x', 'channel', ...args)` | Calls a handler in its `main.cjs` |
 | `atmos.listen('plugin:x', 'channel', fn)` | Hears what its `main.cjs` sends |
-
 | `atmos.config.get('plugin:x')` / `onChange('plugin:x', fn)` | Values it keeps and shares, or `null` when it isn't installed (SDK 1.31) |
 
 Declare the other plugin in `invokes`. It also has to share what you're

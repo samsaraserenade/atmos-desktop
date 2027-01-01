@@ -51,7 +51,7 @@
  * installed. Listed, the old copy showed as a plugin that can't load, and
  * stood in the real one's way.
  *
- * A third place, `previousRoot`, holds the version an update replaced
+ * A fourth place, `previousRoot`, holds the version an update replaced
  * (plugin-manager.cjs keeps it until the new one has run a session). Its
  * copies only count if signed, and lose ties, so they only load when the
  * newer copy can't, and then only with the key you approved.
@@ -382,7 +382,7 @@ function createPluginCatalog({
   }
 
   /**
-   * A package installed while Atmos runs (main.js _installOpenedNow): the
+   * A package installed while Atmos runs (plugin-installs.cjs _installNewNow): the
    * id's first copy here, added to the list as the start would have found it.
    * Returns its entry, or null when the id is taken (an update: next start).
    */

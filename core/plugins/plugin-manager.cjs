@@ -75,13 +75,13 @@ const MAX_PACKAGE_BYTES = 1024 * 1024 * 1024;
 // A package added from a file (installFromFile): read whole, so less.
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
 
-/** Move a folder, copying when a rename can't (another volume). */
 // Moves are renames: whole or not at all, so a retry finds either folder
 // complete. A folder held for a moment (EBUSY, EPERM, EACCES) is tried
 // again for under a second, then the move fails as a whole. Only across drives (which user
 // data never spans) is it a copy.
 const MOVE_RETRY_MS = [50, 100, 200, 400];
 const LOCKED = new Set(['EPERM', 'EACCES', 'EBUSY']);
+/** Move a folder, copying when a rename can't (another volume). */
 function moveFolder(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   for (let attempt = 0; ; attempt += 1) {
@@ -611,7 +611,7 @@ function createPluginManager({
         publisher: item.publisher, size: item.size, source: item.source,
         store: item.store, asks: describeAsks(item.permissions), keyId: item.keyId,
         ...(item.community ? { community: true, repo: item.repo } : {}),
-        installedVersion: entry?.version || null, installedAccess: entry?.access || null, installedOwn: !!entry && atmosOwn(entry), installedSource: entry?.source || null,
+        installedVersion: entry?.version || null, installedAccess: entry?.access || null,
         action, pending: change, dependencies: namedDependencies(item.dependencies, best, present),
       };
     });
@@ -1095,10 +1095,9 @@ function createPluginManager({
   /**
    * What Atmos itself brings, the first time each is due: installed as an
    * update that first recommends one brings it (plan()).
-   *  - What the plugins Atmos comes with (Atmos Browser) recommend:
+   *  - What the plugins Atmos comes with (core/built-in-extensions.json) recommend:
    *    Atmos ships them inside its own updates, so the manager never plans
-   *    one; this is that step for them. Not after a first start that chose
-   *    "Just Atmos Browser": that choice stands (Settings offers them instead).
+   *    one; this is that step for them.
    *  - A service that was part of Atmos before it was a package (Location,
    *    0.21), for an installed plugin that runs and uses it (its
    *    "invokes") without naming it as a dependency: one written when Atmos
@@ -1278,8 +1277,6 @@ function createPluginManager({
   /**
    * Apply pending changes. Call once at startup, before the catalog lists
    * anything. Returns what was done.
-   */
-  /**
    * `only`: refs ("plugin:notes") to apply now, while Atmos runs (a new
    * plugin opened from its file); every other change waits, as it was.
    */

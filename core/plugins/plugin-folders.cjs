@@ -3,7 +3,7 @@
  * Folders you choose for a plugin (atmos.folders, SDK 1.20): a
  * sandboxed plugin declaring "folders": "read" or "write" in
  * plugin.json "permissions" asks for a folder, you pick it in the
- * system's folder dialog (main.js extensions:folders-pick), and from then on
+ * system's folder dialog (plugin-asks.cjs extensions:folders), and from then on
  * it can list and read the files in it, and with "write" change them; nothing
  * else on your computer. 7 Dec 2026: Music needed full access only to read
  * the folders you gave it; this is that, without the rest.

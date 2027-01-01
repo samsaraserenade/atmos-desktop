@@ -12,8 +12,8 @@
  *   isActive(entry)       whether it loads this session
  *   trustOf(entry)        its trust record ({ permissions: { invokes }, exports }), or null
  *
- * A plugin reaches another's IPC handlers, events, exposed methods and
- * resource providers only when it declares it in "permissions.invokes" and
+ * A plugin reaches another's IPC handlers, events, and exposed methods
+ * only when it declares it in "permissions.invokes" and
  * the other lists them in "exports" for its access (plugin-permissions.cjs).
  */
 const { reachOf: permittedReach, reaches } = require('./plugin-permissions.cjs');

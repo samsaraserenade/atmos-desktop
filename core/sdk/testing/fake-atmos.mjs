@@ -306,7 +306,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       return;
     }
     if (atmos.surface.type === 'boot') {
-      throw Object.assign(new Error('a background frame can’t write the clipboard: copy from a panel, widget or settings page'), { name: 'NotAllowedError' });
+      throw Object.assign(new Error('a background frame can’t write the clipboard: copy from a panel or settings page'), { name: 'NotAllowedError' });
     }
     if (!(Date.now() - usedAt < 5000)) {
       throw Object.assign(new Error(`the clipboard is written only after you click or type in ${extension.id}`), { name: 'NotAllowedError' });
@@ -501,7 +501,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     plugin: extension,
     extension,
     surface: {
-      type: 'panel', id: extension.id, presentation: 'full', glass: false, titlebar: true,
+      type: 'panel', id: extension.id, presentation: 'full', glass: false, titlebar: false,
       ...(slotPopup && options.surface?.type === 'popup' ? { entry: slotPopup.entry, label: slotLabel } : {}),
       ...options.surface,
       setGlass: async regions => { fake.glass = regions; },
@@ -639,7 +639,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       // SDK 1.10: only just after a click (fake.click()), as Atmos, and never from a background frame; the answer is fake.click's.
       async save(options = {}) {
         if (atmos.surface.type === 'boot') {
-          throw Object.assign(new Error('a background frame can’t open a save dialog: save from a panel, widget or settings page'), { name: 'NotAllowedError' });
+          throw Object.assign(new Error('a background frame can’t open a save dialog: save from a panel or settings page'), { name: 'NotAllowedError' });
         }
         const { name, type, data } = options && typeof options === 'object' ? options : {};
         if (name != null && typeof name !== 'string') throw new TypeError('files.save({ name }): name must be text');
@@ -669,7 +669,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
       },
       // SDK 1.20: the file fake.click({ open }) named, after that click; null for none.
       async open(options = {}) {
-        if (atmos.surface.type === 'boot') throw notAllowed('only a panel, widget or settings page can open a file dialog');
+        if (atmos.surface.type === 'boot') throw notAllowed('only a panel or settings page can open a file dialog');
         if (!(Date.now() - lastClick < 5000)) throw notAllowed('atmos.files.open() needs a click or a key in your frame just before');
         lastClick = 0;
         if (openAnswer == null || !disk.has(openAnswer)) return null;
@@ -680,7 +680,7 @@ export function createFakeAtmos({ manifest, ...own } = {}) {
     folders: {
       async pick() {
         needFolders();
-        if (atmos.surface.type === 'boot') throw notAllowed('only a panel, widget or settings page can ask for a folder');
+        if (atmos.surface.type === 'boot') throw notAllowed('only a panel or settings page can ask for a folder');
         if (!(Date.now() - lastClick < 5000)) throw notAllowed('atmos.folders.pick() needs a click or a key in your frame just before');
         lastClick = 0;
         if (folderAnswer == null) return null;

@@ -104,7 +104,7 @@ Atmos/
 |---|---|
 | `npm run test:all` | Every test below except the end-to-end checks |
 | `npm run test:core` | Core tests |
-| `npm run test:permissions` | Checks each bundled plugin's code (here, the Wallpaper service) against its declared permissions |
+| `npm run test:permissions` | Checks each bundled plugin's code (the Wallpaper service and `plugins/`) against its declared permissions |
 | `npm run test:build` | The build and release scripts (`scripts/build/after-pack.cjs`, packing, the release guard) |
 | `npm run test:sdk` | The plugin template: it is made, its own tests pass, and the typings cover the SDK |
 | `npm run test:linux` | The session's own files: the compositor's config, the session scripts, the installer and the package |

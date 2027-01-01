@@ -37,7 +37,7 @@ doesn't declare.
 |---|---|
 | `plugin.json` | The manifest: its name, the Atmos it needs (`engines`), its surfaces (`contributes`) and what it may use (`permissions`) |
 | `panel.js` | The panel |
-| `src/` | Code both use, kept apart from the page so it can be tested in Node |
+| `src/` | Code kept apart from the page so it can be tested in Node |
 | `styles.css`, `icon.svg` | Styles (Atmos's theme arrives as CSS variables) and the icon, drawn in the text colour |
 | `tests/` | Tests: `npm test` |
 | `.atmos-sdk/` | From Atmos: the SDK's typings (`jsconfig.json` points editors at them), the manifest's schema and the test kit. Never served to a frame |
@@ -84,6 +84,6 @@ You can also send someone the `.atmos` file: they open it, and Atmos asks.
 
 [The full guide](https://github.com/samsaraserenade/atmos-desktop/blob/desktop/ATMOS_CORE_INTEGRATION.md)
 is in the Atmos repository: section 1 to get going, 3 for the manifest, 4 for the SDK (and `ui.css`,
-Atmos's own Settings rows, for a settings page), 5 for the shared libraries
-(charts, currencies, a media viewer), 7 for permissions and 8 for the
+Atmos's own Settings rows, for a settings page), 5 for doing something
+for other plugins, 7 for permissions and 8 for the
 typings and the test kit.

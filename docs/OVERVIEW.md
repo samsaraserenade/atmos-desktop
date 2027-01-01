@@ -23,15 +23,11 @@ pages inside them (`atmos.web`) may do.
 
 ## Plugins
 
-Clock, Now Playing and Device Monitor come with Atmos, and you install the rest. There are
-two kinds:
-
-- **Plugins** are the apps, like Weather and Music. They can have a window,
-  work in the background, or both.
-- **Services** are parts that plugins share, so each one doesn't build its
-  own: your location (only for plugins you let read it), full-screen
-  viewing, charts, currencies and live market data. They install with
-  whatever uses them, and most run inside it.
+Clock, Now Playing and Device Monitor come with Atmos, and you install the rest. They
+can have a window, work in the background, or both, like Weather and Music.
+Some do something for other plugins, so each one doesn't build its own: your
+location, say (only for plugins you let read it). Those install with whatever
+uses them.
 
 Plugins run in sandboxed frames and talk to Core through the Atmos SDK.
 A few also run code outside the sandbox, with full access to your computer.

@@ -25,7 +25,7 @@ export function unregisterSettingsPanel(id) { _entries.delete(id); }
 /** For the plugin manager's row list — id + display metadata only. */
 export function listSettingsPanels() {
   return [..._entries.entries()]
-    .map(([id, { icon, label, category, order, community, extension }]) => ({ id, icon, label, category, order: order ?? 0, community: community === true, extension: extension === true }))
+    .map(([id, { icon, label, category, order, extension }]) => ({ id, icon, label, category, order: order ?? 0, extension: extension === true }))
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
 
