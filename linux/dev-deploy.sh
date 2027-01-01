@@ -32,9 +32,11 @@ esac
 cd "$ROOT"
 [ -f "$CONF" ] || die "Not on yet: ./linux/dev-deploy.sh --on"
 changed=()
+# What they do, without their comment lines: a comment reworded isn't worth a password.
+says() { grep -vE '^[[:space:]]*(--|#)' "$1"; }
 for pair in hyprland.lua:/usr/share/atmos/hyprland.lua programs/atmos-session:/usr/bin/atmos-session \
             programs/atmos-run:/usr/bin/atmos-run; do
-  cmp -s "linux/${pair%%:*}" "${pair#*:}" || changed+=("$(basename "${pair%%:*}")")
+  cmp -s <(says "linux/${pair%%:*}") <(says "${pair#*:}" 2>/dev/null) || changed+=("$(basename "${pair%%:*}")")
 done
 [ "$(cat /usr/lib/atmos/compositor/.atmos-source 2>/dev/null)" = "$(compositor/build.sh --source-sum)" ] || changed+=(compositor)
 [ "${#changed[@]}" = 0 ] || die "Changed since it was installed: ${changed[*]}. Run ./linux/dev-install.sh for those."
