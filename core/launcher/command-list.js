@@ -36,7 +36,6 @@ export const CORE_COMMANDS = Object.freeze([
   { name: 'colour', label: 'Colour', glyph: 'colour', args: 'positive efeff2', about: 'Positive, negative or accent, then a colour like efeff2, or reset', takesArgs: true, settings: true, aliases: ['color', 'colours', 'colors'] },
   { name: 'font', label: 'Font', glyph: 'font', args: 'font', about: 'Switch the font (type part of its name)', takesArgs: true, settings: true },
   { name: 'wallpaper', label: 'Wallpaper', glyph: 'image', args: 'next|choose|paste|blur 20…', about: 'Choose a wallpaper, the next one in its folder, or paste one; or adjust it (blur, brightness…)', optionalArgs: true, settings: true },
-  { name: 'reload', label: 'Reload Atmos', glyph: 'reload', about: 'Reload Atmos' },
 ].map(Object.freeze));
 
 /**
@@ -48,9 +47,12 @@ const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'lea
 
 /** `atmos lock` and `atmos sleep`, for scripts and keybinds: done at once (power.cjs), and never listed in the launcher (`suggest`'s `outside`). */
 export const POWER_COMMANDS = Object.freeze([
-  { name: 'lock', label: 'Lock the screen', glyph: 'lock', about: 'Lock the screen (Super+L)' },
-  { name: 'sleep', label: 'Sleep', glyph: 'sleep', about: 'Lock the screen and put the computer to sleep', aliases: ['suspend'] },
+  { name: 'lock', label: 'Lock the screen', about: 'Lock the screen (Super+L)' },
+  { name: 'sleep', label: 'Sleep', about: 'Lock the screen and put the computer to sleep', aliases: ['suspend'] },
 ].map(Object.freeze));
+
+/** `atmos reload`, the same way: for working on Atmos (Ctrl+R on the desktop does it too). In the launcher it was one slip from Restart. */
+const RELOAD_COMMAND = Object.freeze({ name: 'reload', label: 'Reload Atmos', about: 'Reload Atmos' });
 
 /** What the bar shows with nothing typed: commands, and an app Atmos comes with by its panel; those of them that are here (power only in the Atmos session). */
 const AT_REST = Object.freeze(['terminal', 'files', 'device-monitor', 'settings', 'power']);
@@ -290,7 +292,7 @@ function targetMatches(query, targets) {
  * `rank`. `sources` is what plugin-frame-host.js extensionCommandSources()
  * gives: [{ plugin, label, rank, commands }]; `power`, `terminal` and
  * `screenshot`, whether Power, rev/terminal and rev/screenshot are listed;
- * `outside`, for the `atmos` command: lock and sleep too (POWER_COMMANDS).
+ * `outside`, for the `atmos` command: lock, sleep and reload too.
  */
 export function commandList(sources = [], { power = false, terminal = false, files = false, screenshot = false, scale = false, restack = false, audio = false, outside = false } = {}) {
   const of = source => (source.commands || []).map(command => ({ ...command, source: source.extension, sourceLabel: source.label, rank: source.rank }));
@@ -298,7 +300,7 @@ export function commandList(sources = [], { power = false, terminal = false, fil
   const sorted = [...sources].sort((a, b) => a.rank - b.rank || String(a.label).localeCompare(String(b.label)));
   return [
     ...sorted.filter(source => source.rank < CORE_RANK).flatMap(of),
-    ...[...CORE_COMMANDS, ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(power && outside ? POWER_COMMANDS : []), ...(restack ? [ORDER_COMMAND, ...(power ? [POWER_COMMAND] : []), RESTACK_COMMAND, INTRO_COMMAND] : [])].map(command => ({ ...command, source: null, sourceLabel: null, rank: CORE_RANK })),
+    ...[...CORE_COMMANDS, ...(outside ? [RELOAD_COMMAND] : []), ...(audio ? [OUTPUT_COMMAND, VOLUME_COMMAND] : []), ...(scale ? [SCALE_COMMAND] : []), ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND, FIND_COMMAND] : []), ...(screenshot ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []), ...(power && outside ? POWER_COMMANDS : []), ...(restack ? [ORDER_COMMAND, ...(power ? [POWER_COMMAND] : []), RESTACK_COMMAND, INTRO_COMMAND] : [])].map(command => ({ ...command, source: null, sourceLabel: null, rank: CORE_RANK })),
     ...sorted.filter(source => source.rank > CORE_RANK).flatMap(of),
   ];
 }
@@ -558,7 +560,7 @@ function volumeRows(args, audio) {
  *   prefer        { name, source }: which command the text means when two
  *                 plugins declare its name (the row that completed it)
  *   power         whether Power is listed (the Atmos session on Linux)
- *   outside       from the `atmos` command: lock and sleep too
+ *   outside       from the `atmos` command: lock, sleep and reload too
  *   terminal      whether rev/terminal is listed (Linux)
  *   files         whether rev/files is listed (Linux, Atmos Files switched on)
  *   screenshot    whether rev/screenshot is listed (the Atmos session on Linux)

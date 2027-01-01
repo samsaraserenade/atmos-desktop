@@ -10,7 +10,7 @@ const PANELS = [
   { id: 'audio-player', label: 'Music' }, { id: 'matrix-chat', label: 'Chat' },
 ];
 const titles = result => result.rows.map(row => row.title ?? `note: ${row.note}`);
-const ATMOS = ['Settings', 'Plugins', 'Switch to a panel', 'Theme', 'Colour', 'Font', 'Wallpaper', 'Reload Atmos'];
+const ATMOS = ['Settings', 'Plugins', 'Switch to a panel', 'Theme', 'Colour', 'Font', 'Wallpaper'];
 
 test('the prefix is optional, and "/" after a name is a space', async () => {
   const { parseCommand } = await load();
@@ -90,7 +90,7 @@ test('"rev/" or "/" alone lists Atmos\'s commands in order, with no rev/ anywher
   }
   const rows = suggest('rev/', { panels: PANELS }).rows;
   // Enter runs a command that needs nothing more; one that needs a panel gets a space.
-  assert.deepEqual(rows.find(row => row.title === 'Reload Atmos').enter, { run: { command: 'reload', target: null } });
+  assert.deepEqual(rows.find(row => row.title === 'Plugins').enter, { run: { command: 'plugins', target: null } });
   assert.deepEqual(rows.find(row => row.title === 'Settings').enter, { run: { command: 'settings', target: null } });
   assert.deepEqual(rows.find(row => row.title === 'Settings').tab, { complete: 'settings ' });
   assert.equal(rows.some(row => row.title === 'Switch to a panel'), false, 'it\'s what the apps are');
@@ -115,9 +115,9 @@ test('a panel Atmos has a command for is one row, the command\'s, with the panel
 
 test('words find a command: its label, what it says it does, and what it\'s also called', async () => {
   const { suggest } = await load();
-  const reload = { run: { command: 'reload', target: null } };
-  for (const text of ['atmos reload', 'reload atmos', 'rev/reload atmos', 'atmos rel']) {
-    assert.deepEqual(suggest(text).rows[0].enter, reload, text);
+  const plugins = { run: { command: 'plugins', target: null } };
+  for (const text of ['update plugins', 'remove plugins', 'rev/update plugins', 'upd plug']) {
+    assert.deepEqual(suggest(text).rows[0].enter, plugins, text);
   }
   assert.deepEqual(titles(suggest('install plugins')), ['Plugins']);
   assert.deepEqual(titles(suggest('switch font')), ['Font'], 'no panel by that name: what it says it does');
@@ -137,14 +137,14 @@ test('a row found only by its words is never chosen for you from a plugin\'s tex
   assert.equal(choosableForUser(said), true, 'typed by you, it can be the default');
   assert.equal(choosableForUser(said, { opener }), false);
   assert.equal(choosableForUser(said, { typedBy: { extension: 'plugin:dice', text: 'rev/nex' } }), false);
-  for (const text of ['atmos reload', 'install plugins']) {
+  for (const text of ['update plugins', 'install plugins']) {
     assert.equal(choosableForUser(suggest(text).rows[0], { opener }), false, text);
     assert.equal(choosableForUser(suggest(text).rows[0]), true, text);
   }
   // A command that changes a setting, by its name.
   assert.equal(choosableForUser(suggest('rev/wall').rows[0], { opener }), false, 'it opens the picker');
   // Named outright, as before.
-  assert.equal(choosableForUser(suggest('rev/reload').rows[0], { opener }), true);
+  assert.equal(choosableForUser(suggest('rev/plugins').rows[0], { opener }), true);
 });
 
 test('a panel named after a command can\'t take Enter from it', async () => {
@@ -212,9 +212,9 @@ test('rev/settings opens Settings, or a page of it', async () => {
 
 test('a command that takes nothing more runs whatever follows; an unknown one says so', async () => {
   const { suggest } = await load();
-  const reload = suggest('rev/reload now');
-  assert.deepEqual(titles(reload), ['Reload Atmos']);
-  assert.deepEqual(reload.rows[0].enter, { run: { command: 'reload', target: null } });
+  const plugins = suggest('rev/plugins zzz');
+  assert.deepEqual(titles(plugins), ['Plugins']);
+  assert.deepEqual(plugins.rows[0].enter, { run: { command: 'plugins', target: null } });
   assert.deepEqual(suggest('rev/extensions/').rows[0].enter, { run: { command: 'plugins', target: null } });
   assert.deepEqual(titles(suggest('rev/teleport home')), []);
 });
@@ -241,7 +241,7 @@ const SOURCES = [AWAY, AUDIO, MATRIX];
 test('every command is listed, by what\'s showing: the panel\'s, widgets\', Atmos\'s own, then the rest, each under a heading', async () => {
   const { suggest, commandList } = await load();
   assert.deepEqual(commandList(SOURCES).map(command => `${command.name}:${command.rank}`),
-    ['go:0', 'leave:0', 'mute:0', 'play:2', 'settings:3', 'plugins:3', 'switch:3', 'theme:3', 'colour:3', 'font:3', 'wallpaper:3', 'reload:3', 'roll:4']);
+    ['go:0', 'leave:0', 'mute:0', 'play:2', 'settings:3', 'plugins:3', 'switch:3', 'theme:3', 'colour:3', 'font:3', 'wallpaper:3', 'roll:4']);
   const all = suggest('', { sources: SOURCES });
   assert.deepEqual(all.rows.map(row => row.heading ?? row.title), [
     'Matrix Chat', 'Open one of your rooms or chats', 'Leave this room', 'Mute this room', 'Audio Player', 'Play or pause',
@@ -250,7 +250,7 @@ test('every command is listed, by what\'s showing: the panel\'s, widgets\', Atmo
   assert.ok(all.rows.filter(row => row.title).every(row => row.source === ''), 'under its heading, a row doesn\'t repeat whose it is');
   const away = { extension: 'plugin:abacus', label: 'Abacus', rank: 4, commands: [{ name: 'count', about: 'Count' }] };
   assert.deepEqual(suggest('', { sources: [AWAY, away] }).rows.filter(row => row.heading).map(row => row.heading), ['Atmos', 'Abacus', 'Dice'], 'those with nothing showing by name');
-  assert.deepEqual(titles(suggest('r', { sources: SOURCES })), ['Reload Atmos', 'Roll some dice'], 'typed, it\'s there (Atmos\'s own first)');
+  assert.deepEqual(titles(suggest('r', { sources: SOURCES })), ['Roll some dice'], 'typed, it\'s there');
   assert.equal(titles(suggest('rev/ro', { sources: SOURCES }))[0], 'Roll some dice', 'by its name, before what only says the word (rooms)');
 });
 
@@ -395,9 +395,10 @@ test('two plugins with one name: the text means the one whose row completed it',
 test('Atmos\'s own commands without a key: the wallpaper, reloading', async () => {
   const { suggest, commandList } = await load();
   const frames = require('../plugins/plugin-frames.cjs');
-  const all = commandList([], { power: true, terminal: true, files: true, screenshot: true, scale: true, restack: true, audio: true });
-  assert.deepEqual(all.flatMap(command => [command.name, ...(command.aliases || [])]).sort(), [...frames.CORE_COMMAND_NAMES].sort(), 'plugins can\'t take any of them');
-  assert.deepEqual(suggest('rev/reload').rows[0].enter, { run: { command: 'reload', target: null } });
+  const all = commandList([], { power: true, terminal: true, files: true, screenshot: true, scale: true, restack: true, audio: true, outside: true });
+  assert.deepEqual([...new Set(all.flatMap(command => [command.name, ...(command.aliases || [])]))].sort(), [...frames.CORE_COMMAND_NAMES].sort(), 'plugins can\'t take any of them');
+  assert.deepEqual(suggest('reload', { outside: true }).rows[0].enter, { run: { command: 'reload', target: null } }, 'atmos reload');
+  assert.ok(!titles(suggest('reload', { restack: true })).includes('Reload Atmos'), 'not in the launcher');
   const wallpaper = suggest('rev/wallpaper ');
   assert.deepEqual(titles(wallpaper), ['Wallpaper: Choose', 'Wallpaper: Next', 'Wallpaper: Paste']);
   assert.deepEqual(wallpaper.rows[0].enter, { run: { command: 'wallpaper', target: 'choose' } }, 'on its own: the picker');
@@ -755,7 +756,7 @@ test('Atmos\'s own command for an app wears the app\'s icon, at rest and however
     ['', 'Files', 'files.svg'], ['fi', 'Files', 'files.svg'], ['files', 'Files', 'files.svg']]) {
     assert.equal(icon(text, title), mark, `${title} for "${text}"`);
   }
-  assert.equal(icon('reload', titles(suggest('reload', {}))[0]), `glyph ${suggest('reload', {}).rows[0].glyph}`, 'no app of its own: its glyph');
+  assert.equal(icon('theme', 'Theme'), 'glyph theme', 'no app of its own: its glyph');
 });
 
 test('a sum: its answer and nothing else, copied by Enter; a plugin\'s text never lines it up', async () => {
@@ -789,10 +790,9 @@ test('one or two letters go by names; what a thing says about itself is found fr
 test('every icon a row asks for is in the launcher\'s set', async () => {
   const { launcherIcon } = await import('./launcher-icons.js');
   const list = require('node:fs').readFileSync(require('node:path').join(__dirname, 'command-list.js'), 'utf8');
-  const outside = ['lock', 'sleep']; // POWER_COMMANDS: the atmos command's, never drawn
   const asked = new Set([...list.matchAll(/glyph: [^,\n]*/g)].flatMap(([text]) => [...text.matchAll(/'([a-z][a-zA-Z0-9]*)'/g)].map(match => match[1])));
   assert.ok(asked.size > 15);
-  for (const name of asked) if (!outside.includes(name)) assert.match(launcherIcon(name), /^<svg .*<\/svg>$/, name);
+  for (const name of asked) assert.match(launcherIcon(name), /^<svg .*<\/svg>$/, name);
   assert.equal(launcherIcon('nothing'), '');
   assert.equal(launcherIcon('constructor'), '');
 });

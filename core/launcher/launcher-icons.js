@@ -22,7 +22,6 @@ const paths = {
   colour: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 2.6C15.1 6.4 18.9 10 18.9 14.4A6.9 6.9 0 0 1 5.1 14.4C5.1 10 8.9 6.4 12 2.6Z"/>',
   font: '<path stroke-width="3.6" d="M5.2 5.4H18.8M12 5.4V19.4"/>',
   image: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M5.8 3.4h12.399999999999999a3 3 0 0 1 3 3v11.2a3 3 0 0 1 -3 3h-12.399999999999999a3 3 0 0 1 -3 -3v-11.2a3 3 0 0 1 3 -3ZM6.4 8.9a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0ZM5.6 17.6L9.9 12.9a.9 .9 0 0 1 1.3 0L13 14.8L15.2 12.2a.9 .9 0 0 1 1.4 0L18.6 14.8V16.8a.8 .8 0 0 1 -.8 .8Z"/>',
-  reload: '<path stroke-width="3.2" d="M18.9 13.4A7.1 7.1 0 1 1 16.6 6.6"/><path fill="currentColor" stroke-width="1.4" d="M20 3.9V9.4H14.5Z"/>',
   search: '<path stroke-width="3.2" d="M4.6 10.4a5.8 5.8 0 1 0 11.6 0a5.8 5.8 0 1 0 -11.6 0"/><path stroke-width="3.8" d="M15.6 15.6L19.8 19.8"/>',
   camera: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8.9 3.6h6.2a1.8 1.8 0 0 1 1.5 .8L17.8 6.2H19.4A2.8 2.8 0 0 1 22.2 9v8.6a2.8 2.8 0 0 1 -2.8 2.8H4.6A2.8 2.8 0 0 1 1.8 17.6V9A2.8 2.8 0 0 1 4.6 6.2H6.2L7.4 4.4a1.8 1.8 0 0 1 1.5 -.8ZM8.3 12.9a3.7 3.7 0 1 0 7.4 0a3.7 3.7 0 1 0 -7.4 0Z"/>',
   video: '<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4.8 5.4h7.4a3 3 0 0 1 3 3v7.199999999999999a3 3 0 0 1 -3 3h-7.4a3 3 0 0 1 -3 -3v-7.199999999999999a3 3 0 0 1 3 -3Z"/><path fill="currentColor" stroke-width="1.8" d="M18 12L21.6 8.6V15.4Z"/>',

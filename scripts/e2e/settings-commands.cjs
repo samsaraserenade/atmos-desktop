@@ -154,9 +154,9 @@ const until = async (predicate, timeout = 4000) => { const end = Date.now() + ti
 
     current = 'the commands, in the command bar';
     // What Settings → Atmos listed until 0.25, each found in the bar by its name.
-    const LABELS = { theme: 'Theme', font: 'Font', scale: 'Display scale', wallpaper: 'Wallpaper', reload: 'Reload Atmos', restack: 'Put Atmos\u2019s windows right' };
+    const LABELS = { theme: 'Theme', font: 'Font', scale: 'Display scale', wallpaper: 'Wallpaper', restack: 'Put Atmos\u2019s windows right' };
     const described = {};
-    for (const name of ['theme', 'font', 'scale', 'wallpaper', 'reload', 'restack']) {
+    for (const name of ['theme', 'font', 'scale', 'wallpaper', 'restack']) {
       await page.evaluate(async text => (await import('atmos-core/launcher/command-bar.js')).openCommandBar(text), `rev/${name.slice(0, 4)}`);
       await sleep(400);
       described[name] = await page.evaluate(wanted => {

@@ -10,7 +10,7 @@
 #          atmos files ~/Music       atmos terminal new     atmos switch finance
 #          atmos firefox             atmos settings display atmos screenshot screen
 #          atmos record              atmos lock             atmos sleep
-#          atmos wallpaper next      atmos wallpaper choose
+#          atmos wallpaper next      atmos wallpaper choose atmos reload
 #        A command that needs a choice ("atmos theme") lists what it takes.
 #        "atmos power" opens the screen that restarts, shuts down or logs out: you choose there.
 #   atmos wallpaper <image or video file>
