@@ -31,6 +31,8 @@ const POWER_INSIDE = Object.freeze([
   { id: 'logout', label: 'Log out', about: 'Back to the login screen', glyph: 'logout', also: 'logout', danger: true },
 ].map(Object.freeze));
 const POWER_COMMAND = Object.freeze({ name: 'power', label: 'Power', glyph: 'leave', about: 'Lock, sleep, restart, shut down or log out (Ctrl+Alt+Delete)', optionalArgs: true, aliases: ['lock', 'sleep', 'suspend', 'logout', 'log-out', 'reboot', 'restart', 'shutdown', 'poweroff', 'power-off'] });
+/** Without the shell's windows there's no such screen to open: Power is what's inside it. */
+const POWER_LIST = Object.freeze({ ...POWER_COMMAND, optionalArgs: false, takesArgs: true });
 
 /** `atmos lock` and `atmos sleep`, for scripts and keybinds: done at once (power.cjs), and never listed in the launcher (`suggest`'s `outside`). */
 export const POWER_COMMANDS = Object.freeze([
@@ -164,11 +166,11 @@ function appRow(app) {
  */
 export const SETTINGS_PAGES = Object.freeze([
   { id: 'appearance', label: 'Appearance', glyph: 'brush', about: 'Theme, colours, font, wallpaper',
-    also: 'theme dark light amoled colour color accent font wallpaper background blur opacity' },
-  { id: 'desktop', label: 'Desktop', glyph: 'window', about: 'The taskbar, windows, glass, the clipboard',
-    also: 'taskbar windows grid glass edge light clipboard notifications recording' },
-  { id: 'system', label: 'System', glyph: 'wifi', about: 'Wi-Fi, Bluetooth, power, default apps, storage and this PC',
-    also: 'wifi network internet bluetooth battery brightness default apps storage updates' },
+    also: 'theme dark light amoled colour color accent font wallpaper background blur opacity glass edge light shadow' },
+  { id: 'desktop', label: 'Desktop', glyph: 'window', about: 'The taskbar, windows, the clipboard',
+    also: 'taskbar windows grid clipboard notifications recording' },
+  { id: 'system', label: 'System', glyph: 'wifi', about: 'Wi-Fi, Bluetooth, power, default apps and updates',
+    also: 'wifi network internet bluetooth battery brightness default apps updates' },
   { id: 'devices', label: 'Devices', glyph: 'keyboard', about: 'Audio, monitor, mouse, keyboard and its shortcuts',
     also: 'audio sound volume output input microphone speakers headphones monitor display screen scale mouse cursor keyboard layout shortcuts hotkeys' },
   { id: 'extensions', label: 'Plugins', glyph: 'plugins' },
@@ -267,6 +269,7 @@ export function commandList({ power = false, terminal = false, files = false, sc
     ...(terminal ? [TERMINAL_COMMAND] : []), ...(files ? [FILES_COMMAND] : []),
     ...(screenshot && outside ? [SCREENSHOT_COMMAND, RECORD_COMMAND] : []),
     ...(power && outside ? POWER_COMMANDS : []),
+    ...(power && !restack ? [POWER_LIST] : []),
     ...(restack ? [...(outside ? [ORDER_COMMAND] : []), ...(power ? [POWER_COMMAND] : []), RESTACK_COMMAND, INTRO_COMMAND] : []),
   ];
 }

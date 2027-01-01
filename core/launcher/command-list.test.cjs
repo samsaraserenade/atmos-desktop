@@ -23,7 +23,7 @@ test('nothing typed: Atmos\'s own few, Power last, as a rail; the apps found by 
   assert.deepEqual([titles(monitor), monitor.rail], [['Terminal', 'Files', 'Device Monitor', 'Settings', 'Power'], true], 'Device Monitor, unless it\'s turned off');
   assert.deepEqual([monitor.rows[2].mark, monitor.rows[2].enter], ['bars.svg', { run: { command: 'switch', target: 'device-monitor' } }]);
   assert.deepEqual(titles(suggest('', { panels: PANELS })), ['Settings'], 'outside the session: what of them there is');
-  assert.deepEqual(titles(suggest('', { panels: PANELS, power: true })), ['Settings'], 'without the shell\'s windows, no screen for it');
+  assert.deepEqual(titles(suggest('', { panels: PANELS, power: true })), ['Settings', 'Power'], 'without the shell\'s windows too');
   const session = { panels: PANELS, power: true, restack: true };
   assert.deepEqual(suggest('', session).rows.at(-1).enter, { run: { command: 'power', target: null } });
   assert.equal(titles(suggest('power', session))[0], 'Power');
@@ -481,6 +481,16 @@ test('restack (reset-windows): only with the shell\'s windows; Enter runs it', a
   assert.deepEqual(at('reset-w').rows[0].enter, { run: { command: 'restack', target: null } });
 });
 
+test('Power without the shell\'s windows (updated, not logged out yet): no screen to open, so what\'s inside it', async () => {
+  const { suggest } = await load();
+  const at = text => suggest(text, { panels: PANELS, power: true });
+  assert.ok(titles(at('')).includes('Power'));
+  for (const text of ['power', 'restart', 'shutdown']) assert.match(at(text).rows[0].enter.complete, /^\w+ $/, text);
+  const inside = at(at('power').rows[0].enter.complete);
+  assert.deepEqual(titles(inside), ['Lock', 'Sleep', 'Restart', 'Shut down', 'Log out']);
+  assert.deepEqual(inside.rows[2].enter, { run: { command: 'power', target: 'reboot' } });
+  for (const text of ['restart ', 'lock ']) assert.ok(at(text).rows.length, text);
+});
 
 test('Atmos\'s own command for an app wears the app\'s icon, at rest and however much of its name is typed', async () => {
   const { suggest } = await load();
