@@ -1,6 +1,6 @@
 'use strict';
 /**
- * What Device Monitor shows, read from Linux (/proc, and nvidia-smi for the graphics card) on a thread of its own (main.cjs),
+ * What Device Monitor shows, read from Linux (/proc, nvidia-smi for the graphics card, and ss for each connection) on a thread of its own (main.cjs),
  * and the ending of an app.
  *
  *   createCollector() → { snapshot(), end(id, force) }
@@ -108,13 +108,40 @@ function parseIo(text) {
   return [...String(text || '').matchAll(/^(?:read|write)_bytes: (\d+)$/gm)].reduce((sum, [, bytes]) => sum + Number(bytes), 0);
 }
 
+/** What the network's own cards have carried so far, in bytes (/proc/net/dev): `isCard(name)` leaves out this PC talking to
+ *  itself, and tunnels, whose traffic a card carries too. */
+function parseNetDev(text, isCard) {
+  let bytes = 0;
+  for (const line of String(text || '').split('\n')) {
+    const match = /^\s*([^\s:]+):\s*(.+)$/.exec(line);
+    if (!match || !isCard(match[1])) continue;
+    const counts = match[2].trim().split(/\s+/).map(Number);
+    bytes += (counts[0] || 0) + (counts[8] || 0);
+  }
+  return bytes;
+}
+
+// `ss -tinpHO`: a line for each TCP connection. Map(its two ends → { pid, bytes }), what it has carried so far, for those whose
+// process is ours to see; not this PC talking to itself. Linux counts nothing for UDP (calls, most games, some video).
+function parseConnections(text) {
+  const found = new Map();
+  for (const line of String(text || '').split('\n')) {
+    const [, , , here, there] = line.trim().split(/\s+/);
+    const pid = Number(/pid=(\d+),fd=\d+/.exec(line)?.[1]);
+    if (!there || !pid || /^(127\.|\[::1\]|\[::ffff:127\.)/.test(there)) continue;
+    const bytes = ['sent', 'received'].reduce((sum, way) => sum + Number(new RegExp(`\\sbytes_${way}:(\\d+)`).exec(line)?.[1] || 0), 0);
+    found.set(`${here} ${there}`, { pid, bytes });
+  }
+  return found;
+}
+
 function parseNvidiaSmi(text) {
   const line = String(text || '').split(/\r?\n/).map(part => part.trim()).find(Boolean);
   if (!line) return null;
   const parts = line.split(',').map(part => part.trim());
-  if (parts.length < 4) return null;
-  const [utilization, usedMb, totalMb, temperature] = parts.slice(0, 4).map(Number);
-  if (![utilization, usedMb, totalMb, temperature].every(Number.isFinite) || totalMb <= 0) return null;
+  if (parts.length < 3) return null;
+  const [utilization, usedMb, totalMb] = parts.slice(0, 3).map(Number);
+  if (![utilization, usedMb, totalMb].every(Number.isFinite) || totalMb <= 0) return null;
   const memUsed = Math.max(0, usedMb) * MIB;
   const memTotal = totalMb * MIB;
   return {
@@ -122,7 +149,6 @@ function parseNvidiaSmi(text) {
     memUsed,
     memTotal,
     memPercent: clampPercent(round1((memUsed / memTotal) * 100)),
-    tempC: temperature,
   };
 }
 
@@ -258,7 +284,7 @@ function temporaryFiles(statfs) {
   return stat.type === TMPFS && used >= TEMPORARY_SHOWN ? used : 0;
 }
 
-const HWMON = '/sys/class/hwmon';
+const NET = '/sys/class/net';
 
 function createCollector({
   readFile = defaultReadFile,
@@ -273,8 +299,7 @@ function createCollector({
 } = {}) {
   let previous = null;
   let gpuCache = { value: null, until: 0 };
-  let before = null;         // { at, total, of: Map(`${pid}:${started}` -> { ticks, io }) }, as the last reading had them
-  let sensor = null;         // the processor's own temperature's file, '' with none
+  let before = null;         // { at, total, of: Map(`${pid}:${started}` -> { ticks, io }), links }, as the last reading had them
   let atmosNames = { value: new Map(), until: 0 };
   // Adding up a process's memory is by far the dearest thing here (the kernel walks all of it): every MEMORY_MS for each, a new one at once.
   let memories = new Map(); // `${pid}:${started}` -> { pss, until }, pss null for one that isn't ours to read
@@ -297,7 +322,7 @@ function createCollector({
     if (now() < gpuCache.until) return gpuCache.value;
     try {
       const output = await exec('nvidia-smi', [
-        '--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu',
+        '--query-gpu=utilization.gpu,memory.used,memory.total',
         '--format=csv,noheader,nounits',
       ]);
       const parsed = parseNvidiaSmi(output);
@@ -314,14 +339,9 @@ function createCollector({
     try { return parseNvidiaPmon(await exec('nvidia-smi', ['pmon', '-c', '1', '-s', 'u'])); } catch { return new Map(); }
   }
 
-  /** The processor's temperature (AMD's and Intel's own sensors), or null. */
-  function readTemperature() {
-    if (sensor === null) {
-      const chip = (readDir(HWMON) || []).find(name => /^(k10temp|zenpower|coretemp)$/.test((readFile(`${HWMON}/${name}/name`) || '').trim()));
-      sensor = chip ? `${HWMON}/${chip}/temp1_input` : '';
-    }
-    const reading = sensor ? Number(readFile(sensor)) / 1000 : 0;
-    return reading > 0 ? Math.round(reading) : null;
+  /** Each connection, and what it has carried; nothing where it can't say. */
+  async function readConnections() {
+    try { return parseConnections(await exec('/usr/bin/ss', ['-tinpHO'], { maxBuffer: 16 * MIB })); } catch { return new Map(); }
   }
 
   function sample() {
@@ -329,6 +349,7 @@ function createCollector({
       at: now(),
       stat: parseProcStat(readFile(`${proc}/stat`) || ''),
       disk: parseDiskStats(readFile(`${proc}/diskstats`) || ''),
+      net: parseNetDev(readFile(`${proc}/net/dev`), name => (readDir(`${NET}/${name}/device`) || []).length > 0),
     };
   }
 
@@ -395,7 +416,7 @@ function createCollector({
       const own = new Set(items.map(item => item.pid));
       const tops = items.filter(item => !own.has(item.parent)).sort((a, b) => a.started - b.started || a.pid - b.pid);
       const top = tops[0] || items[0];
-      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu', 'disk'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
+      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu', 'disk', 'net'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
     });
   }
 
@@ -427,11 +448,18 @@ function createCollector({
     const dt = Math.max(0.001, (current.at - earlier.at) / 1000);
     const memory = parseMeminfo(readFile(`${proc}/meminfo`) || '');
     let gpu = await readGpu();
-    const [names, gpuUse] = await Promise.all([readAtmosNames(), gpu ? readGpuUse() : new Map()]);
+    const [names, gpuUse, links] = await Promise.all([readAtmosNames(), gpu ? readGpuUse() : new Map(), readConnections()]);
+    const linksAt = now();
     const seen = scan(names);
     // Each one's share of the whole processor since the last reading, so they add up to the number at the top.
     const then = before, total = current.stat?.total ?? 0;
-    before = { at: current.at, total, of: new Map() };
+    before = { at: current.at, total, of: new Map(), links, linksAt };
+    // A connection that wasn't there last time has carried all it has since.
+    const carried = new Map();
+    if (then && linksAt > then.linksAt) for (const [ends, { pid, bytes }] of links) {
+      const since = Math.max(0, bytes - (then.links.get(ends)?.bytes || 0));
+      if (since) carried.set(pid, (carried.get(pid) || 0) + since / ((linksAt - then.linksAt) / 1000));
+    }
     for (const item of seen.all.values()) {
       const known = `${item.pid}:${item.started}`, had = then?.of.get(known);
       const io = parseIo(readFile(`${proc}/${item.pid}/io`));
@@ -439,6 +467,7 @@ function createCollector({
       item.cpu = had && total > then.total ? clampPercent((item.ticks - had.ticks) / (total - then.total) * 100) : 0;
       item.disk = had && current.at > then.at ? Math.max(0, io - had.io) / ((current.at - then.at) / 1000) : 0;
       item.gpu = gpuUse.get(item.pid) || 0;
+      item.net = carried.get(item.pid) || 0;
     }
     // The card's own number is of another moment: what its processes add up to, where they say.
     const used = [...gpuUse.values()].reduce((sum, percent) => sum + percent, 0);
@@ -447,7 +476,7 @@ function createCollector({
 
     return {
       timestamp: current.at,
-      cpu: { percent: percentBetween(earlier.stat, current.stat), tempC: readTemperature() },
+      cpu: { percent: percentBetween(earlier.stat, current.stat) },
       memory: {
         total: memory.total,
         used: memory.used,
@@ -461,6 +490,7 @@ function createCollector({
         readTotal: current.disk.total.readBytes,
         writeTotal: current.disk.total.writeBytes,
       },
+      net: { rate: Math.max(0, current.net - earlier.net) / dt },
       gpu,
       temporary: temporaryFiles(statfs),
       processes,
@@ -481,4 +511,4 @@ if (parentPort) {
   });
 }
 
-module.exports = { createCollector, parseProcStat, percentBetween, parseMeminfo, parseDiskStats, parseSmapsRollup, parseNvidiaSmi, parseNvidiaPmon, parseIo, parseStat, parseAtmosProcesses, isAtmos, belongsTo, nameOf, programOf, groupOf };
+module.exports = { createCollector, parseProcStat, percentBetween, parseMeminfo, parseDiskStats, parseSmapsRollup, parseNvidiaSmi, parseNvidiaPmon, parseIo, parseNetDev, parseConnections, parseStat, parseAtmosProcesses, isAtmos, belongsTo, nameOf, programOf, groupOf };

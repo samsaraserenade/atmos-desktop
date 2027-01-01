@@ -8,6 +8,8 @@ const {
   percentBetween,
   parseMeminfo,
   parseIo,
+  parseNetDev,
+  parseConnections,
   parseDiskStats,
   parseSmapsRollup,
   parseNvidiaSmi,
@@ -101,15 +103,30 @@ test('/proc/<pid>/io: what a process has read and written, nothing for one not o
   assert.equal(parseIo(null), 0);
 });
 
+const link = (here, there, who, sent, received) => `ESTAB 0 0 ${here} ${there} ${who} cubic rto:209 bytes_sent:${sent} bytes_retrans:9 bytes_acked:${sent} bytes_received:${received} segs_out:3\n`;
+const firefoxHas = 'users:(("firefox",pid=2,fd=9),("firefox",pid=3,fd=9))';
+
+test('/proc/net/dev: what the cards carried, not a tunnel or this PC itself', () => {
+  const text = 'Inter-| Receive | Transmit\n face |bytes packets\n    lo: 900 1 0 0 0 0 0 0 900 1 0 0 0 0 0 0\nenp5s0: 5000 1 0 0 0 0 0 0 300 1 0 0 0 0 0 0\n  wg0:4000 1 0 0 0 0 0 0 200 1 0 0 0 0 0 0\n';
+  assert.equal(parseNetDev(text, name => name === 'enp5s0'), 5300);
+  assert.equal(parseNetDev(null, () => true), 0);
+});
+
+test('ss: each connection once, whose it is, and not this PC talking to itself or one without an owner', () => {
+  const text = link('10.0.0.2:5', '1.1.1.1:443', firefoxHas, 100, 2000) + link('127.0.0.1:5', '127.0.0.1:80', firefoxHas, 1, 1)
+    + link('[::1]:5', '[::1]:80', firefoxHas, 1, 1) + link('10.0.0.2:6', '1.1.1.1:443', '', 1, 1) + 'ESTAB 0 0 10.0.0.2:7 1.1.1.1:443 users:(("a",pid=4,fd=1)) cubic\n';
+  assert.deepEqual([...parseConnections(text)], [['10.0.0.2:5 1.1.1.1:443', { pid: 2, bytes: 2100 }], ['10.0.0.2:7 1.1.1.1:443', { pid: 4, bytes: 0 }]]);
+  assert.equal(parseConnections('').size, 0);
+});
+
 test('nvidia-smi csv parses the first GPU and rejects bad output', () => {
-  const gpu = parseNvidiaSmi('27, 488, 8188, 35.80\n');
+  const gpu = parseNvidiaSmi('27, 488, 8188\n');
   assert.equal(gpu.utilPercent, 27);
   assert.equal(gpu.memUsed, 488 * MIB);
   assert.equal(gpu.memTotal, 8188 * MIB);
   assert.equal(gpu.memPercent, 6);
-  assert.equal(gpu.tempC, 35.8);
   assert.equal(parseNvidiaSmi(''), null);
-  assert.equal(parseNvidiaSmi('[N/A], 10, 100, 40'), null);
+  assert.equal(parseNvidiaSmi('[N/A], 10, 100'), null);
   assert.equal(parseNvidiaSmi('10, 20'), null);
 });
 
@@ -118,8 +135,6 @@ test('collector combines parsers, rates and process PSS scans', async () => {
     '/proc/stat': STAT_A,
     '/proc/meminfo': MEMINFO,
     '/proc/diskstats': DISKSTATS,
-    '/sys/class/hwmon/hwmon1/name': 'k10temp\n',
-    '/sys/class/hwmon/hwmon1/temp1_input': '43500\n',
     '/proc/1/smaps_rollup': 'Rss: 2000 kB\nPss: 1000 kB\n',
     '/proc/1/stat': stat(1, 0, 1, 50),
     '/proc/2/stat': stat(2, 1, 2, 51),
@@ -134,14 +149,17 @@ test('collector combines parsers, rates and process PSS scans', async () => {
     '/proc/10/comm': 'electron\n',
     '/proc/10/cmdline': '/usr/bin/electron\0--type=renderer\0',
   };
+  let links = link('10.0.0.2:5', '1.1.1.1:443', firefoxHas, 100, 2000);
+  files['/proc/net/dev'] = 'enp5s0: 5000 1 0 0 0 0 0 0 300 1\n';
   let clock = 100000;
   const calls = [];
   const collector = createCollector({
     readFile: path => files[path] ?? null,
-    readDir: dir => (dir === '/proc' ? ['1', '2', '10', 'self'] : ['hwmon0', 'hwmon1']), statfs: () => ({ type: 0, blocks: 0, bfree: 0, bsize: 0 }),
+    readDir: dir => (dir === '/proc' ? ['1', '2', '10', 'self'] : ['device']), statfs: () => ({ type: 0, blocks: 0, bfree: 0, bsize: 0 }),
     exec: async (file, args) => {
       calls.push([file, ...args]);
-      return args[0] === 'pmon' ? '# gpu         pid   type     sm    command\n# Idx           #    C/G      %    name\n    0          2     G      7    firefox\n    0          1     G      -    atmos\n' : '27, 488, 8188, 35.80\n';
+      if (file === '/usr/bin/ss') return links;
+      return args[0] === 'pmon' ? '# gpu         pid   type     sm    command\n# Idx           #    C/G      %    name\n    0          2     G      7    firefox\n    0          1     G      -    atmos\n' : '27, 488, 8188\n';
     },
     now: () => clock,
     delay: async () => {},
@@ -149,11 +167,10 @@ test('collector combines parsers, rates and process PSS scans', async () => {
 
   const first = await collector.snapshot();
   assert.equal(first.memory.percent, 47.7);
-  assert.equal(first.cpu.tempC, 44);
-  assert.equal(first.gpu.tempC, 35.8);
-  assert.equal(calls.length, 3);
+  assert.equal(first.processes.every(row => row.net === 0), true, 'nothing to compare with yet');
+  assert.equal(calls.length, 4);
   assert.equal(calls[0][0], 'nvidia-smi');
-  assert.equal(calls[0][1], '--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu');
+  assert.equal(calls[0][1], '--query-gpu=utilization.gpu,memory.used,memory.total');
 
   files['/proc/stat'] = STAT_B;
   files['/proc/2/io'] = 'rchar: 9\nread_bytes: 5000\nwrite_bytes: 3000\ncancelled_write_bytes: 50\n';
@@ -162,6 +179,9 @@ test('collector combines parsers, rates and process PSS scans', async () => {
     .replace('20721024', '20722024')
     .replace('15385425', '15387425')
     .replace('247257', '247757');
+  // 3000 more on the one it had, and a new one that has carried 2000.
+  links = link('10.0.0.2:5', '1.1.1.1:443', firefoxHas, 100, 5000) + link('10.0.0.2:8', '1.1.1.1:443', firefoxHas, 500, 1500);
+  files['/proc/net/dev'] = 'enp5s0: 11000 1 0 0 0 0 0 0 800 1\n';
   clock += 1000;
 
   const second = await collector.snapshot();
@@ -169,10 +189,11 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   assert.equal(second.disk.readRate, 1000 * 512);
   assert.equal(second.disk.writeRate, 2000 * 512);
   assert.equal(second.disk.utilPercent, 50);
+  assert.equal(second.net.rate, 6500);
   assert.deepEqual(second.processes, [
-    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', count: 1, pss: 1000 * KB, cpu: 0, gpu: 0, disk: 0 },
-    { id: '2:51', pid: 2, name: 'firefox', group: 'app', count: 1, pss: 5000 * KB, cpu: 25, gpu: 7, disk: 6000 },
-    { id: '10:52', pid: 10, name: 'electron', group: 'app', count: 1, pss: 2000 * KB, cpu: 0, gpu: 0, disk: 0 },
+    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', count: 1, pss: 1000 * KB, cpu: 0, gpu: 0, disk: 0, net: 0 },
+    { id: '2:51', pid: 2, name: 'firefox', group: 'app', count: 1, pss: 5000 * KB, cpu: 25, gpu: 7, disk: 6000, net: 5000 },
+    { id: '10:52', pid: 10, name: 'electron', group: 'app', count: 1, pss: 2000 * KB, cpu: 0, gpu: 0, disk: 0, net: 0 },
   ]);
 });
 
@@ -190,7 +211,7 @@ function world(list, { say = () => { throw new Error('no'); }, clock = () => 100
   list.forEach(set);
   const collector = createCollector({
     readFile: path => files[path] ?? null, readLink: path => links[path] || '', readDir: () => list.map(([pid]) => String(pid)), statfs, now: clock, delay: async () => {},
-    exec: async file => { if (file === 'nvidia-smi') throw new Error('none'); return say(); }, kill: (pid, signal) => killed.push([pid, signal]),
+    exec: async file => { if (file !== '/usr/bin/atmos') throw new Error('none'); return say(); }, kill: (pid, signal) => killed.push([pid, signal]),
   });
   return { collector, killed, rows: async () => (await collector.snapshot()).processes.map(row => [row.name, row.group, row.count]) };
 }
