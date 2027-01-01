@@ -99,6 +99,7 @@ function hide() {
   input.blur();
   input.setAttribute('aria-expanded', 'false');
   list.innerHTML = '';
+  list.style.minWidth = '';
   drawn = '';
   root.removeAttribute('data-rail');
   motion.clear();
@@ -174,7 +175,12 @@ link?.onMessage((topic, payload) => {
     if (markup === drawn && root.hasAttribute('data-rail') === !!payload.state.rail) { opening = false; return; }
     drawn = markup;
     const from = motion.measure();
+    const wasRail = root.hasAttribute('data-rail');
     root.toggleAttribute('data-rail', !!payload.state.rail);
+    // A list is as wide as what's in it (31 Dec: "this huge menu kinda hurts me spiritually"), and doesn't shrink
+    // back and forth while you narrow it down.
+    const wide = payload.state.rail || wasRail ? 0 : list.offsetWidth;
+    list.style.minWidth = wide ? `${wide}px` : '';
     list.innerHTML = markup;
     motion.play(from, { opening });
     opening = false;

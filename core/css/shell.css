@@ -219,9 +219,9 @@ html[data-surface="bar"] { --bar-opacity:var(--shell-opacity, .88); }
 .bar-window.is-flashing .bar-window-list { display:none; }
 .bar-window-list:empty { display:none; }
 
-/* In its own window: in the flow above the field, as wide, not over a panel. */
+/* In its own window: in the flow above the field, as wide as what's in it, not over a panel. */
 /* 425: with its 54 field and 1 line, the window's 480 (BAR_SIZE). Any taller and focusing the field scrolls the top line out of view. */
-.bar-window .command-bar-list { position:static; max-height:425px; border:0; border-top:1px solid rgba(var(--ink-rgb),.1); border-right:1px solid rgba(var(--ink-rgb),.1); border-radius:0; backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(var(--surface-rgb),var(--bar-opacity, .88)); box-shadow:none; }
+.bar-window .command-bar-list { position:static; align-self:flex-start; width:max-content; min-width:216px; max-width:100%; box-sizing:border-box; max-height:425px; border:0; border-top:1px solid rgba(var(--ink-rgb),.1); border-right:1px solid rgba(var(--ink-rgb),.1); border-radius:0; backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(var(--surface-rgb),var(--bar-opacity, .88)); box-shadow:none; }
 
 /* ── Alt+Tab's window (pages/switcher.js) ────────────────────────────────
    Each window as itself, as Windows has it (11 Nov): its icon and name over
@@ -424,7 +424,7 @@ html[data-shot] .atmos-toast { left:0; right:auto; top:0; bottom:auto; box-shado
 .bar-window .command-bar-heading { padding-left:16px; }
 .bar-window .command-bar-note { padding-left:16px; }
 /* The bar bends (command-bar-view.js rail): apps and commands up the screen's edge, as wide as the taskbar is tall, the best match next to the typing. Only the one chosen, or under the pointer, says its name, beside it. */
-.bar-window[data-rail] .bar-window-list { align-self:flex-start; width:54px; }
+.bar-window[data-rail] .bar-window-list { width:54px; min-width:0; }
 .bar-window[data-rail] .command-bar-rows { display:flex; flex-direction:column-reverse; padding:0; overflow:visible; }
 .bar-window[data-rail] .command-bar-item { position:relative; flex:none; justify-content:center; width:100%; height:54px; min-height:0; padding:0; gap:0; }
 /* The band its own layer, to glide from one row to the next (launcher/rail-motion.js). */

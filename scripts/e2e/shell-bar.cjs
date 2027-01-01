@@ -361,7 +361,7 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
     await sleep(400);
     const listed = await bar.evaluate(() => ({ rail: document.querySelector('.bar-window').hasAttribute('data-rail'), width: Math.round(document.querySelector('.bar-window-list').getBoundingClientRect().width), says: getComputedStyle(document.querySelector('.command-bar-item .command-bar-item-text')).display !== 'none' }));
     const underList = await underBar();
-    check('"rev/" alone: a list to read, the taskbar\'s line open under all of it', !listed.rail && listed.width === 560 && listed.says && underList.from === '560px', { listed, underList });
+    check('"rev/" alone: a list to read, the taskbar\'s line open under all of it', !listed.rail && listed.width >= 216 && listed.width <= 560 && listed.says && underList.from === `${listed.width}px`, { listed, underList });
     await bar.keyboard.press('Escape');
     await sleep(200);
     await toggle();
@@ -456,8 +456,12 @@ const placed = async (address, fits, also = '', from = 0, timeout = 4000) => {
       state = await barState();
       check('`power ` lists what is inside it', /^Lock/.test(state.rows[0]) && /^Log out/.test(state.rows.at(-1)) && state.rows.length === 5, state);
       await bar.screenshot({ path: path.join(out, 'bar-power.png') }).catch(() => {});
+      const widths = () => bar.evaluate(() => { const list = document.querySelector('.bar-window-list'); return { list: list.offsetWidth, cut: [...list.querySelectorAll('.command-bar-item-title, .command-bar-item-sub')].filter(text => text.scrollWidth > text.clientWidth).map(text => text.textContent) }; });
+      const whole = await widths();
       await bar.keyboard.type('lock', { delay: 15 });
       await sleep(300);
+      const narrowed = await widths();
+      check('…a list as wide as what is in it, nothing cut, and no narrower as you type', whole.list < 480 && !whole.cut.length && narrowed.list === whole.list, { whole, narrowed });
       await bar.keyboard.press('Enter');
       await sleep(300);
       const asked = await app.evaluate(() => globalThis.__power);
