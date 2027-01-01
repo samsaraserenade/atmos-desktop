@@ -32,7 +32,8 @@ const binding = (id, group, label, display, match, extra = {}) => Object.freeze(
 
 export const BINDINGS = Object.freeze([
   // ── Atmos ──
-  binding('command-bar', 'atmos', 'Launcher', 'Alt+\\',
+  // Super is the launcher's key; this one is for Atmos as a plain window (from source), which Super never reaches. Not listed.
+  binding('command-bar', 'atmos', null, null,
     { alt: true, ctrl: false, ...BACKSLASH }),
 
   // ── Atmos Browser ──
@@ -144,12 +145,10 @@ export const SESSION_ROWS = Object.freeze([
   { id: 'lock', label: 'Lock', display: 'Super+L' },
   { id: 'switch-windows', label: 'Switch windows', display: 'Alt+Tab' },
   { id: 'close-window', label: 'Close the window, or shut down from the desktop', display: 'Alt+F4' },
-  { id: 'canvas-pan', label: 'Move the canvas', display: 'Super+Drag, a drag of the desktop' },
+  { id: 'canvas-pan', label: 'Move the canvas', display: 'Super+Drag' },
   { id: 'canvas-zoom', label: 'Zoom the canvas', display: 'Super+Wheel, Super+-, Super+=' },
   { id: 'canvas-fit', label: 'Every window in view', display: 'Super+Tab, Super+A' },
   { id: 'canvas-home', label: 'Back to 100 %', display: 'Super+0, Esc' },
-  { id: 'volume', label: 'Volume', display: 'Volume keys' },
-  { id: 'media', label: 'Media', display: 'Media keys' },
   { id: 'log-out', label: 'Lock, sleep, restart, shut down or log out (twice: log out now)', display: 'Ctrl+Alt+Delete' },
 ].map(Object.freeze));
 
@@ -171,11 +170,11 @@ export function shortcutSections() {
 }
 
 /**
- * What Settings → Devices lists (2 Nov): the desktop's keys and Atmos's. An
+ * What Settings → Devices lists: the desktop's keys and Atmos's, as one. An
  * app's are its own to show (Atmos Browser's new tab, shortcutsForFrames).
  */
 export function settingsShortcutSections() {
-  return [{ group: 'session', title: 'Desktop', rows: [...SESSION_ROWS] }, ...shortcutSections().filter(section => section.group !== 'browser')];
+  return [{ group: 'session', title: 'Shortcuts', rows: [...SESSION_ROWS, ...OTHER_ROWS.atmos] }];
 }
 
 /** A display string as keys to draw: 'Ctrl+L, F6' → [['Ctrl', 'L'], ['F6']]; 'Ctrl++' → [['Ctrl', '+']]. */

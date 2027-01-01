@@ -160,7 +160,7 @@ const check = (name, ok, detail) => {
     report.details.listed = listed.rows.slice(0, 8);
     check('Settings → Devices lists Atmos\'s shortcuts, no app\'s (Atmos Browser\'s are its own to show), and no commands (they\'re the command bar\'s)', listed.title === 'Devices'
       && listed.rows.some(([label, keys]) => label === 'Launcher' && keys === 'Super')
-      && listed.groups.includes('Atmos') && !listed.groups.includes('Atmos Browser')
+      && listed.rows.filter(([label]) => label === 'Launcher').length === 1 && listed.groups.includes('Shortcuts') && !listed.groups.includes('Atmos Browser')
       && !listed.rows.some(([label]) => label === 'New tab') && listed.commands === 0, listed);
     await x.key('Escape');
     await wait(400);

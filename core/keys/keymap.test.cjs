@@ -34,9 +34,7 @@ test('no key press is two shortcuts', async () => {
 test('Atmos\'s keys are Ctrl or Alt chords, never AltGr, and never a key that types alone', async () => {
   const keymap = await load();
   const atmos = keymap.BINDINGS.filter(item => item.group === 'atmos');
-  assert.deepEqual(atmos.map(item => `${item.id} ${item.display}`), [
-    'command-bar Alt+\\',
-  ]);
+  assert.deepEqual(atmos.map(item => item.id), ['command-bar']);
   for (const item of atmos) {
     assert.ok(item.match.ctrl !== item.match.alt, `${item.id}: Ctrl or Alt, not both (AltGr types)`);
   }
@@ -109,7 +107,7 @@ test('Settings → Devices lists every shortcut once (the commands are the comma
   const sections = keymap.shortcutSections();
   assert.deepEqual(sections.map(section => section.title), ['Atmos', 'Atmos Browser']);
   const atmos = sections[0].rows.map(row => row.display);
-  assert.deepEqual(atmos, ['Alt+\\', 'Ctrl+R', 'Esc']);
+  assert.deepEqual(atmos, ['Ctrl+R', 'Esc'], 'the launcher\'s is Super, in the desktop\'s; Alt+\\ isn\'t listed');
   for (const row of sections.flatMap(section => section.rows)) assert.ok(row.label && row.display, row.id);
   const browser = sections[1].rows.map(row => row.id);
   assert.ok(browser.includes('new-tab') && browser.includes('tab-1') && !browser.includes('tab-2'), 'Ctrl+1…8 is one row');
@@ -119,12 +117,14 @@ test('Settings → Devices lists every shortcut once (the commands are the comma
   assert.deepEqual(keymap.displayKeys('Alt+\\'), [['Alt', '\\']]);
 });
 
-test('Settings lists the desktop\'s own keys first', async () => {
+test('Settings lists the desktop\'s keys and Atmos\'s in one section, nothing twice', async () => {
   const { settingsShortcutSections } = await import('./keymap.mjs');
   const titles = sections => sections.map(section => section.title);
   const session = settingsShortcutSections();
-  assert.deepEqual(titles(session), ['Desktop', 'Atmos'], 'no app\'s keys: they\'re its own to show');
-  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+Shift+R', 'Super+V', 'Super+S', 'Super+E', 'Ctrl+Shift+Esc', 'Super+L', 'Alt+Tab', 'Alt+F4', 'Super+Drag, a drag of the desktop', 'Super+Wheel, Super+-, Super+=', 'Super+Tab, Super+A', 'Super+0, Esc', 'Volume keys', 'Media keys', 'Ctrl+Alt+Delete']);
+  assert.deepEqual(titles(session), ['Shortcuts'], 'no app\'s keys: they\'re its own to show');
+  assert.deepEqual(session[0].rows.map(row => row.display), ['Super', 'Super+Shift+S, Print', 'Super+Shift+F, Shift+Print', 'Super+Shift+R', 'Super+V', 'Super+S', 'Super+E', 'Ctrl+Shift+Esc', 'Super+L', 'Alt+Tab', 'Alt+F4', 'Super+Drag', 'Super+Wheel, Super+-, Super+=', 'Super+Tab, Super+A', 'Super+0, Esc', 'Ctrl+Alt+Delete', 'Ctrl+R', 'Esc']);
+  const labels = session[0].rows.map(row => row.label);
+  assert.equal(new Set(labels).size, labels.length);
 });
 
 // Atmos Browser's new tab shows its shortcuts from the same table (the SDK's
