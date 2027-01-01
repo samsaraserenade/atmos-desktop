@@ -6,7 +6,7 @@
   border:1px solid rgba(var(--ink-rgb),.1); border-bottom:0; border-radius:8px 8px 0 0;
   background:rgba(var(--surface-rgb),var(--shell-opacity, .88));
   backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%); -webkit-backdrop-filter:blur(var(--shell-blur, 30px)) saturate(180%);
-  box-shadow:0 -8px 32px rgba(0,0,0,.45);
+  box-shadow:0 -8px 32px rgba(0,0,0,calc(.45 * var(--shade, 1)));
 }
 /* Nothing matches: nothing there. */
 .command-bar-list:empty { display:none; }

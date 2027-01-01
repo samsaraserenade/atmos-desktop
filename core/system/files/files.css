@@ -59,7 +59,7 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-tab.active { background:rgba(var(--ink-rgb),.1); color:rgb(var(--ink-rgb)); }
 /* A tab dragged along the strip (sdk/tab-drag.js): the others slide aside. */
 .files-tabs.is-dragging .files-tab:not(.dragging) { transition:transform .16s cubic-bezier(.2, .7, .2, 1), background .1s, color .1s; }
-.files-tab.dragging { z-index:2; background:rgba(var(--ink-rgb),.12); color:rgb(var(--ink-rgb)); box-shadow:0 4px 14px rgba(0,0,0,.35); }
+.files-tab.dragging { z-index:2; background:rgba(var(--ink-rgb),.12); color:rgb(var(--ink-rgb)); box-shadow:0 4px 14px rgba(0,0,0,calc(.35 * var(--shade, 1))); }
 .files-tab-name { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:6px 4px 6px 11px; border:0; background:none; font-weight:500; font-size:.72rem; cursor:default; }
 .files-tab-close, .files-tab-new { width:22px; height:22px; display:flex; align-items:center; justify-content:center; border:0; border-radius:6px; background:none; cursor:default; }
 .files-tab-close svg, .files-tab-new svg { width:13px; height:13px; }
@@ -232,7 +232,7 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-layer { position:absolute; inset:0; pointer-events:none; z-index:5; }
 .files-layer > * { pointer-events:auto; }
 .files-dialog-back { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.32); }
-.files-dialog { width:min(460px, calc(100% - 40px)); max-height:calc(100% - 40px); overflow:auto; padding:18px 20px 16px; border-radius:12px; background:rgba(var(--surface-rgb),.97); border:1px solid rgba(var(--ink-rgb),.1); box-shadow:0 18px 50px rgba(0,0,0,.4); }
+.files-dialog { width:min(460px, calc(100% - 40px)); max-height:calc(100% - 40px); overflow:auto; padding:18px 20px 16px; border-radius:12px; background:rgba(var(--surface-rgb),.97); border:1px solid rgba(var(--ink-rgb),.1); box-shadow:0 18px 50px rgba(0,0,0,calc(.4 * var(--shade, 1))); }
 .files-dialog h2 { margin-bottom:8px; font-size:.9rem; font-weight:600; overflow-wrap:anywhere; unicode-bidi:isolate; }
 .files-dialog p { margin-bottom:12px; color:rgba(var(--ink-rgb),.7); font-size:.76rem; line-height:1.55; }
 .files-dialog dl { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin:4px 0 14px; font-size:.74rem; }
@@ -260,7 +260,7 @@ html:not([data-panel]) .files-app { background:rgb(var(--workspace-rgb)); }
 .files-pickbar button.primary { background:color-mix(in srgb, var(--files-accent) 85%, transparent); border-color:transparent; color:#fff; }
 .files-pickbar button.primary:hover:not(:disabled) { background:var(--files-accent); }
 .files-pickbar button:disabled { opacity:.45; }
-.files-rename { position:absolute; z-index:6; height:26px; padding:3px 6px; border-radius:6px; border:1px solid color-mix(in srgb, var(--files-accent) 90%, transparent); background:rgb(var(--surface-rgb)); color:rgb(var(--ink-rgb)); font:inherit; outline:none; box-shadow:0 4px 16px rgba(0,0,0,.35); }
+.files-rename { position:absolute; z-index:6; height:26px; padding:3px 6px; border-radius:6px; border:1px solid color-mix(in srgb, var(--files-accent) 90%, transparent); background:rgb(var(--surface-rgb)); color:rgb(var(--ink-rgb)); font:inherit; outline:none; box-shadow:0 4px 16px rgba(0,0,0,calc(.35 * var(--shade, 1))); }
 
 /* Menus: Atmos's (context-menu.css), a little wider for file names. */
 .files-menu { min-width:220px; }

@@ -78,7 +78,7 @@ html[data-title-bar] .panel-body { inset:0; }
 /* Fullscreen: the content to the top, its corners square; the title bar
    out of sight above, sliding in over the content while the pointer is at the top edge (.panel-reveal). */
 html[data-chrome] .panel-body { inset:0; }
-html[data-chrome] .panel-titlebar { z-index:20; transform:translateY(-100%); transition:transform .16s ease; border-radius:0; box-shadow:0 2px 14px rgba(0,0,0,.28); }
+html[data-chrome] .panel-titlebar { z-index:20; transform:translateY(-100%); transition:transform .16s ease; border-radius:0; box-shadow:0 2px 14px rgba(0,0,0,calc(.28 * var(--shade, 1))); }
 html[data-chrome][data-title-bar] .panel-titlebar { background:rgba(var(--surface-rgb), var(--shell-opacity, .88)); border-bottom-left-radius:8px; }
 html[data-chrome][data-title-bar][data-app-theme="amoled"] .panel-titlebar { background:rgb(var(--surface-rgb, 0,0,0)); }
 html[data-chrome][data-chrome-peek] .panel-titlebar { transform:none; }

@@ -70,6 +70,7 @@
       root.setProperty('--' + surface + '-blur', own.blur + 'px');
     });
     root.setProperty('--workspace-rgb', current.workspace);
+    root.setProperty('--shade', current.scheme === 'light' ? '.3' : '1'); // appearance.js
     root.setProperty('--panel-tint-rgb', settings.rgb);
     root.setProperty('--default-panel-opacity', String(settings.opacity));
     root.setProperty('--default-panel-blur', settings.blur + 'px');

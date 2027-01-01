@@ -3,7 +3,7 @@
   position:fixed; bottom:18px; z-index:9500; width:340px; overflow:hidden;
   border:1px solid rgba(var(--ink-rgb),.12); border-radius:14px;
   background:rgba(var(--surface-rgb),.97); color:rgb(var(--ink-rgb));
-  box-shadow:0 12px 40px rgba(0,0,0,.45);
+  box-shadow:0 12px 40px rgba(0,0,0,calc(.45 * var(--shade, 1)));
   opacity:0; transform:translateY(10px); transition:opacity .2s ease, transform .2s ease;
 }
 .atmos-toast[data-side="right"] { right:18px; }

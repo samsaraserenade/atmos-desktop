@@ -526,6 +526,8 @@ export function applyAppearance({ quiet = false } = {}) {
     '--app-font-family': fontStack,
     '--ink-rgb': theme.ink,
     '--workspace-rgb': theme.workspace,
+    // How dark the shadow under what floats (menus, dialogs, notices) is, of what it is on dark: on light it read as a smudge.
+    '--shade': scheme === 'light' ? '.3' : '1',
     // The theme's semantic colours (everything's gains and losses; semantic-colors.js tells who listens).
     '--color-positive': theme.positive, '--color-negative': theme.negative, '--color-neutral': theme.neutral,
     // The accent (29 Oct): what marks a choice -- the page you're on, a switch on, a focused field.

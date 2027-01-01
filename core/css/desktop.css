@@ -38,7 +38,7 @@ html[data-canvas-pan], html[data-canvas-pan] * { cursor:grabbing !important; }
 /* ── The taskbar's glass (appearance.js --taskbar-*). */
 #sidebar-footer.is-taskbar { --surface-rgb: var(--taskbar-rgb, 22,22,24); --shell-opacity: var(--taskbar-opacity, .88); --shell-blur: var(--taskbar-blur, 30px); }
 /* Backdrop Shadow's adapter in this page (surfaces.js): the taskbar's. */
-html[data-shadow~="taskbar"] #sidebar-footer.is-taskbar { box-shadow: 0 -8px 32px rgba(0,0,0,.5); }
+html[data-shadow~="taskbar"] #sidebar-footer.is-taskbar { box-shadow: 0 -8px 32px rgba(0,0,0,calc(.5 * var(--shade, 1))); }
 /* The taskbar, when it's in this window (taskbar.js); nothing otherwise. */
 #sidebar-footer { display:none; }
 .sidebar-footer-brand { min-width:0; line-height:1; }

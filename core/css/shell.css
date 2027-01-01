@@ -177,7 +177,7 @@ html[data-bar-join] :is(.sidebar-footer-brand, .taskbar-tray[data-side="left"]) 
 .taskbar-popover {
   position:fixed; min-width:220px; padding:12px; border-radius:12px; box-sizing:border-box;
   border:1px solid rgba(var(--ink-rgb),.1); background:rgba(var(--surface-rgb),var(--shell-opacity, .9));
-  box-shadow:0 12px 40px rgba(0,0,0,.5); color:rgb(var(--ink-rgb)); font:500 .74rem var(--app-font-family, sans-serif);
+  box-shadow:0 12px 40px rgba(0,0,0,calc(.5 * var(--shade, 1))); color:rgb(var(--ink-rgb)); font:500 .74rem var(--app-font-family, sans-serif);
 }
 .taskbar-popover-title { margin-bottom:10px; font-size:.64rem; font-weight:650; letter-spacing:.12em; text-transform:uppercase; color:rgba(var(--ink-rgb),.55); }
 
