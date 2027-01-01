@@ -51,7 +51,6 @@ tr.app { user-select: none; touch-action: none; }
 /* Only the number picked, and all five for the row under the pointer. */
 .list[data-show="cpu"] tr:not(:hover) td.num:not(.cpu), .list[data-show="gpu"] tr:not(:hover) td.num:not(.gpu), .list[data-show="disk"] tr:not(:hover) td.num:not(.disk), .list[data-show="net"] tr:not(:hover) td.num:not(.net), .list[data-show="pss"] tr:not(:hover) td.num:not(.pss) { visibility: hidden; }
 td.name { overflow: hidden; text-overflow: ellipsis; }
-td.none { color: rgba(var(--ink-rgb), .3); font-weight: 400; }
 tr.temporary { cursor: pointer; }
 .end { margin-left: 12px; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 11px; color: var(--color-negative); opacity: 0; cursor: inherit; }
 tr.app:hover .end, .end:focus-visible, tr.asked .end { opacity: 1; }
@@ -116,13 +115,9 @@ const everything = ({ processes, temporary }) => (temporary ? [...processes, { i
 
 const put = (element, text) => { if (element.textContent !== text) element.textContent = text; };
 
-/** A share of the processor or the card: none at all is faint. */
+/** A share of the processor or the card: none at all says nothing. */
 function share(cell, percent) {
-  amount(cell, percent < 0.5 ? '' : `${Math.round(percent)}%`);
-}
-function amount(cell, text) {
-  put(cell, text || '–');
-  cell.classList.toggle('none', !text);
+  put(cell, percent < 0.5 ? '' : `${Math.round(percent)}%`);
 }
 
 function cells(tr, count) {
@@ -221,8 +216,8 @@ function renderProcesses(snapshot) {
     row.tr.style.setProperty('--share', `${(proc[procSort.key] / most * 100).toFixed(1)}%`);
     put(row.label, proc.name);
     share(row.cpu, proc.cpu); share(row.gpu, proc.gpu);
-    amount(row.disk, proc.disk >= 1024 ? formatRate(proc.disk) : '');
-    amount(row.net, proc.net >= 1024 ? formatRate(proc.net) : '');
+    put(row.disk, proc.disk >= 1024 ? formatRate(proc.disk) : '');
+    put(row.net, proc.net >= 1024 ? formatRate(proc.net) : '');
     put(row.amount, formatBytes(proc.pss));
     sayEnd(proc.id);
     put(row.count, row.why || [proc.name === WHOSE[proc.group] ? '' : WHOSE[proc.group], proc.count > 1 ? `\u00d7${proc.count}` : ''].filter(Boolean).join(' '));
