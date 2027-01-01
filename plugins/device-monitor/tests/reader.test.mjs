@@ -191,9 +191,9 @@ test('collector combines parsers, rates and process PSS scans', async () => {
   assert.equal(second.disk.utilPercent, 50);
   assert.equal(second.net.rate, 6500);
   assert.deepEqual(second.processes, [
-    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', count: 1, pss: 1000 * KB, cpu: 0, gpu: 0, disk: 0, net: 0 },
-    { id: '2:51', pid: 2, name: 'firefox', group: 'app', count: 1, pss: 5000 * KB, cpu: 25, gpu: 7, disk: 6000, net: 5000 },
-    { id: '10:52', pid: 10, name: 'electron', group: 'app', count: 1, pss: 2000 * KB, cpu: 0, gpu: 0, disk: 0, net: 0 },
+    { id: '1:50', pid: 1, name: 'atmos', group: 'atmos', program: '/usr/lib/atmos/atmos', count: 1, pss: 1000 * KB, cpu: 0, gpu: 0, disk: 0, net: 0 },
+    { id: '2:51', pid: 2, name: 'firefox', group: 'app', program: '/usr/lib/firefox/firefox', count: 1, pss: 5000 * KB, cpu: 25, gpu: 7, disk: 6000, net: 5000 },
+    { id: '10:52', pid: 10, name: 'electron', group: 'app', program: '/usr/bin/electron', count: 1, pss: 2000 * KB, cpu: 0, gpu: 0, disk: 0, net: 0 },
   ]);
 });
 

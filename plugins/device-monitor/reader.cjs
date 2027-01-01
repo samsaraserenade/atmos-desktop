@@ -12,8 +12,9 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { parentPort } = require('worker_threads');
+const { parentPort, workerData } = require('worker_threads');
 const { createAbout } = require('./about.cjs');
+const { createIcons } = require('./icons.cjs');
 
 const KB = 1024;
 const SECTOR = 512;
@@ -416,7 +417,7 @@ function createCollector({
       const own = new Set(items.map(item => item.pid));
       const tops = items.filter(item => !own.has(item.parent)).sort((a, b) => a.started - b.started || a.pid - b.pid);
       const top = tops[0] || items[0];
-      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu', 'disk', 'net'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
+      return { id: `${top.pid}:${top.started}`, pid: top.pid, name: top.name, group: top.group, program: top.program, count: items.length, ...Object.fromEntries(['pss', 'cpu', 'gpu', 'disk', 'net'].map(what => [what, round1(items.reduce((sum, item) => sum + (item[what] || 0), 0))])), items, tops };
     });
   }
 
@@ -505,8 +506,9 @@ function createCollector({
 
 if (parentPort) {
   const collector = createCollector();
+  const icon = createIcons({ plugins: workerData?.plugins });
   parentPort.on('message', ({ n, what, args }) => {
-    const does = { snapshot: collector.snapshot, end: collector.end, 'open-temporary': collector.openTemporary, about: createAbout({ exec: defaultExec, readFile: defaultReadFile }) }[what];
+    const does = { snapshot: collector.snapshot, end: collector.end, 'open-temporary': collector.openTemporary, icon, about: createAbout({ exec: defaultExec, readFile: defaultReadFile }) }[what];
     Promise.resolve().then(() => does(...args)).then(answer => parentPort.postMessage({ n, answer }), error => parentPort.postMessage({ n, error: error.message }));
   });
 }

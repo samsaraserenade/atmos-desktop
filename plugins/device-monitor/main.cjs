@@ -9,7 +9,7 @@ const { Worker } = require('worker_threads');
 
 const IDLE_MS = 5000;
 
-function createDoor({ start = () => new Worker(path.join(__dirname, 'reader.cjs')), idleMs = IDLE_MS } = {}) {
+function createDoor({ plugins = [], start = () => new Worker(path.join(__dirname, 'reader.cjs'), { workerData: { plugins } }), idleMs = IDLE_MS } = {}) {
   let worker = null, idle = null, next = 0;
   const waiting = new Map(); // n → { resolve, reject }
 
@@ -50,10 +50,12 @@ function createDoor({ start = () => new Worker(path.join(__dirname, 'reader.cjs'
 }
 
 module.exports = context => {
-  const door = createDoor();
+  // Plugins' folders, for their icons: those that come with Atmos, beside this one, and those installed.
+  const door = createDoor({ plugins: [path.dirname(__dirname), ...(context.app ? [path.join(context.app.getPath('userData'), 'plugins')] : [])] });
   context.handle('snapshot', () => door.ask('snapshot'));
   context.handle('about', async () => ({ ...await door.ask('about'), atmos: context.app?.getVersion() || null }));
   context.handle('open-temporary', () => door.ask('open-temporary'));
+  context.handle('icon', (_event, row) => door.ask('icon', { group: String(row?.group), name: String(row?.name), program: String(row?.program || '') }));
   context.handle('end', (_event, id, force) => door.ask('end', String(id), force === true));
 };
 module.exports.createDoor = createDoor;
