@@ -23,7 +23,7 @@ test('Ambient is the default edge light, and anything else falls back to it', ()
   assert.equal(DEFAULT_EDGE_LIGHT_PRESET, 'ambient');
   assert.deepEqual(edgeLightLook('line'), { mode: 0, colour: '255,255,255', strength: 1, reach: 260, width: 1.6, outer: 0, tones: [] });
   assert.equal(edgeLightPreset('nope').id, 'ambient');
-  assert.deepEqual(EDGE_LIGHT_PRESETS.map(preset => `${preset.id}:${preset.label}`), ['ambient:Ambient', 'inverted:Inverted', 'line:White'], 'White has Line\'s id');
+  assert.deepEqual(EDGE_LIGHT_PRESETS.map(preset => `${preset.id}:${preset.label}`), ['ambient:Ambient', 'line:White'], '17 Dec: Ambient and White (Line\'s id) alone');
   assert.equal(isPresetId('line'), true);
   assert.equal(isPresetId('halo'), false, 'gone: a saved one is Ambient');
   assert.equal(isPresetId('../etc'), false);
@@ -55,10 +55,6 @@ test('ambient: the wallpaper\'s colours across the screen, told for it alone; a 
   assert.equal(look.tones.length, 24);
   assert.equal(look.tones[0], '0,0,255');
   assert.equal(look.tones[3], '240,240,244', 'grey there: the text\'s colour');
-  const opposite = edgeLightLook('inverted', { ink: '240,240,244', tones: grid.map((cell, i) => (i === 0 ? [255, 140, 40] : cell)) });
-  assert.equal(opposite.mode, 5, 'drawn as Ambient is');
-  assert.equal(opposite.tones[0], '40,155,255', 'orange: blue, as bright');
-  assert.equal(opposite.tones[3], '240,240,244', 'grey has no opposite');
   assert.deepEqual(edgeLightLook('ambient', { tones: null }).tones, [], 'no wallpaper to go by: the plain line');
   assert.deepEqual(edgeLightLook('line', { tones: grid }).tones, [], 'another style is told none');
   const text = lua.barStyle({ ink: '255,255,255', surface: '22,22,24', opacity: 0.6, light: true, lightLook: look });

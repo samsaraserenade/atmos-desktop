@@ -138,8 +138,8 @@ const grabs = () => hypr.requests.filter(request => request === GRAB).length;
       return { offered: (before.edgeLightStyles || []).map(style => style.id), was: before.edgeLightStyle, chosen, refused: refused.ok, now: after.edgeLightStyle };
     });
     const conf = (() => { try { return fs.readFileSync(path.join(env.ATMOS_PROFILE_DIR || '', 'display.conf'), 'utf8'); } catch { return null; } })();
-    check('Edge light\'s styles offered (Ambient, the default, then Inverted and White), one chosen and kept, anything else refused',
-      styles.offered.join() === 'ambient,inverted,line' && styles.was === 'ambient' && styles.chosen?.ok === true && styles.refused === false && styles.now === 'line', { styles, conf });
+    check('Edge light\'s styles offered (Ambient, the default, then White), one chosen and kept, anything else refused',
+      styles.offered.join() === 'ambient,line' && styles.was === 'ambient' && styles.chosen?.ok === true && styles.refused === false && styles.now === 'line', { styles, conf });
   } catch (error) {
     check(`finished (stalled at: ${current})`, false, error.stack || String(error));
   } finally {
