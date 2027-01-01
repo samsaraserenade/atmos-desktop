@@ -2,7 +2,7 @@ import atmos from 'atmos-sdk';
 
 const target = `plugin:${atmos.extension.id}`;
 const EVERY_MS = 1000;
-const HOLD_MS = 500;    // as long as Atmos's own (Ctrl+Alt+Delete)
+const HOLD_MS = 700;    // a little longer than Ctrl+Alt+Delete's: a whole row is easier to press by mistake
 const SORT_MS = 2900;   // every third reading
 const FORCE_MS = 4000;  // asked to end and still here after this: it can be forced
 
@@ -42,13 +42,15 @@ td { padding: 0; white-space: nowrap; }
 .num { text-align: right; }
 tr.gone { opacity: .35; }
 tr.gone .end { display: none; }
-tr:nth-child(even) { background: rgba(var(--ink-rgb), .025); }
-tr:hover { background: rgba(var(--ink-rgb), .06); }
+tr:nth-child(even) { background-color: rgba(var(--ink-rgb), .025); }
+tr:hover { background-color: rgba(var(--ink-rgb), .06); }
+/* An app's row held down fills up, and ends it. */
+tr.app { user-select: none; touch-action: none; background-image: linear-gradient(color-mix(in srgb, var(--color-negative) 30%, transparent), color-mix(in srgb, var(--color-negative) 30%, transparent)); background-repeat: no-repeat; background-size: var(--held, 0%) 100%; }
 td.name { overflow: hidden; text-overflow: ellipsis; }
 td.none { color: rgba(var(--ink-rgb), .3); font-weight: 400; }
 tr.temporary { cursor: pointer; }
 tr.app td:last-child { position: relative; align-self: stretch; display: grid; align-items: center; justify-content: end; }
-.end { position: absolute; top: 3px; bottom: 3px; right: -8px; width: 104px; padding: 0; border: 0; border-radius: 6px; font: inherit; font-size: 11px; font-weight: 600; color: var(--color-negative); background: linear-gradient(color-mix(in srgb, var(--color-negative) 26%, transparent), color-mix(in srgb, var(--color-negative) 26%, transparent)) left / var(--held, 0%) 100% no-repeat, rgb(var(--surface-rgb)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-negative) 40%, transparent); opacity: 0; cursor: pointer; touch-action: none; }
+.end { position: absolute; inset: 0; padding: 0; border: 0; outline: 0; background: none; font: inherit; text-align: right; white-space: nowrap; color: var(--color-negative); opacity: 0; cursor: inherit; }
 tr.app:hover .end, .end:focus-visible, tr.asked .end { opacity: 1; }
 tr.app:not(.gone):is(:hover, .asked, :has(.end:focus-visible)) td:last-child span { visibility: hidden; }
 tr.asked .name { color: rgba(var(--ink-rgb), .5); }
@@ -140,22 +142,23 @@ function makeRow(proc) {
     end = memory.appendChild(document.createElement('button'));
     end.className = 'end';
     end.type = 'button';
-    holdToEnd(end, proc.id);
+    holdToEnd(tr, end, proc.id);
   }
   return { tr, cpu, gpu, disk, net, label, count, amount, end };
 }
 
-/** Held for HOLD_MS, it ends its app; let go before, nothing. */
-function holdToEnd(button, id) {
+/** Its row held anywhere for HOLD_MS (or its button, by the keyboard), an app ends; let go before, nothing. */
+function holdToEnd(tr, button, id) {
   let filling = null;
   const start = () => {
     if (filling || button.disabled) return;
-    filling = button.animate({ '--held': ['0%', '100%'] }, { duration: HOLD_MS });
+    filling = tr.animate({ '--held': ['0%', '100%'] }, { duration: HOLD_MS });
     filling.onfinish = () => { filling = null; void end(id); };
   };
   const stop = () => { filling?.cancel(); filling = null; };
-  button.addEventListener('pointerdown', event => { if (event.button === 0) start(); });
-  for (const name of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) button.addEventListener(name, stop);
+  tr.addEventListener('pointerdown', event => { if (event.button === 0) start(); });
+  for (const name of ['pointerup', 'pointerleave', 'pointercancel']) tr.addEventListener(name, stop);
+  button.addEventListener('blur', stop);
   button.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (!event.repeat) start(); } });
   button.addEventListener('keyup', stop);
 }
