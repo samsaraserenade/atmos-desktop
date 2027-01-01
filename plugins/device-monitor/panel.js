@@ -25,14 +25,11 @@ main { height: 100%; display: flex; font-variant-numeric: tabular-nums; }
 .no-gpu :is(.columns, tr) { grid-template-columns: minmax(0, 1fr) 72px 104px 104px 104px; }
 .columns { flex: none; border-bottom: 1px solid rgba(var(--ink-rgb), .1); }
 .columns button { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; padding: 8px 0 12px; border: 0; background: none; font: inherit; color: inherit; white-space: nowrap; cursor: pointer; }
-.columns button:first-child { align-items: flex-start; }
 .columns span { font-size: 11px; color: rgba(var(--ink-rgb), .5); }
 .columns strong { font-size: 16px; font-weight: 650; }
 .columns strong.hot { color: var(--color-negative); }
-.find { display: flex; align-items: center; gap: 28px; min-width: 0; }
-.find input { flex: 0 1 240px; min-width: 0; height: 30px; padding: 0 11px; border: 1px solid rgba(var(--ink-rgb), .09); border-radius: 7px; outline: 0; background: rgba(var(--ink-rgb), .04); font: inherit; color: rgb(var(--ink-rgb)); }
-.find input::placeholder { color: rgba(var(--ink-rgb), .4); }
-.find input:focus { border-color: rgba(var(--ink-rgb), .26); }
+.find { min-width: 0; padding: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 13px; color: rgb(var(--ink-rgb)); }
+.find::placeholder { color: rgba(var(--ink-rgb), .34); }
 .nothing { padding: 14px 28px; color: rgba(var(--ink-rgb), .5); }
 .columns button:hover span, .columns [aria-pressed="true"] span { color: rgb(var(--ink-rgb)); }
 .columns [aria-pressed="true"] span::after { content: ' \\2193'; }
@@ -59,13 +56,14 @@ tr.asked .name { color: rgba(var(--ink-rgb), .5); }
 `,
 }));
 
-// Each column's total is its heading, and a click on it puts the list in its order.
-const COLUMNS = [['name', 'Name'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Disk'], ['net', 'Network'], ['pss', 'Memory']];
+// Each column's total is its heading, and a click on it puts the list in its order; over the names, what to search for.
+const COLUMNS = [['cpu', 'CPU'], ['gpu', 'GPU'], ['disk', 'Disk'], ['net', 'Network'], ['pss', 'Memory']];
 document.body.innerHTML = `
 <main data-atmos-glass="panel">
   <section class="processes">
-    <div class="columns" id="columns">${COLUMNS.map(([key, label]) => `<button type="button" data-sort="${key}"><span>${label}</span><strong id="${key}-big">–</strong></button>`)
-    .map((button, index) => (index ? button : `<div class="find">${button}<input id="find" type="text" placeholder="Search" aria-label="Search" spellcheck="false" autocomplete="off"></div>`)).join('')}
+    <div class="columns" id="columns">
+      <input class="find" id="find" type="text" placeholder="Search processes" aria-label="Search processes" spellcheck="false" autocomplete="off">${COLUMNS.map(([key, label]) => `
+      <button type="button" data-sort="${key}"><span>${label}</span><strong id="${key}-big">–</strong></button>`).join('')}
     </div>
     <div class="list" id="list"><table><tbody id="proc-body"></tbody></table><div class="nothing" id="nothing" hidden></div></div>
   </section>
@@ -192,7 +190,7 @@ function renderProcesses(snapshot) {
   $('nothing').hidden = list.length > 0;
   put($('nothing'), list.length ? '' : `Nothing called \u201c${$('find').value.trim()}\u201d is running`);
   const dir = procSort.dir === 'asc' ? 1 : -1;
-  list.sort((a, b) => (procSort.key === 'name' ? a.name.localeCompare(b.name) : a[procSort.key] - b[procSort.key]) * dir || b.pss - a.pss);
+  list.sort((a, b) => (a[procSort.key] - b[procSort.key]) * dir || b.pss - a.pss);
   // The pointer on the list: no row moves, or you'd end the one that slid under it. What's gone keeps its place, faint,
   // and what's new comes last, until it leaves. Otherwise in order again every SORT_MS.
   const here = new Set(list.map(proc => proc.id)), running = new Set(all.map(proc => proc.id));
@@ -231,7 +229,6 @@ function render(snapshot) {
   const sum = what => rows.reduce((total, proc) => total + proc[what], 0);
   const { memory, disk } = snapshot, net = rows ? { rate: sum('net') } : snapshot.net;
   const cpu = rows ? { percent: sum('cpu') } : snapshot.cpu, gpu = snapshot.gpu && rows ? { utilPercent: sum('gpu') } : snapshot.gpu;
-  say('name', String((rows || snapshot.processes).reduce((total, proc) => total + (proc.id === TEMPORARY ? 0 : proc.count), 0)));
   say('cpu', `${Math.round(cpu.percent)}%`, cpu.percent >= HOT);
   // Only NVIDIA's says (nvidia-smi).
   document.querySelector('main').classList.toggle('no-gpu', !gpu);
@@ -247,7 +244,7 @@ function render(snapshot) {
 document.querySelectorAll('[data-sort]').forEach(header => {
   header.addEventListener('click', () => {
     const key = header.dataset.sort;
-    procSort = procSort.key === key ? { key, dir: procSort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'name' ? 'asc' : 'desc' };
+    procSort = procSort.key === key ? { key, dir: procSort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' };
     sortedAt = 0;
     if (last) renderProcesses(last);
   });
